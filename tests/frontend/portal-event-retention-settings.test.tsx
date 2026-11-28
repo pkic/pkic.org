@@ -3,10 +3,14 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { eventDetailSchema, eventSettingsUpdateSchema } from "../../assets/shared/schemas/event-management";
+import { groupEventSettingsUpdateSchema } from "../../assets/shared/schemas/group-events";
+import { confirmAction } from "../../assets/ts/components/ConfirmDialog";
 import { EventRetentionSettings } from "../../assets/ts/member-flows/portal/sections/events/detail/settings/EventRetentionSettings";
 import { portalSession } from "../../assets/ts/member-flows/portal/state";
 import { portalSessionFixture } from "../helpers/portal-session";
 import { beginRecordEdit } from "./helpers/record-edit";
+
+vi.mock("../../assets/ts/components/ConfirmDialog", () => ({ confirmAction: vi.fn() }));
 
 const event = eventDetailSchema.parse({
   id: "10000000-0000-4000-8000-000000000001",
@@ -42,6 +46,7 @@ afterEach(() => {
   root.remove();
   portalSession.value = null;
   vi.unstubAllGlobals();
+  vi.mocked(confirmAction).mockReset();
 });
 
 /** Signs in staff who hold exactly this permission on the event. */
@@ -144,16 +149,23 @@ it("offers the chat download and erase to the event's organizers, not to a room 
 });
 
 /** A fetch stub that keeps one event and moves its version forward on every save, as the server does. */
-function eventServer() {
-  let current = { ...event, userRetentionDays: 2 as number | null };
+function eventServer(
+  options: { endsAt?: string | null; beforeRead?: (read: number) => Promise<Response | void> } = {},
+) {
+  let current = { ...event, userRetentionDays: 2 as number | null, endsAt: options.endsAt ?? null };
+  let reads = 0;
   let version = 0;
-  const sent: Array<{ method: string; body: Record<string, unknown> | null }> = [];
+  const sent: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
-      sent.push({ method, body });
+      sent.push({ url: String(input), method, body });
+      if (method === "GET") {
+        const response = await options.beforeRead?.(++reads);
+        if (response) return response;
+      }
       if (method === "PATCH") {
         if (body?.expectedUpdatedAt !== current.updatedAt)
           return Response.json({ error: { code: "CONFLICT", message: "The event changed." } }, { status: 409 });
@@ -165,7 +177,15 @@ function eventServer() {
           ...(body.liveChat === undefined ? {} : { settings: { liveChat: body.liveChat } }),
         };
       }
-      return Response.json({ event: current });
+      return Response.json({
+        event: {
+          ...current,
+          ownerGroupId: groupId,
+          nextOccurrenceAt: null,
+          meetingLocation: null,
+          ...(method === "PATCH" && String(input).includes("/groups/") ? { capabilities: ["manage"] } : {}),
+        },
+      });
     }),
   );
   return sent;
@@ -188,10 +208,12 @@ async function submit(panel: string) {
   });
 }
 
-async function mount() {
+const groupId = "20000000-0000-4000-8000-000000000001";
+
+async function mount(group?: string) {
   root = document.createElement("div");
   document.body.append(root);
-  await act(async () => render(<EventRetentionSettings slug="summit" canEdit />, root));
+  await act(async () => render(<EventRetentionSettings slug="summit" groupId={group} canEdit />, root));
   await vi.waitFor(async () => {
     await settle();
     expect(root.textContent).toContain("2 days after the event ends");
@@ -212,11 +234,11 @@ it("saves the days registration data is kept through the settings contract", asy
   expect(eventSettingsUpdateSchema.parse(patch.body).userRetentionDays).toBe(90);
 });
 
-it("refuses a blank or zero period without sending it", async () => {
+it("refuses a blank, zero, or fractional period without sending it", async () => {
   const sent = eventServer();
   await mount();
   await beginRecordEdit(root, "Registration data settings actions");
-  for (const value of ["", "0"]) {
+  for (const value of ["", "0", "1.5"]) {
     const input = await typeDays(value);
     await submit("Registration data");
     expect(input.getAttribute("aria-invalid")).toBe("true");
@@ -246,6 +268,96 @@ it("saves the chat choice after a registration data save without a version confl
   });
   const patches = sent.filter((request) => request.method === "PATCH");
   expect(patches).toHaveLength(2);
-  expect(patches[1]!.body!.expectedUpdatedAt).toBe("2026-08-30T00:00:01.000Z");
+  expect(eventSettingsUpdateSchema.parse(patches[1]!.body).expectedUpdatedAt).toBe("2026-08-30T00:00:01.000Z");
   expect(root.textContent).toContain("90 days after the event ends");
+});
+
+it.each([false, true])("confirms a past deadline before saving (accepted: %s)", async (accepted) => {
+  const sent = eventServer({ endsAt: "2020-01-01T00:00:00.000Z" });
+  vi.mocked(confirmAction).mockResolvedValue(accepted);
+  await mount(groupId);
+  await beginRecordEdit(root, "Registration data settings actions");
+  await typeDays("1");
+  await submit("Registration data");
+  expect(confirmAction).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tone: "danger",
+      typedConfirmation: event.name,
+      consequences: expect.arrayContaining([
+        expect.stringContaining("immediately"),
+        expect.stringContaining("removal"),
+        expect.stringContaining("cannot reopen"),
+      ]),
+    }),
+  );
+  const patches = sent.filter((request) => request.method === "PATCH");
+  expect(patches).toHaveLength(accepted ? 1 : 0);
+  if (accepted) {
+    expect(groupEventSettingsUpdateSchema.parse(patches[0]!.body).userRetentionDays).toBe(1);
+    await vi.waitFor(() => expect(root.textContent).toContain("1 day after the event ends"));
+  } else {
+    expect(root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')?.value).toBe("1");
+  }
+});
+
+it("serializes group saves through the refresh and preserves the other panel's draft", async () => {
+  let finishRead!: () => void;
+  const readPending = new Promise<void>((resolve) => {
+    finishRead = resolve;
+  });
+  const sent = eventServer({
+    beforeRead: async (read) => {
+      if (read === 2) await readPending;
+    },
+  });
+  await mount(groupId);
+  await beginRecordEdit(root, "Registration data settings actions");
+  await typeDays("90");
+  await beginRecordEdit(root, "Live chat settings actions");
+  await act(async () => {
+    root.querySelector<HTMLInputElement>('input[value="90"]')!.click();
+  });
+  await submit("Registration data");
+  await vi.waitFor(() => expect(sent.filter((request) => request.method === "GET")).toHaveLength(2));
+  expect(root.querySelector<HTMLButtonElement>('[aria-label="Live chat"] button[type="submit"]')!.disabled).toBe(true);
+  await submit("Live chat");
+  expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
+  await act(async () => {
+    finishRead();
+    await readPending;
+  });
+  await vi.waitFor(() => expect(root.textContent).toContain("90 days after the event ends"));
+  expect(root.querySelector<HTMLInputElement>('input[value="90"]')!.checked).toBe(true);
+  await submit("Live chat");
+  await vi.waitFor(() => expect(root.textContent).toContain("90 days after each session"));
+  const patches = sent.filter((request) => request.method === "PATCH");
+  expect(patches.map((request) => request.url)).toEqual(
+    Array(2).fill(`/api/v1/groups/${groupId}/events/${event.id}/settings`),
+  );
+  expect(groupEventSettingsUpdateSchema.parse(patches[1]!.body).expectedUpdatedAt).toBe("2026-08-30T00:00:01.000Z");
+  expect(confirmAction).not.toHaveBeenCalled();
+});
+
+it("keeps both group editors and their drafts when the follow-up read fails", async () => {
+  const sent = eventServer({
+    beforeRead: async (read) =>
+      read === 2
+        ? Response.json({ error: { code: "UNAVAILABLE", message: "Temporarily unavailable" } }, { status: 503 })
+        : undefined,
+  });
+  await mount(groupId);
+  await beginRecordEdit(root, "Registration data settings actions");
+  await typeDays("90");
+  await beginRecordEdit(root, "Live chat settings actions");
+  await act(async () => {
+    root.querySelector<HTMLInputElement>('input[value="90"]')!.click();
+  });
+  await submit("Registration data");
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  expect(sent.filter((request) => request.method === "GET")).toHaveLength(2);
+  expect(root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')?.value).toBe("90");
+  expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.checked).toBe(true);
+  expect(
+    groupEventSettingsUpdateSchema.parse(sent.find((request) => request.method === "PATCH")!.body).userRetentionDays,
+  ).toBe(90);
 });

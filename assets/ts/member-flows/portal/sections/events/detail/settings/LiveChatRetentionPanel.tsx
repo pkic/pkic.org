@@ -10,6 +10,7 @@ import {
   type EventLiveChatSettings,
 } from "../../../../../../../shared/live-chat-retention";
 import { eventSettingsUpdateSchema, type EventDetail } from "../../../../../../../shared/schemas/event-management";
+import { groupEventSettingsUpdateSchema } from "../../../../../../../shared/schemas/group-events";
 import { useContractForm } from "../../../../../../hooks/useContractForm";
 import { Alert } from "../../../../../../ui/Alert";
 import { Radio } from "../../../../../../ui/Checkbox";
@@ -17,7 +18,11 @@ import { DescriptionList } from "../../../../../../ui/DescriptionList";
 import { EditActions } from "../../../../../../ui/EditActions";
 import { Field } from "../../../../../../ui/Field";
 import { Panel, PanelBody, PanelHeader } from "../../../../../../ui/Panel";
-import { useEventSettingsSave, type EventSettingsGroupTarget } from "./useEventSettingsSave";
+import {
+  useEventSettingsSave,
+  type EventSettingsGroupTarget,
+  type EventSettingsSaveLock,
+} from "./useEventSettingsSave";
 
 type KeepDays = EventLiveChatSettings["keepDays"];
 
@@ -34,15 +39,17 @@ export function LiveChatRetentionPanel({
   canEdit,
   onUpdated,
   groupTarget,
+  saveLock,
 }: {
   event: EventDetail;
   canEdit: boolean;
   onUpdated: (event: EventDetail) => void;
   groupTarget?: EventSettingsGroupTarget;
+  saveLock?: EventSettingsSaveLock;
 }) {
   const saved = eventLiveChatSettings(event.settings).keepDays;
   const [keepDays, setKeepDays] = useState<KeepDays>(saved);
-  const form = useContractForm(eventSettingsUpdateSchema, {
+  const form = useContractForm(groupTarget ? groupEventSettingsUpdateSchema : eventSettingsUpdateSchema, {
     expectedUpdatedAt: event.updatedAt,
     liveChat: { keepDays },
   });
@@ -51,6 +58,7 @@ export function LiveChatRetentionPanel({
     form,
     onUpdated,
     groupTarget,
+    { lock: saveLock },
   );
   function reset() {
     setKeepDays(saved);
@@ -65,7 +73,7 @@ export function LiveChatRetentionPanel({
             <EditActions
               label="Live chat settings actions"
               editing={editing}
-              saving={saving}
+              saving={saving || saveLock?.busy}
               saveLabel="Save chat settings"
               onEdit={() => {
                 reset();

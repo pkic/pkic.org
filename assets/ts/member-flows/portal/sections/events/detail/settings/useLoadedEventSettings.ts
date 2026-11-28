@@ -23,7 +23,7 @@ export function useLoadedEventSettings(slug: string, groupId?: string) {
   const event = saved ?? loaded.data?.event ?? null;
   const groupTarget: EventSettingsGroupTarget | undefined =
     groupId && event
-      ? { groupId, eventId: event.id, canEdit: true, onSaved: () => loaded.reload().then(() => setSaved(null)) }
+      ? { groupId, eventId: event.id, canEdit: true, onSaved: () => loaded.refresh().then(() => setSaved(null)) }
       : undefined;
   return { event, error: loaded.error, onUpdated: setSaved, groupTarget };
 }

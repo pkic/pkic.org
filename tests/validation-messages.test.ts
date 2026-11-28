@@ -6,6 +6,8 @@ const message = (schema: z.ZodType, value: unknown) => schema.safeParse(value).e
 
 describe("plain-language contract messages", () => {
   it.each([
+    ["a fractional integer", z.number().int(), 1.5, "Enter a whole number."],
+    ["a missing integer", z.number().int(), null, "This field is required."],
     ["an empty required text", trimmedString(1, 80), "", "This field is required."],
     ["too short a text", trimmedString(3, 80), "ab", "Enter at least 3 characters."],
     ["too long a text", trimmedString(1, 3), "abcd", "Use at most 3 characters."],
