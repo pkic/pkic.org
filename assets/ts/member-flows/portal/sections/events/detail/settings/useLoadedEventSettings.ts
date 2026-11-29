@@ -11,19 +11,41 @@ export interface EventSettingsSectionProps {
   groupId?: string;
   /** Who may change the event's settings; everyone else reads the section. */
   canEdit: boolean;
+  /** Refresh the containing workspace after a settings write. */
+  onUpdated?: () => void | Promise<void>;
 }
 
 /**
  * The event's settings for a section that loads them itself: the event as last read or saved, and, for
  * an event managed through a group, the group's save target. A save through the group reads the event again.
  */
-export function useLoadedEventSettings(slug: string, groupId?: string) {
+export function useLoadedEventSettings(
+  slug: string,
+  groupId?: string,
+  onWorkspaceUpdated?: EventSettingsSectionProps["onUpdated"],
+) {
   const loaded = useData(() => readEventSettings(slug, groupId), [slug, groupId]);
   const [saved, setSaved] = useState<EventDetail | null>(null);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const event = saved ?? loaded.data?.event ?? null;
+  async function retryRefresh() {
+    const outcomes = await Promise.allSettled([loaded.refresh(), Promise.resolve().then(() => onWorkspaceUpdated?.())]);
+    const refreshed = outcomes.every((outcome) => outcome.status === "fulfilled");
+    if (refreshed) setSaved(null);
+    setRefreshRequired(!refreshed);
+    return refreshed;
+  }
   const groupTarget: EventSettingsGroupTarget | undefined =
     groupId && event
-      ? { groupId, eventId: event.id, canEdit: true, onSaved: () => loaded.reload().then(() => setSaved(null)) }
+      ? { groupId, eventId: event.id, canEdit: !refreshRequired && !loaded.refreshing, onSaved: retryRefresh }
       : undefined;
-  return { event, error: loaded.error, onUpdated: setSaved, groupTarget };
+  return {
+    event,
+    error: loaded.error,
+    onUpdated: setSaved,
+    groupTarget,
+    refreshRequired,
+    refreshing: loaded.refreshing,
+    retryRefresh,
+  };
 }

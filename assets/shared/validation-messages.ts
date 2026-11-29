@@ -25,6 +25,7 @@ const FORMAT_MESSAGES: Record<string, string> = {
 export function plainValidationMessage(issue: Issue): string | undefined {
   switch (issue.code) {
     case "invalid_type":
+      if (issue.expected === "int" && issue.input != null) return "Enter a whole number.";
       return issue.input === undefined || issue.input === null ? "This field is required." : undefined;
     case "too_small": {
       const minimum = Number(issue.minimum);

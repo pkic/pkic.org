@@ -9,11 +9,18 @@ import type { ContractForm } from "../../../../../../hooks/useContractForm";
 import { patchJson } from "../../../../../../shared/api-client";
 import { groupEventDetailResponseSchema } from "../../../../../../../shared/schemas/group-events";
 
+export interface EventSettingsSaveLock {
+  busy: boolean;
+  acquire: () => boolean;
+  release: () => void;
+}
+
 export interface EventSettingsGroupTarget {
   groupId: string;
   eventId: string;
   canEdit: boolean;
-  onSaved: () => void | Promise<void>;
+  /** False keeps the editor open while its owner offers recovery for a committed save that could not refresh. */
+  onSaved: () => void | boolean | Promise<void | boolean>;
 }
 
 /**
@@ -26,25 +33,31 @@ export function useEventSettingsSave(
   form: ContractForm<z.output<typeof eventSettingsUpdateSchema>>,
   onUpdated: (event: EventDetail) => void,
   groupTarget?: EventSettingsGroupTarget,
+  options?: {
+    lock?: EventSettingsSaveLock;
+    confirm?: (body: z.output<typeof eventSettingsUpdateSchema>) => Promise<boolean>;
+  },
 ) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   async function save(submitEvent: Event) {
     submitEvent.preventDefault();
-    if (!editing || saving) return;
+    if (!editing || saving || (groupTarget && !groupTarget.canEdit)) return;
     const checked = form.submit();
     if (!checked.data) return setError(checked.formMessage ?? "");
+    if (options?.lock && !options.lock.acquire()) return;
     setSaving(true);
     setError("");
     try {
+      if (options?.confirm && !(await options.confirm(checked.data))) return;
       if (groupTarget) {
         await patchJson(
           `/api/v1/groups/${encodeURIComponent(groupTarget.groupId)}/events/${encodeURIComponent(groupTarget.eventId)}/settings`,
           checked.data,
           groupEventDetailResponseSchema,
         );
-        await groupTarget.onSaved();
+        if ((await groupTarget.onSaved()) === false) return;
       } else {
         const response = await patchJson(
           `/api/v1/events/${encodeURIComponent(slug)}/settings`,
@@ -57,6 +70,7 @@ export function useEventSettingsSave(
     } catch (cause) {
       setError(form.refuse(cause));
     } finally {
+      options?.lock?.release();
       setSaving(false);
     }
   }

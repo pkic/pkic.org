@@ -6,6 +6,7 @@ export function EditActions({
   label,
   editing,
   saving = false,
+  saveDisabled = false,
   onEdit,
   onCancel,
   saveLabel = "Save changes",
@@ -14,6 +15,8 @@ export function EditActions({
   label: string;
   editing: boolean;
   saving?: boolean;
+  /** Block saving during another section's write without showing this section as saving. */
+  saveDisabled?: boolean;
   onEdit: () => void;
   onCancel: () => void;
   saveLabel?: string;
@@ -24,7 +27,7 @@ export function EditActions({
       <Button type="button" disabled={saving} onClick={onCancel}>
         Cancel
       </Button>
-      <Button type="submit" variant="primary" loading={saving} disabled={saving}>
+      <Button type="submit" variant="primary" loading={saving} disabled={saving || saveDisabled}>
         {saveLabel}
       </Button>
     </>

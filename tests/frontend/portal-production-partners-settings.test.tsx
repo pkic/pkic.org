@@ -3,6 +3,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { eventDetailSchema, eventSettingsUpdateSchema } from "../../assets/shared/schemas/event-management";
+import { groupEventSettingsUpdateSchema } from "../../assets/shared/schemas/group-events";
 import { ProductionPartnersSettings } from "../../assets/ts/member-flows/portal/sections/events/detail/settings/ProductionPartnersSettings";
 import { portalSession } from "../../assets/ts/member-flows/portal/state";
 import { portalSessionFixture } from "../helpers/portal-session";
@@ -64,7 +65,14 @@ async function settle() {
   });
 }
 
-async function open(sent: Array<{ method: string; url: string; body: unknown }> = []) {
+const GROUP_ID = "30000000-0000-4000-8000-000000000001";
+async function open(
+  sent: Array<{ method: string; url: string; body: unknown }> = [],
+  group = false,
+  onUpdated?: () => void,
+) {
+  let current = event;
+  let reads = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -73,25 +81,35 @@ async function open(sent: Array<{ method: string; url: string; body: unknown }> 
       sent.push({ url: String(input), method, body });
       if (String(input).startsWith("/api/v1/organizations"))
         return Response.json({ organizations: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } });
+      if (method === "PATCH") {
+        const checked = (group ? groupEventSettingsUpdateSchema : eventSettingsUpdateSchema).parse(body);
+        current = {
+          ...current,
+          updatedAt: "2026-08-30T00:00:00.000Z",
+          productionPartners: (checked.productionPartners ?? []).map((partner) => ({
+            ...current.productionPartners.find((old) => old.organizationId === partner.organizationId)!,
+            ...partner,
+          })),
+        };
+      } else if (group && ++reads === 2) return Response.json({}, { status: 503 });
       return Response.json({
-        event:
-          method === "PATCH"
-            ? {
-                ...event,
-                updatedAt: "2026-08-30T00:00:00.000Z",
-                productionPartners: event.productionPartners.filter((partner) =>
-                  (body as { productionPartners: Array<{ organizationId: string }> }).productionPartners.some(
-                    (kept) => kept.organizationId === partner.organizationId,
-                  ),
-                ),
-              }
-            : event,
+        event: {
+          ...current,
+          ...(group && method === "PATCH"
+            ? { ownerGroupId: GROUP_ID, meetingLocation: null, nextOccurrenceAt: null, capabilities: ["manage"] }
+            : {}),
+        },
       });
     }),
   );
   root = document.createElement("div");
   document.body.append(root);
-  await act(async () => render(<ProductionPartnersSettings slug="summit" canEdit />, root));
+  await act(async () =>
+    render(
+      <ProductionPartnersSettings slug="summit" groupId={group ? GROUP_ID : undefined} onUpdated={onUpdated} canEdit />,
+      root,
+    ),
+  );
   await vi.waitFor(async () => {
     await settle();
     expect(root.textContent).toContain("Camera Technology Provider");
@@ -151,4 +169,29 @@ it("shows the credits without an edit action to someone who cannot read the orga
   await open();
   expect(root.textContent).toContain("Northlight");
   expect(root.querySelector('[aria-label="Production partner actions"]')).toBeNull();
+});
+
+it("recovers a committed group partner save after a failed read", async () => {
+  signIn(true);
+  const onUpdated = vi.fn();
+  const sent = await open([], true, onUpdated);
+  await beginRecordEdit(root, "Production partner actions", "Edit partners");
+  await act(async () => root.querySelector<HTMLButtonElement>('button[aria-label="Remove Clearline"]')!.click());
+  await act(async () => {
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  expect(onUpdated).toHaveBeenCalledOnce();
+  const input = root.querySelector<HTMLInputElement>('input[placeholder="Camera Technology Provider"]')!;
+  expect(input.matches(":disabled")).toBe(true);
+  expect(root.querySelector('[aria-label="Production partners"] [role="alert"]')).toBeNull();
+  const retry = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) => button.textContent === "Refresh settings",
+  )!;
+  await act(async () => retry.click());
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).toBeNull());
+  expect(root.textContent).not.toContain("Clearline");
+  expect(root.querySelector('[aria-label="Production partner actions"]')).not.toBeNull();
+  expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
+  expect(onUpdated).toHaveBeenCalledTimes(2);
 });
