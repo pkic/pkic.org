@@ -319,6 +319,11 @@ describe("proposal finalize workflows", () => {
     expect(keys).toContain("proposal_decision");
     expect(keys).toContain("speaker_profile_request");
     expect(keys).toContain("presentation_upload_request");
+    const upload = await queryAll<{ payload_json: string }>(
+      env.DB,
+      "SELECT payload_json FROM email_outbox WHERE template_key = 'presentation_upload_request'",
+    );
+    expect(JSON.parse(upload[0].payload_json).uploadUrl).toContain(`/proposals/${proposalId}/presentations?speaker=`);
   });
 });
 

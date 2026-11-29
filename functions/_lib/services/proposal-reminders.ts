@@ -9,7 +9,7 @@ import { nowIso } from "../utils/time";
 import { isAuditChangeGuardFailure, prepareScopedAuditLog, prepareScopedAuditLogAfterOneChange } from "./audit";
 import { getEventById, type EventRecord } from "./events";
 import { eventSessionTypeRequiresPresentation } from "./event-presentation";
-import { speakerParticipationPageUrl } from "./frontend-links";
+import { speakerParticipationPageUrl, speakerPresentationsPageUrl } from "./frontend-links";
 import { buildProposalInviteEmailContext, proposalInviteEmailTextVariables } from "./proposal-invite-email-context";
 import {
   proposalSpeakerProfileColumns,
@@ -201,7 +201,12 @@ export async function sendProposalSpeakerReminders(
   );
   for (const [index, speaker] of speakers.entries()) {
     const token = manageTokens[index];
-    const actionUrl = speakerParticipationPageUrl(payload.appBaseUrl, event, proposal.id, speaker.user_id);
+    const actionUrl = (payload.kind === "profile" ? speakerParticipationPageUrl : speakerPresentationsPageUrl)(
+      payload.appBaseUrl,
+      event,
+      proposal.id,
+      speaker.user_id,
+    );
     const templateKey = payload.kind === "profile" ? "speaker_profile_reminder" : "presentation_upload_request";
     const queued = prepareQueueEmailStatement(
       db,

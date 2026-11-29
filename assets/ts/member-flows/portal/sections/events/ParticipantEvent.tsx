@@ -8,7 +8,7 @@ import {
   isMyAgendaQuery,
 } from "../../../../../shared/event-participation-link";
 import type { ComponentChildren } from "preact";
-import { eventParticipantRecordPath } from "../../../../../shared/event-participant-paths";
+import { eventParticipantRecordPath, eventProposalSpeakerPath } from "../../../../../shared/event-participant-paths";
 import { eventClock } from "../../../../../shared/event-clock";
 import { useBoundaryClock } from "../../../../hooks/useBoundaryClock";
 import { useData } from "../../../../hooks/useData";
@@ -23,6 +23,7 @@ import { ApiDataTable } from "../../../../components/ApiDataTable";
 import { ParticipantRegistration } from "../../../../components/events/ParticipantRegistration";
 import { ParticipantSubmission } from "../../../../components/events/ParticipantSubmission";
 import { ParticipantPresentation } from "../../../../components/events/ParticipantPresentation";
+import { ProposalPresentationCell } from "./ProposalPresentationCell";
 import { ParticipantSpeaker } from "../../../../components/events/ParticipantSpeaker";
 import { Spinner } from "../../../../components/Spinner";
 import { Badge, PlainStatus } from "../../../../components/Badge";
@@ -360,6 +361,10 @@ function ParticipantProposals({ event }: { event: EventDetail }) {
             ),
         },
         { header: "Role", cell: (proposal) => (proposal.role === "submitter" ? "Submitter" : "Speaker") },
+        {
+          header: "Presentation",
+          cell: (proposal) => <ProposalPresentationCell slug={event.slug} proposal={proposal} />,
+        },
       ]}
     />
   );
@@ -430,6 +435,7 @@ function ParticipantProposal({
   const { submission, speaker, forms, speakerTerms } = loaded.data;
   const route = eventParticipantRecordPath(event.slug, "proposal", proposalId);
   const active = facet ?? (submission ? "submission" : "participation");
+  const presentations = speaker?.proposal.status === "accepted" && speaker.speaker.status !== "declined";
   return (
     <div class="pk-stack">
       {header(submission?.proposal.title ?? speaker?.proposal.title)}
@@ -445,16 +451,33 @@ function ParticipantProposal({
             : []),
           ...(speaker
             ? [
-                { id: "participation", label: "Speaker profile", href: href(route + "/participation") },
-                { id: "presentations", label: "Presentations", href: href(route + "/presentations") },
+                {
+                  id: "participation",
+                  label: "Speaker profile",
+                  href: href(eventProposalSpeakerPath(event.slug, proposalId, "participation")),
+                },
+              ]
+            : []),
+          // Presentations exist only once the proposal is accepted; earlier, nobody is told they will present.
+          ...(presentations
+            ? [
+                {
+                  id: "presentations",
+                  label: "Presentations",
+                  href: href(eventProposalSpeakerPath(event.slug, proposalId, "presentations")),
+                },
               ]
             : []),
         ]}
       />
       {active === "participation" && speaker ? (
         <ParticipantSpeaker data={speaker} eventSlug={event.slug} terms={speakerTerms.terms} reload={loaded.reload} />
-      ) : active === "presentations" && speaker ? (
-        <ParticipantPresentation data={speaker} reload={loaded.reload} />
+      ) : active === "presentations" && speaker && presentations ? (
+        <ParticipantPresentation
+          data={speaker}
+          reload={loaded.reload}
+          profileHref={href(eventProposalSpeakerPath(event.slug, proposalId, "participation"))}
+        />
       ) : submission && ["submission", "speakers"].includes(active) ? (
         <ParticipantSubmission data={submission} forms={forms} event={event} facet={active} reload={loaded.reload} />
       ) : (

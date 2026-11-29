@@ -62,6 +62,19 @@ export function resolveEventSessionTypes(settingsJson: string): SessionTypeConfi
   );
 }
 
+/**
+ * SQL form of the presentation policy, for set-based reads over proposals and their events.
+ * A session type is exempt only when the event configures it with `requiresPresentation: false`.
+ */
+export function proposalRequiresPresentationSql(proposal: string, event: string): string {
+  return `NOT EXISTS (
+           SELECT 1 FROM json_each(${event}.settings_json, '$.proposal.sessionTypes') configured
+           WHERE CASE WHEN configured.type = 'object' THEN
+             lower(json_extract(configured.value, '$.label')) = lower(${proposal}.proposal_type)
+             AND json_extract(configured.value, '$.requiresPresentation') = 0 ELSE 0 END
+         )`;
+}
+
 /** Presentation communication follows the current event policy, never the display name. */
 export function eventSessionTypeRequiresPresentation(settingsJson: string, proposalType: string): boolean {
   return resolveEventSessionTypes(settingsJson).some(

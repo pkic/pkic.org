@@ -25,14 +25,29 @@ function acceptedSpeaker() {
   return data;
 }
 
-it.each(["submitted", "declined"] as const)("withholds presentation controls while %s", async (state) => {
+it.each([
+  ["submitted", "This proposal has no presentation yet."],
+  ["declined", "You declined to speak on this proposal."],
+] as const)("withholds presentation controls while %s", async (state, message) => {
   const data = acceptedSpeaker();
   if (state === "submitted") data.proposal.status = state;
   else data.speaker.status = state;
-  await act(() => render(<ParticipantPresentation data={data} reload={async () => {}} />, host));
-  expect(host.textContent).toContain(
-    "Presentations are available after the proposal is accepted and your participation is confirmed.",
+  await act(() =>
+    render(<ParticipantPresentation data={data} reload={async () => {}} profileHref="#/profile" />, host),
   );
+  expect(host.textContent).toContain(message);
+  expect(host.textContent).not.toContain("Confirm participation");
+  expect(host.querySelector('input[type="file"]')).toBeNull();
+});
+
+it("sends an invited co-speaker to confirm before uploading", async () => {
+  const data = acceptedSpeaker();
+  data.speaker.status = "invited";
+  await act(() =>
+    render(<ParticipantPresentation data={data} reload={async () => {}} profileHref="#/profile" />, host),
+  );
+  expect(host.textContent).toContain("Confirm your participation first");
+  expect(host.querySelector('a[href="#/profile"]')?.textContent).toBe("Confirm participation");
   expect(host.querySelector('input[type="file"]')).toBeNull();
 });
 
@@ -40,7 +55,9 @@ it("keeps the current download available after the upload deadline", async () =>
   const data = acceptedSpeaker();
   data.proposal.presentationUploaded = true;
   data.proposal.presentationDeadline = "2000-01-01T00:00:00.000Z";
-  await act(() => render(<ParticipantPresentation data={data} reload={async () => {}} />, host));
+  await act(() =>
+    render(<ParticipantPresentation data={data} reload={async () => {}} profileHref="#/profile" />, host),
+  );
   expect(host.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
   expect(host.textContent).toContain("The presentation upload deadline has passed.");
   expect(host.querySelector('a[aria-label="Download current presentation"]')?.getAttribute("href")).toBe(
@@ -66,7 +83,7 @@ it("shows a server refusal and releases the upload control for another attempt",
       ),
     ),
   );
-  await act(() => render(<ParticipantPresentation data={data} reload={reload} />, host));
+  await act(() => render(<ParticipantPresentation data={data} reload={reload} profileHref="#/profile" />, host));
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, "files", { value: [new File(["%PDF-1.4"], "slides.pdf", { type: "application/pdf" })] });
   await act(async () => {
@@ -85,7 +102,9 @@ it.each([false, true])(
     const fetcher = vi.fn(async () => Response.json({ success: true }));
     vi.stubGlobal("fetch", fetcher);
     const reload = vi.fn(async () => {});
-    await act(() => render(<ParticipantPresentation data={acceptedSpeaker()} reload={reload} />, host));
+    await act(() =>
+      render(<ParticipantPresentation data={acceptedSpeaker()} reload={reload} profileHref="#/profile" />, host),
+    );
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     const setter = vi.spyOn(input, "value", "set");
     for (let attempt = 0; attempt < 2; attempt++) {
