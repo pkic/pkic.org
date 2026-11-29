@@ -1,10 +1,8 @@
 import { json } from "../../../../../../../_lib/http";
 import { requireAdminFromRequest } from "../../../../../../../_lib/auth/admin";
-import {
-  getPresentationVersion,
-  presentationDownloadResponse,
-} from "../../../../../../../_lib/services/presentation-versions";
+import { getPresentationVersion } from "../../../../../../../_lib/services/presentation-versions";
 import { requestDb, type AdminContext } from "../../../../../../../_lib/db/context";
+import { presentationDownloadResponse } from "../../../../../../../_lib/services/presentation-download-response";
 
 export async function onRequestGet(c: AdminContext): Promise<Response> {
   const actor = await requireAdminFromRequest(requestDb(c), c.req.raw, c.env);

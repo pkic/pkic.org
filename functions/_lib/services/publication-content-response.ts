@@ -9,7 +9,7 @@ import {
 } from "../../../assets/shared/schemas/site-publication-release";
 import { publicationDocumentStorageKey } from "../../../assets/shared/schemas/site-publication-documents";
 import { readPublicationDocumentAllow } from "./site-publication-document-projection";
-import { presentationDownloadResponse } from "./presentation-versions";
+import { presentationDownloadResponse } from "./presentation-download-response";
 function notFound(): never {
   throw new AppError(404, "PUBLIC_CONTENT_NOT_FOUND", "Published content not found");
 }

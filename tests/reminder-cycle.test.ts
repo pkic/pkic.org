@@ -714,6 +714,38 @@ describe("runReminderCycle", () => {
     expect(JSON.parse(outbox[0].payload_json).uploadUrl).toContain(`/proposals/${proposalId}/presentations?speaker=`);
   });
 
+  it("counts down to the event's presentation upload deadline and shows it in the email", async () => {
+    const userId = crypto.randomUUID();
+    const proposalId = crypto.randomUUID();
+    const speakerRowId = crypto.randomUUID();
+    const deadline = new Date(Math.floor((Date.now() + 5 * 86_400_000) / 1000) * 1000).toISOString();
+    await insertUser(userId, "event-deadline@example.test", "Eve", "Speaker");
+    await insertProposalAndSpeaker({
+      proposalId,
+      speakerId: speakerRowId,
+      userId,
+      eventId,
+      proposalStatus: "accepted",
+      speakerStatus: "confirmed",
+      speakerRole: "proposer",
+    });
+    await db
+      .prepare(
+        "UPDATE events SET timezone = 'Europe/Amsterdam', settings_json = json_set(settings_json, '$.proposal.presentationDeadline', ?) WHERE id = ?",
+      )
+      .bind(deadline, eventId)
+      .run();
+
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+
+    expect(result.presentationRemindersQueued).toBe(1);
+    const outbox = await queryAll<{ payload_json: string }>(db, "SELECT payload_json FROM email_outbox");
+    const payload = JSON.parse(outbox[0]!.payload_json);
+    expect(payload.deadline).toEqual({ __pkicEmailInstant: deadline, timeZone: "Europe/Amsterdam" });
+    expect(payload.presentationUploadDeadline).toEqual({ __pkicEmailInstant: deadline, timeZone: "Europe/Amsterdam" });
+    expect(payload.daysUntilDeadline).toBe("5");
+  });
+
   it("does not consume a presentation reminder when the canonical email changes before commit", async () => {
     const userId = crypto.randomUUID();
     const proposalId = crypto.randomUUID();

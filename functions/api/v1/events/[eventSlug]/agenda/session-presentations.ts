@@ -5,7 +5,7 @@ import { json } from "../../../../../_lib/http";
 import { AppError } from "../../../../../_lib/errors";
 import { requireEventPermission } from "../authorization";
 import { requirePresentationBucket } from "../../../../../_lib/services/presentation-upload";
-import { presentationDownloadResponse } from "../../../../../_lib/services/presentation-versions";
+import { presentationDownloadResponse } from "../../../../../_lib/services/presentation-download-response";
 import {
   getSessionPresentation,
   listSessionPresentations,

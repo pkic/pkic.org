@@ -18,6 +18,7 @@ export const PREVIEW_DEFAULTS: Record<string, unknown> = {
   eventTimezone: "America/New_York",
   eventStartsAt: "2026-10-01T09:00:00Z",
   eventEndsAt: "2026-10-03T17:00:00Z",
+  presentationUploadDeadline: "September 24, 2026, 17:00 (America/New_York)",
   // Registrant
   firstName: "Jane",
   lastName: "Doe",
@@ -102,6 +103,12 @@ export const TEMPLATE_HELPERS: TemplateHelperItem[] = [
   { category: "Variables", label: "eventUrl", snippet: "{{eventUrl}}", target: "body" },
   { category: "Variables", label: "virtualRoomUrl", snippet: "{{virtualRoomUrl}}", target: "body" },
   { category: "Variables", label: "eventTimezone", snippet: "{{eventTimezone}}", target: "body" },
+  {
+    category: "Variables",
+    label: "presentationUploadDeadline",
+    snippet: "{{#if presentationUploadDeadline}}Upload deadline: {{presentationUploadDeadline}}{{/if}}",
+    target: "body",
+  },
   // Registrant
   { category: "Variables", label: "firstName", snippet: "{{firstName}}" },
   { category: "Variables", label: "lastName", snippet: "{{lastName}}" },

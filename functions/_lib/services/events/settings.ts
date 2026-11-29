@@ -55,10 +55,16 @@ function mergeEventSettings(
     }
     assignNullable("heroImageUrl", heroImage?.assetPath ?? heroImage?.url ?? null);
   }
-  if (input.sessionTypes !== undefined) {
+  if (input.sessionTypes !== undefined || input.presentationDeadline !== undefined) {
     const proposal = { ...((settings.proposal as Record<string, unknown> | undefined) ?? {}) };
-    if (!input.sessionTypes?.length) delete proposal.sessionTypes;
-    else proposal.sessionTypes = input.sessionTypes;
+    if (input.sessionTypes !== undefined) {
+      if (!input.sessionTypes?.length) delete proposal.sessionTypes;
+      else proposal.sessionTypes = input.sessionTypes;
+    }
+    if (input.presentationDeadline !== undefined) {
+      if (input.presentationDeadline === null) delete proposal.presentationDeadline;
+      else proposal.presentationDeadline = input.presentationDeadline;
+    }
     if (Object.keys(proposal).length === 0) delete settings.proposal;
     else settings.proposal = proposal;
   }

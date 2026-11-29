@@ -387,6 +387,28 @@ describe("presentation policy and due window", () => {
     expect(participation.get(eventId)?.presentationsDue).toBe(1);
   });
 
+  it("follows the event's presentation upload deadline when a proposal has none", async () => {
+    const { userId } = await insertIndividualMember(env.DB, "H6", "event-deadline@example.test");
+    const eventId = await insertEvent();
+    await env.DB.prepare(
+      `UPDATE events SET starts_at = '2099-06-01T08:00:00.000Z',
+         settings_json = '{"proposal":{"presentationDeadline":"2099-05-01T15:00:00.000Z"}}' WHERE id = ?`,
+    )
+      .bind(eventId)
+      .run();
+    const open = await insertProposal(eventId, userId, { title: "Open", status: "accepted" });
+    const own = await insertProposal(eventId, userId, { title: "Own deadline", status: "accepted" });
+    await env.DB.prepare("UPDATE session_proposals SET presentation_deadline = '2020-01-01T00:00:00.000Z' WHERE id = ?")
+      .bind(own)
+      .run();
+    const listed = await listCurrentUserProposals(env.DB, userId, { limit: 5, offset: 0 });
+    const byId = new Map(listed.proposals.map((proposal) => [proposal.id, proposal.presentation]));
+    expect(byId.get(open)).toMatchObject({ dueAt: "2099-05-01T15:00:00.000Z", uploadClosed: false });
+    expect(byId.get(own)).toMatchObject({ dueAt: "2020-01-01T00:00:00.000Z", uploadClosed: true });
+    const due = await listCurrentUserProposals(env.DB, userId, { limit: 5, offset: 0, presentationDue: true });
+    expect(due.proposals.map((proposal) => proposal.id)).toEqual([open]);
+  });
+
   it("counts due presentations in the event participation summary", async () => {
     const { userId } = await insertIndividualMember(env.DB, "H6", "due-count@example.test");
     const eventId = await insertEvent();

@@ -18,6 +18,7 @@ import { requiredTermReadModel } from "./event-read-models";
 import { speakerPresentationPageUrl } from "./frontend-links";
 import { prepareCurrentSpeakerConsents } from "./proposal-speaker-consent";
 import { AppError } from "../errors";
+import { effectivePresentationDeadline } from "./presentation-deadline";
 
 export async function loadSpeakerParticipationView(
   db: DatabaseLike,
@@ -59,7 +60,7 @@ export async function loadSpeakerParticipationView(
       title: proposal.title,
       proposalType: proposal.proposal_type,
       status: proposal.status,
-      presentationDeadline: proposal.presentation_deadline ?? null,
+      presentationDeadline: effectivePresentationDeadline(proposal.presentation_deadline, event.settings_json),
       presentationUploaded: Boolean(presentationUploader),
       presentationUploadedAt: presentationUploader?.uploadedAt ?? null,
       presentationUploader: presentationUploader,

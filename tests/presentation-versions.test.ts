@@ -28,7 +28,6 @@ import {
   deletePresentationVersion,
   getPresentationVersion,
   listProposalPresentationVersions,
-  presentationDownloadResponse,
   reviewPresentationVersion,
 } from "../functions/_lib/services/presentation-versions";
 import {
@@ -48,6 +47,7 @@ import {
   uploadProposalPresentation,
 } from "../functions/_lib/services/presentation-upload";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { presentationDownloadResponse } from "../functions/_lib/services/presentation-download-response";
 
 interface StoredObject {
   body: ReadableStream | null;
