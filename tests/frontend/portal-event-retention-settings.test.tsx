@@ -167,14 +167,16 @@ function eventServer(
         if (response) return response;
       }
       if (method === "PATCH") {
-        if (body?.expectedUpdatedAt !== current.updatedAt)
+        const schema = String(input).includes("/groups/") ? groupEventSettingsUpdateSchema : eventSettingsUpdateSchema;
+        const checked = schema.parse(body);
+        if (checked.expectedUpdatedAt !== current.updatedAt)
           return Response.json({ error: { code: "CONFLICT", message: "The event changed." } }, { status: 409 });
         version += 1;
         current = {
           ...current,
           updatedAt: `2026-08-30T00:00:0${version}.000Z`,
-          ...(body.userRetentionDays === undefined ? {} : { userRetentionDays: body.userRetentionDays as number }),
-          ...(body.liveChat === undefined ? {} : { settings: { liveChat: body.liveChat } }),
+          ...(checked.userRetentionDays === undefined ? {} : { userRetentionDays: checked.userRetentionDays }),
+          ...(checked.liveChat === undefined ? {} : { settings: { liveChat: checked.liveChat } }),
         };
       }
       return Response.json({
@@ -338,10 +340,10 @@ it("serializes group saves through the refresh and preserves the other panel's d
   expect(confirmAction).not.toHaveBeenCalled();
 });
 
-it("keeps both group editors and their drafts when the follow-up read fails", async () => {
+it("retries a committed save's refresh without stale writes or losing the other draft", async () => {
   const sent = eventServer({
     beforeRead: async (read) =>
-      read === 2
+      read === 2 || read === 3
         ? Response.json({ error: { code: "UNAVAILABLE", message: "Temporarily unavailable" } }, { status: 503 })
         : undefined,
   });
@@ -355,9 +357,53 @@ it("keeps both group editors and their drafts when the follow-up read fails", as
   await submit("Registration data");
   await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
   expect(sent.filter((request) => request.method === "GET")).toHaveLength(2);
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain("Your changes were saved");
+  expect(root.querySelector('[aria-label="Registration data"] [role="alert"]')).toBeNull();
+  expect(root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')?.matches(":disabled")).toBe(true);
   expect(root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')?.value).toBe("90");
   expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.checked).toBe(true);
   expect(
     groupEventSettingsUpdateSchema.parse(sent.find((request) => request.method === "PATCH")!.body).userRetentionDays,
   ).toBe(90);
+  await submit("Live chat");
+  expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
+  const retry = () =>
+    [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent === "Refresh settings",
+    )!;
+  await act(async () => retry().click());
+  await vi.waitFor(() => expect(sent.filter((request) => request.method === "GET")).toHaveLength(3));
+  await vi.waitFor(async () => {
+    await settle();
+    expect(retry().disabled).toBe(false);
+  });
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain("Your changes were saved");
+  expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.checked).toBe(true);
+  await act(async () => retry().click());
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).toBeNull());
+  expect(root.textContent).toContain("90 days after the event ends");
+  expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.checked).toBe(true);
+  expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.matches(":disabled")).toBe(false);
+  expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
+  await submit("Live chat");
+  await vi.waitFor(() => expect(root.textContent).toContain("90 days after each session"));
+  const patches = sent.filter((request) => request.method === "PATCH");
+  expect(groupEventSettingsUpdateSchema.parse(patches[1]!.body).expectedUpdatedAt).toBe("2026-08-30T00:00:01.000Z");
+});
+
+it("keeps a refused write editable and does not claim it was saved", async () => {
+  eventServer();
+  await mount(groupId);
+  vi.mocked(fetch).mockImplementationOnce(async (_input, init) => {
+    groupEventSettingsUpdateSchema.parse(JSON.parse(String(init?.body)));
+    return Response.json({ error: { code: "UNAVAILABLE", message: "Temporarily unavailable" } }, { status: 503 });
+  });
+  await beginRecordEdit(root, "Registration data settings actions");
+  await typeDays("90");
+  await submit("Registration data");
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="Registration data"] [role="alert"]')).not.toBeNull());
+  expect(root.textContent).not.toContain("Your changes were saved");
+  const input = root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')!;
+  expect(input.value).toBe("90");
+  expect(input.matches(":disabled")).toBe(false);
 });

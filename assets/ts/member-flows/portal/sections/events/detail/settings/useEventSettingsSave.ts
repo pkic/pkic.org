@@ -19,7 +19,8 @@ export interface EventSettingsGroupTarget {
   groupId: string;
   eventId: string;
   canEdit: boolean;
-  onSaved: () => void | Promise<void>;
+  /** False keeps the editor open while its owner offers recovery for a committed save that could not refresh. */
+  onSaved: () => void | boolean | Promise<void | boolean>;
 }
 
 /**
@@ -42,7 +43,7 @@ export function useEventSettingsSave(
   const [error, setError] = useState("");
   async function save(submitEvent: Event) {
     submitEvent.preventDefault();
-    if (!editing || saving) return;
+    if (!editing || saving || (groupTarget && !groupTarget.canEdit)) return;
     const checked = form.submit();
     if (!checked.data) return setError(checked.formMessage ?? "");
     if (options?.lock && !options.lock.acquire()) return;
@@ -56,7 +57,7 @@ export function useEventSettingsSave(
           checked.data,
           groupEventDetailResponseSchema,
         );
-        await groupTarget.onSaved();
+        if ((await groupTarget.onSaved()) === false) return;
       } else {
         const response = await patchJson(
           `/api/v1/events/${encodeURIComponent(slug)}/settings`,

@@ -17,24 +17,27 @@ import { portalHasGlobalPermission } from "../../../../shell/portal-navigation";
 import { portalSession } from "../../../../state";
 import { ProductionPartnerEditor, type ProductionPartnerDraft } from "./ProductionPartnerEditor";
 import { useEventSettingsSave } from "./useEventSettingsSave";
+import { EventSettingsRefresh } from "./EventSettingsRefresh";
 import { useLoadedEventSettings, type EventSettingsSectionProps } from "./useLoadedEventSettings";
 
 const drafts = (partners: readonly EventProductionPartnerCredit[]): ProductionPartnerDraft[] =>
   partners.map(({ role, organizationId, name }) => ({ role, organizationId, name }));
 
 export function ProductionPartnersSettings({ slug, groupId, canEdit }: EventSettingsSectionProps) {
-  const { event, error, onUpdated, groupTarget } = useLoadedEventSettings(slug, groupId);
+  const { event, error, onUpdated, groupTarget, ...refreshState } = useLoadedEventSettings(slug, groupId);
   if (error) return <ErrorAlert error={error} />;
   if (!event) return <Spinner label="Loading production partners…" />;
   return (
-    <ProductionPartnersPanel
-      key={event.updatedAt}
-      event={event}
-      // Choosing an organization reads the organization list, which not every event manager may.
-      canEdit={canEdit && portalHasGlobalPermission(portalSession.value, "organizations:read")}
-      onUpdated={onUpdated}
-      groupTarget={groupTarget}
-    />
+    <EventSettingsRefresh {...refreshState}>
+      <ProductionPartnersPanel
+        key={event.updatedAt}
+        event={event}
+        // Choosing an organization reads the organization list, which not every event manager may.
+        canEdit={canEdit && portalHasGlobalPermission(portalSession.value, "organizations:read")}
+        onUpdated={onUpdated}
+        groupTarget={groupTarget}
+      />
+    </EventSettingsRefresh>
   );
 }
 

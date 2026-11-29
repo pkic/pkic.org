@@ -10,10 +10,11 @@ import { hasEventAgendaPermission } from "../../event-agenda-access";
 import { LiveChatArchive } from "./LiveChatArchive";
 import { LiveChatRetentionPanel } from "./LiveChatRetentionPanel";
 import { RegistrationRetentionPanel } from "./RegistrationRetentionPanel";
+import { EventSettingsRefresh } from "./EventSettingsRefresh";
 import { useLoadedEventSettings, type EventSettingsSectionProps } from "./useLoadedEventSettings";
 
 export function EventRetentionSettings({ slug, groupId, canEdit }: EventSettingsSectionProps) {
-  const { event, error, onUpdated, groupTarget } = useLoadedEventSettings(slug, groupId);
+  const { event, error, onUpdated, groupTarget, ...refreshState } = useLoadedEventSettings(slug, groupId);
   const activeSave = useRef(false);
   const [busy, setBusy] = useState(false);
   const saveLock = {
@@ -33,7 +34,7 @@ export function EventRetentionSettings({ slug, groupId, canEdit }: EventSettings
   if (!event) return <Spinner label="Loading retention settings…" />;
   // Each panel restarts only when its own saved value changes, so a save from the other panel keeps an open draft.
   return (
-    <>
+    <EventSettingsRefresh {...refreshState}>
       <RegistrationRetentionPanel
         key={`registration-${event.userRetentionDays ?? "unset"}`}
         event={event}
@@ -52,6 +53,6 @@ export function EventRetentionSettings({ slug, groupId, canEdit }: EventSettings
       />
       {/* The kept chat is downloaded and erased beside the choice of how long it is kept, by the event's organizers. */}
       {hasEventAgendaPermission(event.id, "events:write") ? <LiveChatArchive slug={slug} /> : null}
-    </>
+    </EventSettingsRefresh>
   );
 }

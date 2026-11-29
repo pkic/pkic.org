@@ -20,10 +20,31 @@ export interface EventSettingsSectionProps {
 export function useLoadedEventSettings(slug: string, groupId?: string) {
   const loaded = useData(() => readEventSettings(slug, groupId), [slug, groupId]);
   const [saved, setSaved] = useState<EventDetail | null>(null);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const event = saved ?? loaded.data?.event ?? null;
+  async function retryRefresh() {
+    try {
+      await loaded.refresh();
+      setSaved(null);
+      setRefreshRequired(false);
+      return true;
+    } catch {
+      // The write already committed. Keep drafts mounted and block stale writes until the read succeeds.
+      setRefreshRequired(true);
+      return false;
+    }
+  }
   const groupTarget: EventSettingsGroupTarget | undefined =
     groupId && event
-      ? { groupId, eventId: event.id, canEdit: true, onSaved: () => loaded.refresh().then(() => setSaved(null)) }
+      ? { groupId, eventId: event.id, canEdit: !refreshRequired && !loaded.refreshing, onSaved: retryRefresh }
       : undefined;
-  return { event, error: loaded.error, onUpdated: setSaved, groupTarget };
+  return {
+    event,
+    error: loaded.error,
+    onUpdated: setSaved,
+    groupTarget,
+    refreshRequired,
+    refreshing: loaded.refreshing,
+    retryRefresh,
+  };
 }
