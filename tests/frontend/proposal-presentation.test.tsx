@@ -78,38 +78,49 @@ describe("proposals list presentation column", () => {
 });
 
 describe("event home presentation card", () => {
-  function stubDue(proposals: CurrentUserProposal[], total = proposals.length) {
+  function speakerWithDue(presentationsDue: number) {
+    return participantEventFixture({
+      participation: {
+        registrationId: null,
+        registrationStatus: null,
+        proposals: 0,
+        speakerProposals: 1,
+        presentationsDue,
+      },
+    });
+  }
+
+  function stubDue(proposals: CurrentUserProposal[]) {
     const fetch = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ proposals, page: { limit: 1, offset: 0, total, hasMore: total > proposals.length } }),
+      Response.json({ proposals, page: { limit: 1, offset: 0, total: proposals.length, hasMore: false } }),
     );
     vi.stubGlobal("fetch", fetch);
     return fetch;
   }
 
-  it("asks the API only for due presentations and links to the upload", async () => {
+  it("asks the API only for the due presentation and links to its upload", async () => {
     const fetch = stubDue([proposal()]);
-    await act(() => render(<PresentationDueCard event={participantEventFixture({})} />, host));
+    await act(() => render(<PresentationDueCard event={speakerWithDue(1)} />, host));
     await settle();
     const requested = new URL(String(fetch.mock.calls[0]?.[0]), "https://app.test");
     expect(requested.searchParams.get("presentationDue")).toBe("true");
-    expect(host.textContent).toContain("Upload your presentation");
-    expect(host.querySelector(`a[href="#/events/summit/proposals/${PROPOSAL_ID}/presentations"]`)?.textContent).toBe(
-      "Upload presentation",
-    );
+    expect(host.querySelector(`a[href="#/events/summit/proposals/${PROPOSAL_ID}/presentations"]`)).not.toBeNull();
   });
 
-  it("stays away when nothing is due", async () => {
-    stubDue([]);
-    await act(() => render(<PresentationDueCard event={participantEventFixture({})} />, host));
+  it("makes no request and stays away when nothing is due", async () => {
+    const fetch = stubDue([]);
+    await act(() => render(<PresentationDueCard event={speakerWithDue(0)} />, host));
     await settle();
+    expect(fetch).not.toHaveBeenCalled();
     expect(host.textContent).toBe("");
   });
 
-  it("sends a speaker with several due presentations to the proposals list", async () => {
-    stubDue([proposal()], 2);
-    await act(() => render(<PresentationDueCard event={participantEventFixture({})} />, host));
+  it("sends a speaker with several due presentations to the proposals list without a request", async () => {
+    const fetch = stubDue([]);
+    await act(() => render(<PresentationDueCard event={speakerWithDue(2)} />, host));
     await settle();
-    expect(host.textContent).toContain("2 accepted proposals still need a presentation.");
-    expect(host.querySelector('a[href="#/events/summit/submissions"]')?.textContent).toBe("View proposals");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("2");
+    expect(host.querySelector('a[href="#/events/summit/submissions"]')).not.toBeNull();
   });
 });

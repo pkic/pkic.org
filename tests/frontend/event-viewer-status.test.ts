@@ -14,6 +14,7 @@ function participation(overrides: Partial<EventParticipation> = {}): EventPartic
     proposals: 0,
     speakerProposals: 0,
     speakerSessions: 0,
+    presentationsDue: 0,
     proposalStates: [],
     speakerStates: [],
     ...overrides,

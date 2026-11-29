@@ -63,16 +63,34 @@ export function resolveEventSessionTypes(settingsJson: string): SessionTypeConfi
 }
 
 /**
- * SQL form of the presentation policy, for set-based reads over proposals and their events.
- * A session type is exempt only when the event configures it with `requiresPresentation: false`.
+ * SQL form of `eventSessionTypeRequiresPresentation`, for set-based reads over proposals and their events.
+ * It mirrors `resolveSessionTypes`: an event with no valid configured types falls back to the defaults,
+ * string entries require a presentation, the first entry for a label wins, and an unlisted type requires none.
+ * Parity with the resolver is covered by tests; change both together.
  */
 export function proposalRequiresPresentationSql(proposal: string, event: string): string {
-  return `NOT EXISTS (
-           SELECT 1 FROM json_each(${event}.settings_json, '$.proposal.sessionTypes') configured
-           WHERE CASE WHEN configured.type = 'object' THEN
-             lower(json_extract(configured.value, '$.label')) = lower(${proposal}.proposal_type)
-             AND json_extract(configured.value, '$.requiresPresentation') = 0 ELSE 0 END
-         )`;
+  const types = `json_each(${event}.settings_json, '$.proposal.sessionTypes') configured`;
+  const label =
+    "trim(CASE WHEN configured.type = 'text' THEN configured.value ELSE json_extract(configured.value, '$.label') END)";
+  const valid = `(configured.type = 'text' OR (configured.type = 'object'
+      AND json_type(configured.value, '$.label') = 'text'
+      AND json_type(configured.value, '$.requiresPresentation') IN ('true', 'false')))
+    AND length(${label}) BETWEEN 2 AND 64`;
+  const defaults = DEFAULT_SESSION_TYPES.filter((type) => type.requiresPresentation)
+    .map((type) => `'${type.label.toLowerCase().replaceAll("'", "''")}'`)
+    .join(", ");
+  return `(CASE
+      WHEN json_valid(${event}.settings_json)
+        AND json_type(${event}.settings_json, '$.proposal.sessionTypes') = 'array'
+        AND EXISTS (SELECT 1 FROM ${types} WHERE ${valid})
+      THEN COALESCE((
+        SELECT CASE WHEN configured.type = 'text' THEN 1 ELSE json_extract(configured.value, '$.requiresPresentation') END
+        FROM ${types}
+        WHERE ${valid} AND lower(${label}) = lower(${proposal}.proposal_type)
+        ORDER BY configured.key LIMIT 1
+      ), 0)
+      ELSE lower(${proposal}.proposal_type) IN (${defaults})
+    END) = 1`;
 }
 
 /** Presentation communication follows the current event policy, never the display name. */

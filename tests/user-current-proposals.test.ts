@@ -7,6 +7,11 @@ import {
   listCurrentUserProposals,
 } from "../functions/_lib/services/proposal-current-user-read-model";
 import { buildOffsetPageSql } from "../functions/_lib/db/pagination";
+import {
+  eventSessionTypeRequiresPresentation,
+  proposalRequiresPresentationSql,
+} from "../functions/_lib/services/event-presentation";
+import { fetchEventParticipation } from "../functions/_lib/services/events/participation";
 import { callApi } from "./helpers/app";
 import { createMemberSession } from "./helpers/auth";
 import { insertIndividualMember, insertUser } from "./helpers/membership";
@@ -232,14 +237,14 @@ describe("GET /api/v1/users/current/proposals presentation duty", () => {
     const tomas = await insertUser(env.DB, "duty-submitter@example.test");
     const eventId = await insertEvent();
     await env.DB.prepare(
-      `UPDATE events SET starts_at = '2027-06-01T08:00:00.000Z',
+      `UPDATE events SET starts_at = '2099-06-01T08:00:00.000Z',
          settings_json = '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":true},{"label":"workshop","requiresPresentation":false}]}}'
        WHERE id = ?`,
     )
       .bind(eventId)
       .run();
     const due = await insertProposal(eventId, speakerId, { title: "Due", status: "accepted" });
-    await env.DB.prepare("UPDATE session_proposals SET presentation_deadline = '2027-05-20T15:00:00.000Z' WHERE id = ?")
+    await env.DB.prepare("UPDATE session_proposals SET presentation_deadline = '2099-05-20T15:00:00.000Z' WHERE id = ?")
       .bind(due)
       .run();
     const uploaded = await insertProposal(eventId, speakerId, { title: "Uploaded", status: "accepted" });
@@ -266,12 +271,12 @@ describe("GET /api/v1/users/current/proposals presentation duty", () => {
     const byId = new Map(body.proposals.map((proposal) => [proposal.id, proposal]));
     expect(byId.get(due)?.presentation).toEqual({
       required: true,
-      dueAt: "2027-05-20T15:00:00.000Z",
+      dueAt: "2099-05-20T15:00:00.000Z",
       uploadedAt: null,
     });
     expect(byId.get(uploaded)?.presentation).toEqual({
       required: true,
-      dueAt: "2027-06-01T08:00:00.000Z",
+      dueAt: "2099-06-01T08:00:00.000Z",
       uploadedAt: "2027-05-01T09:30:00.000Z",
     });
     expect(byId.get(coSpeaking)).toMatchObject({ role: "speaker", speakerStatus: "invited" });
@@ -285,6 +290,60 @@ describe("GET /api/v1/users/current/proposals presentation duty", () => {
     const dueBody = currentUserProposalsListResponseSchema.parse(await dueResponse.json());
     expect(dueBody.proposals.map((proposal) => proposal.id).sort()).toEqual([due, coSpeaking].sort());
     expect(dueBody.page.total).toBe(2);
+  });
+});
+
+describe("presentation policy and due window", () => {
+  it("decides a required presentation in SQL exactly as the session-type resolver does", async () => {
+    const settings = [
+      "{}",
+      "not json",
+      "null",
+      '{"proposal":null}',
+      '{"proposal":{"sessionTypes":[]}}',
+      '{"proposal":{"sessionTypes":["Talk","workshop"]}}',
+      '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":false}]}}',
+      '{"proposal":{"sessionTypes":[{"label":" Panel ","requiresPresentation":true},{"label":"panel","requiresPresentation":false}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"x","requiresPresentation":true},{"label":"talk"}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"lab","requiresPresentation":true},"bad",{"label":"talk","requiresPresentation":false}]}}',
+    ];
+    const types = ["talk", "TALK", "keynote", "panel", "workshop", "lab", "retired", "x"];
+    const cases = settings.flatMap((settingsJson) => types.map((proposalType) => ({ settingsJson, proposalType })));
+    const sql = `SELECT CASE WHEN ${proposalRequiresPresentationSql("sp", "e")} THEN 1 ELSE 0 END AS required
+      FROM (SELECT ? AS proposal_type) sp, (SELECT ? AS settings_json) e`;
+    const results = await env.DB.batch(
+      cases.map(({ settingsJson, proposalType }) => env.DB.prepare(sql).bind(proposalType, settingsJson)),
+    );
+    const mismatches = cases.filter(
+      ({ settingsJson, proposalType }, index) =>
+        Boolean((results[index]?.results?.[0] as { required: number } | undefined)?.required) !==
+        eventSessionTypeRequiresPresentation(settingsJson, proposalType),
+    );
+    expect(mismatches).toEqual([]);
+  });
+
+  it("keeps a presentation due until a legacy-format deadline later today has passed", async () => {
+    const { userId } = await insertIndividualMember(env.DB, "H6", "legacy-deadline@example.test");
+    const eventId = await insertEvent();
+    const proposalId = await insertProposal(eventId, userId, { status: "accepted" });
+    await env.DB.prepare("UPDATE session_proposals SET presentation_deadline = datetime('now', '+1 hour') WHERE id = ?")
+      .bind(proposalId)
+      .run();
+    const due = await listCurrentUserProposals(env.DB, userId, { limit: 5, offset: 0, presentationDue: true });
+    expect(due.proposals.map((proposal) => proposal.id)).toEqual([proposalId]);
+    const participation = await fetchEventParticipation(env.DB, userId, [eventId]);
+    expect(participation.get(eventId)?.presentationsDue).toBe(1);
+  });
+
+  it("counts due presentations in the event participation summary", async () => {
+    const { userId } = await insertIndividualMember(env.DB, "H6", "due-count@example.test");
+    const eventId = await insertEvent();
+    await env.DB.prepare("UPDATE events SET starts_at = '2099-06-01T08:00:00.000Z' WHERE id = ?").bind(eventId).run();
+    await insertProposal(eventId, userId, { title: "One", status: "accepted" });
+    await insertProposal(eventId, userId, { title: "Two", status: "accepted" });
+    await insertProposal(eventId, userId, { title: "Pending", status: "submitted" });
+    const participation = await fetchEventParticipation(env.DB, userId, [eventId]);
+    expect(participation.get(eventId)?.presentationsDue).toBe(2);
   });
 });
 

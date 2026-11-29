@@ -37,7 +37,13 @@ import { queryPage } from "../db/pagination";
 import type { DatabaseLike } from "../types";
 import { persistedUtcInstant } from "../utils/time";
 import { speakerInvitedAddressOwnedSql } from "./proposal-speaker-invited-address";
-import { proposalRequiresPresentationSql } from "./event-presentation";
+import {
+  CURRENT_PRESENTATION_SQL,
+  PRESENTATION_DUE_AT_SQL,
+  PRESENTATION_DUE_SQL,
+  PRESENTATION_LISTED_SQL,
+  PRESENTATION_REQUIRED_SQL,
+} from "./proposal-presentation-due-sql";
 
 interface CurrentUserProposalRow {
   id: string;
@@ -74,18 +80,6 @@ function toCurrentUserProposal(row: CurrentUserProposalRow): CurrentUserProposal
   });
 }
 
-/** The caller still speaks on this accepted proposal: one binding, the caller's user ID. */
-const PRESENTATION_LISTED_SQL = `sp.status = 'accepted' AND EXISTS (
-  SELECT 1 FROM proposal_speakers ps WHERE ps.proposal_id = sp.id AND ps.user_id = ? AND ps.status <> 'declined')`;
-const PRESENTATION_REQUIRED_SQL = proposalRequiresPresentationSql("sp", "e");
-/** Reminders count down to the same instant: the proposal's deadline, or the event start. */
-const PRESENTATION_DUE_AT_SQL = "COALESCE(sp.presentation_deadline, e.starts_at)";
-const CURRENT_PRESENTATION_SQL =
-  "presentation_versions pv WHERE pv.proposal_id = sp.id AND pv.is_current = 1 AND pv.deleted_at IS NULL";
-const PRESENTATION_DUE_FILTER_SQL = `${PRESENTATION_LISTED_SQL} AND ${PRESENTATION_REQUIRED_SQL}
-  AND NOT EXISTS (SELECT 1 FROM ${CURRENT_PRESENTATION_SQL})
-  AND (${PRESENTATION_DUE_AT_SQL} IS NULL OR ${PRESENTATION_DUE_AT_SQL} > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
-
 /** Canonical page/count query, also used by the D1 EXPLAIN plan regression test. */
 export function buildCurrentUserProposalsPageQuery(
   userId: string,
@@ -107,7 +101,7 @@ export function buildCurrentUserProposalsPageQuery(
              OR EXISTS (
                   SELECT 1 FROM proposal_speakers ps
                    WHERE ps.proposal_id = sp.id AND ps.user_id = ? AND ${speakerInvitedAddressOwnedSql("ps")}
-                )) ${query.presentationDue ? `AND ${PRESENTATION_DUE_FILTER_SQL}` : ""}
+                )) ${query.presentationDue ? `AND ${PRESENTATION_DUE_SQL}` : ""}
             ${search ? `AND ${search.sql}` : ""}`,
     bindings: [
       userId,

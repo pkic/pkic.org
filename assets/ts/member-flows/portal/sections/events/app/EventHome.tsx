@@ -272,7 +272,7 @@ export function EventHome({ event, now = Date.now() }: { event: ParticipantEvent
             <LiveNowCard slug={event.slug} sessions={agendaNow.data?.live ?? []} />
           </>
         ))}
-      {!ended && hasEventProposals(event) && <PresentationDueCard event={event} />}
+      {!ended && <PresentationDueCard event={event} />}
       <TicketCard event={event} ended={ended} />
       <ProposalsCard event={event} />
       <SupportCard source={`event:${event.slug}`} />

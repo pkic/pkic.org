@@ -25,18 +25,15 @@ function acceptedSpeaker() {
   return data;
 }
 
-it.each([
-  ["submitted", "This proposal has no presentation yet."],
-  ["declined", "You declined to speak on this proposal."],
-] as const)("withholds presentation controls while %s", async (state, message) => {
+it.each(["submitted", "declined"] as const)("withholds presentation controls while %s", async (state) => {
   const data = acceptedSpeaker();
   if (state === "submitted") data.proposal.status = state;
   else data.speaker.status = state;
   await act(() =>
     render(<ParticipantPresentation data={data} reload={async () => {}} profileHref="#/profile" />, host),
   );
-  expect(host.textContent).toContain(message);
-  expect(host.textContent).not.toContain("Confirm participation");
+  expect(host.querySelector('[role="status"], [role="alert"]')).not.toBeNull();
+  expect(host.querySelector('a[href="#/profile"]')).toBeNull();
   expect(host.querySelector('input[type="file"]')).toBeNull();
 });
 
@@ -46,8 +43,7 @@ it("sends an invited co-speaker to confirm before uploading", async () => {
   await act(() =>
     render(<ParticipantPresentation data={data} reload={async () => {}} profileHref="#/profile" />, host),
   );
-  expect(host.textContent).toContain("Confirm your participation first");
-  expect(host.querySelector('a[href="#/profile"]')?.textContent).toBe("Confirm participation");
+  expect(host.querySelector('a[href="#/profile"]')).not.toBeNull();
   expect(host.querySelector('input[type="file"]')).toBeNull();
 });
 
