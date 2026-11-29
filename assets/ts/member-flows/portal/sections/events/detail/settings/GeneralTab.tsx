@@ -3,6 +3,7 @@ import {
   groupEventDetailResponseSchema,
 } from "../../../../../../../shared/schemas/group-events";
 import { instantToDateTimeLocal, dateTimeLocalToIso } from "../../../../../../../shared/timezone";
+import { confirmEventContactClosure } from "./confirmEventContactClosure";
 import { confirmAction } from "../../../../../../components/ConfirmDialog";
 import { useContractForm } from "../../../../../../hooks/useContractForm";
 import { EditActions } from "../../../../../../ui/EditActions";
@@ -190,6 +191,13 @@ export function GeneralTab({
     setSaving(true);
     setOutcome(null);
     try {
+      if (
+        section === "location" &&
+        !(await confirmEventContactClosure(event, {
+          endsAt: "endsAt" in checked.data ? checked.data.endsAt : undefined,
+        }))
+      )
+        return;
       const changingSlug = section === "general" && slug.trim() !== event.slug;
       if (
         changingSlug &&

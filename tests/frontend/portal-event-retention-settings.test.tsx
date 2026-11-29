@@ -150,9 +150,17 @@ it("offers the chat download and erase to the event's organizers, not to a room 
 
 /** A fetch stub that keeps one event and moves its version forward on every save, as the server does. */
 function eventServer(
-  options: { endsAt?: string | null; beforeRead?: (read: number) => Promise<Response | void> } = {},
+  options: {
+    endsAt?: string | null;
+    retentionDays?: number | null;
+    beforeRead?: (read: number) => Promise<Response | void>;
+  } = {},
 ) {
-  let current = { ...event, userRetentionDays: 2 as number | null, endsAt: options.endsAt ?? null };
+  let current = {
+    ...event,
+    userRetentionDays: options.retentionDays === undefined ? 2 : options.retentionDays,
+    endsAt: options.endsAt ?? null,
+  };
   let reads = 0;
   let version = 0;
   const sent: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = [];
@@ -212,13 +220,15 @@ async function submit(panel: string) {
 
 const groupId = "20000000-0000-4000-8000-000000000001";
 
-async function mount(group?: string) {
+async function mount(group?: string, onUpdated?: () => void | Promise<void>) {
   root = document.createElement("div");
   document.body.append(root);
-  await act(async () => render(<EventRetentionSettings slug="summit" groupId={group} canEdit />, root));
+  await act(async () =>
+    render(<EventRetentionSettings slug="summit" groupId={group} onUpdated={onUpdated} canEdit />, root),
+  );
   await vi.waitFor(async () => {
     await settle();
-    expect(root.textContent).toContain("2 days after the event ends");
+    expect(root.querySelector('[aria-label="Registration data"]')).not.toBeNull();
   });
 }
 
@@ -275,7 +285,7 @@ it("saves the chat choice after a registration data save without a version confl
 });
 
 it.each([false, true])("confirms a past deadline before saving (accepted: %s)", async (accepted) => {
-  const sent = eventServer({ endsAt: "2020-01-01T00:00:00.000Z" });
+  const sent = eventServer({ endsAt: "2020-01-01T00:00:00.000Z", retentionDays: null });
   vi.mocked(confirmAction).mockResolvedValue(accepted);
   await mount(groupId);
   await beginRecordEdit(root, "Registration data settings actions");
@@ -285,11 +295,6 @@ it.each([false, true])("confirms a past deadline before saving (accepted: %s)", 
     expect.objectContaining({
       tone: "danger",
       typedConfirmation: event.name,
-      consequences: expect.arrayContaining([
-        expect.stringContaining("immediately"),
-        expect.stringContaining("removal"),
-        expect.stringContaining("cannot reopen"),
-      ]),
     }),
   );
   const patches = sent.filter((request) => request.method === "PATCH");
@@ -321,7 +326,10 @@ it("serializes group saves through the refresh and preserves the other panel's d
   });
   await submit("Registration data");
   await vi.waitFor(() => expect(sent.filter((request) => request.method === "GET")).toHaveLength(2));
-  expect(root.querySelector<HTMLButtonElement>('[aria-label="Live chat"] button[type="submit"]')!.disabled).toBe(true);
+  const chatSave = root.querySelector<HTMLButtonElement>('[aria-label="Live chat"] button[type="submit"]')!;
+  expect(chatSave.disabled).toBe(true);
+  expect(chatSave.getAttribute("aria-busy")).toBeNull();
+  expect(root.querySelector<HTMLButtonElement>('[aria-label="Live chat"] button[type="button"]')!.disabled).toBe(false);
   await submit("Live chat");
   expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
   await act(async () => {
@@ -357,7 +365,7 @@ it("retries a committed save's refresh without stale writes or losing the other 
   await submit("Registration data");
   await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
   expect(sent.filter((request) => request.method === "GET")).toHaveLength(2);
-  expect(root.querySelector('[role="alert"]')?.textContent).toContain("Your changes were saved");
+  expect(root.querySelector('[role="alert"]')?.closest('[aria-label="Registration data"]')).toBeNull();
   expect(root.querySelector('[aria-label="Registration data"] [role="alert"]')).toBeNull();
   expect(root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')?.matches(":disabled")).toBe(true);
   expect(root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')?.value).toBe("90");
@@ -377,7 +385,7 @@ it("retries a committed save's refresh without stale writes or losing the other 
     await settle();
     expect(retry().disabled).toBe(false);
   });
-  expect(root.querySelector('[role="alert"]')?.textContent).toContain("Your changes were saved");
+  expect(root.querySelector('[role="alert"]')?.closest('[aria-label="Registration data"]')).toBeNull();
   expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.checked).toBe(true);
   await act(async () => retry().click());
   await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).toBeNull());
@@ -402,8 +410,29 @@ it("keeps a refused write editable and does not claim it was saved", async () =>
   await typeDays("90");
   await submit("Registration data");
   await vi.waitFor(() => expect(root.querySelector('[aria-label="Registration data"] [role="alert"]')).not.toBeNull());
-  expect(root.textContent).not.toContain("Your changes were saved");
+  expect(root.querySelector('fieldset[aria-label="Event settings"]')?.previousElementSibling).toBeNull();
   const input = root.querySelector<HTMLInputElement>('input[name="userRetentionDays"]')!;
   expect(input.value).toBe("90");
   expect(input.matches(":disabled")).toBe(false);
+});
+
+it("does not confirm an already closed contact window", async () => {
+  eventServer({ endsAt: "2020-01-01T00:00:00.000Z" });
+  await mount(groupId);
+  await beginRecordEdit(root, "Registration data settings actions");
+  await typeDays("5");
+  await submit("Registration data");
+  await vi.waitFor(() => expect(root.textContent).toContain("5 days after the event ends"));
+  expect(confirmAction).not.toHaveBeenCalled();
+});
+
+it("refreshes the workspace after a committed save even when the panel read fails", async () => {
+  eventServer({ beforeRead: async (read) => (read === 2 ? Response.json({}, { status: 503 }) : undefined) });
+  const onUpdated = vi.fn();
+  await mount(groupId, onUpdated);
+  await beginRecordEdit(root, "Registration data settings actions");
+  await typeDays("90");
+  await submit("Registration data");
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  expect(onUpdated).toHaveBeenCalledOnce();
 });

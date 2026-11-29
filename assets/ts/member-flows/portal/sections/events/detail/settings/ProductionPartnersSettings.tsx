@@ -23,8 +23,17 @@ import { useLoadedEventSettings, type EventSettingsSectionProps } from "./useLoa
 const drafts = (partners: readonly EventProductionPartnerCredit[]): ProductionPartnerDraft[] =>
   partners.map(({ role, organizationId, name }) => ({ role, organizationId, name }));
 
-export function ProductionPartnersSettings({ slug, groupId, canEdit }: EventSettingsSectionProps) {
-  const { event, error, onUpdated, groupTarget, ...refreshState } = useLoadedEventSettings(slug, groupId);
+export function ProductionPartnersSettings({
+  slug,
+  groupId,
+  canEdit,
+  onUpdated: onWorkspaceUpdated,
+}: EventSettingsSectionProps) {
+  const { event, error, onUpdated, groupTarget, ...refreshState } = useLoadedEventSettings(
+    slug,
+    groupId,
+    onWorkspaceUpdated,
+  );
   if (error) return <ErrorAlert error={error} />;
   if (!event) return <Spinner label="Loading production partners…" />;
   return (

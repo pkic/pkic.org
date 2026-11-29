@@ -13,8 +13,17 @@ import { RegistrationRetentionPanel } from "./RegistrationRetentionPanel";
 import { EventSettingsRefresh } from "./EventSettingsRefresh";
 import { useLoadedEventSettings, type EventSettingsSectionProps } from "./useLoadedEventSettings";
 
-export function EventRetentionSettings({ slug, groupId, canEdit }: EventSettingsSectionProps) {
-  const { event, error, onUpdated, groupTarget, ...refreshState } = useLoadedEventSettings(slug, groupId);
+export function EventRetentionSettings({
+  slug,
+  groupId,
+  canEdit,
+  onUpdated: onWorkspaceUpdated,
+}: EventSettingsSectionProps) {
+  const { event, error, onUpdated, groupTarget, ...refreshState } = useLoadedEventSettings(
+    slug,
+    groupId,
+    onWorkspaceUpdated,
+  );
   const activeSave = useRef(false);
   const [busy, setBusy] = useState(false);
   const saveLock = {

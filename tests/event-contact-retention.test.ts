@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
+import { eventContactDeadline } from "../assets/shared/event-contact-retention";
 import { eventContactRetentionSchema } from "../assets/shared/schemas/event-contact-retention";
 import { resetDb } from "./helpers/reset-db";
 import { nowIso } from "../functions/_lib/utils/time";
@@ -160,4 +161,12 @@ it("rejects inconsistent policy states rather than treating a missing deadline a
     { state: "unconfigured", contactUntil: "2020-01-01T00:00:00.000Z", closedAt: null },
   ])
     expect(eventContactRetentionSchema.safeParse(value).success).toBe(false);
+});
+
+it.each([1, 30, 3650])("matches the shared UTC deadline to D1 for %s days", async (days) => {
+  const endsAt = "2099-03-29T10:00:00.123Z";
+  await env.DB.prepare("UPDATE events SET ends_at=? WHERE id=?").bind(endsAt, eventId).run();
+  await policy(days);
+  const stored = await readEventContactRetention(env.DB, eventId);
+  expect(stored.contactUntil).toBe(new Date(eventContactDeadline({ endsAt, userRetentionDays: days })!).toISOString());
 });

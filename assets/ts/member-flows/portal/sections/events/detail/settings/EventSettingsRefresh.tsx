@@ -31,7 +31,7 @@ export function EventSettingsRefresh({
           </div>
         </Alert>
       )}
-      <fieldset class="pk-fieldset pk-stack" aria-label="Event settings" disabled={refreshRequired || refreshing}>
+      <fieldset class="pk-fieldset pk-stack" aria-label="Event settings" disabled={refreshRequired}>
         {children}
       </fieldset>
     </div>

@@ -73,7 +73,8 @@ export function LiveChatRetentionPanel({
             <EditActions
               label="Live chat settings actions"
               editing={editing}
-              saving={saving || saveLock?.busy}
+              saving={saving}
+              saveDisabled={saveLock?.busy}
               saveLabel="Save chat settings"
               onEdit={() => {
                 reset();

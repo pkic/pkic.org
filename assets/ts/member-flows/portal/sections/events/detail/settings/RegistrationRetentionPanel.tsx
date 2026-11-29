@@ -5,13 +5,9 @@
  */
 import { useState } from "preact/hooks";
 import { formatNumber } from "../../../../../../../shared/format-number";
-import {
-  eventSettingsUpdateSchema,
-  type EventDetail,
-  type EventSettingsUpdateInput,
-} from "../../../../../../../shared/schemas/event-management";
+import { eventSettingsUpdateSchema, type EventDetail } from "../../../../../../../shared/schemas/event-management";
 import { groupEventSettingsUpdateSchema } from "../../../../../../../shared/schemas/group-events";
-import { confirmAction } from "../../../../../../components/ConfirmDialog";
+import { confirmEventContactClosure } from "./confirmEventContactClosure";
 import { useContractForm } from "../../../../../../hooks/useContractForm";
 import { Alert } from "../../../../../../ui/Alert";
 import { DescriptionList } from "../../../../../../ui/DescriptionList";
@@ -50,24 +46,8 @@ export function RegistrationRetentionPanel({
     form,
     onUpdated,
     groupTarget,
-    { lock: saveLock, confirm: confirmRetention },
+    { lock: saveLock, confirm: (body) => confirmEventContactClosure(event, body) },
   );
-  async function confirmRetention(body: EventSettingsUpdateInput) {
-    if (!event.endsAt || !body.userRetentionDays) return true;
-    const deadline = Date.parse(event.endsAt) + body.userRetentionDays * 86_400_000;
-    if (deadline > Date.now()) return true;
-    return confirmAction({
-      title: "End registration contact access now?",
-      consequences: [
-        "Sponsors will immediately lose access to lead downloads, and organizers will lose attendee contact access.",
-        "The event's registrations and user data will be due for removal by the daily retention job.",
-        "Increasing the period afterward cannot reopen contact access or recover removed data.",
-      ],
-      confirmLabel: "End contact access",
-      typedConfirmation: event.name,
-      tone: "danger",
-    });
-  }
   function reset() {
     setDays(saved ? String(saved) : "");
     form.reset();
@@ -81,7 +61,8 @@ export function RegistrationRetentionPanel({
             <EditActions
               label="Registration data settings actions"
               editing={editing}
-              saving={saving || saveLock?.busy}
+              saving={saving}
+              saveDisabled={saveLock?.busy}
               saveLabel="Save registration data settings"
               onEdit={() => {
                 reset();
