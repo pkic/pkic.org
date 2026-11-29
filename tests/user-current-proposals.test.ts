@@ -237,7 +237,7 @@ describe("GET /api/v1/users/current/proposals presentation duty", () => {
     const tomas = await insertUser(env.DB, "duty-submitter@example.test");
     const eventId = await insertEvent();
     await env.DB.prepare(
-      `UPDATE events SET starts_at = '2099-06-01T08:00:00.000Z',
+      `UPDATE events SET starts_at = '2099-06-01T08:00:00.000Z', ends_at = '2099-06-02T17:00:00.000Z',
          settings_json = '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":true},{"label":"workshop","requiresPresentation":false}]}}'
        WHERE id = ?`,
     )
@@ -263,6 +263,36 @@ describe("GET /api/v1/users/current/proposals presentation duty", () => {
     await addProposalSpeaker(declined, speakerId, "co_speaker");
     await setSpeakerStatus(declined, speakerId, "declined");
     const underReview = await insertProposal(eventId, speakerId, { title: "Under review", status: "submitted" });
+    const closed = await insertProposal(eventId, speakerId, { title: "Closed", status: "accepted" });
+    await env.DB.prepare("UPDATE session_proposals SET presentation_deadline = '2020-01-01 12:00:00' WHERE id = ?")
+      .bind(closed)
+      .run();
+    const lateResponse = await insertProposal(eventId, tomas, { title: "Late response", status: "accepted" });
+    await addProposalSpeaker(lateResponse, speakerId, "co_speaker");
+    await env.DB.prepare(
+      "UPDATE proposal_speakers SET status = 'pending', response_invite_generation = invite_generation WHERE proposal_id = ? AND user_id = ?",
+    )
+      .bind(lateResponse, speakerId)
+      .run();
+    const expired = await insertProposal(eventId, tomas, { title: "Expired", status: "accepted" });
+    await addProposalSpeaker(expired, speakerId, "co_speaker");
+    await env.DB.prepare(
+      "UPDATE proposal_speakers SET status = 'invited', invite_expires_at = '2020-01-01T00:00:00.000Z' WHERE proposal_id = ? AND user_id = ?",
+    )
+      .bind(expired, speakerId)
+      .run();
+    const revise = await insertProposal(eventId, speakerId, { title: "Revise", status: "accepted" });
+    const reviseVersion = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO presentation_versions (id, proposal_id, version_number, r2_key, file_name, uploaded_by_user_id, uploaded_at)
+         VALUES (?, ?, 1, 'presentations/revise.pdf', 'revise.pdf', ?, '2027-05-02T09:30:00.000Z')`,
+      ).bind(reviseVersion, revise, speakerId),
+      env.DB.prepare(
+        `INSERT INTO presentation_version_reviews (id, version_id, reviewed_by_user_id, reviewed_at, status)
+         VALUES (?, ?, ?, '2027-05-03T09:30:00.000Z', 'approved'), (?, ?, ?, '2027-05-04T09:30:00.000Z', 'needs_revision')`,
+      ).bind(crypto.randomUUID(), reviseVersion, tomas, crypto.randomUUID(), reviseVersion, tomas),
+    ]);
     const token = await createMemberSession(env.DB, speakerId, "presentation-duty-token");
 
     const response = await getAs(token, `/api/v1/users/current/proposals?eventId=${eventId}`);
@@ -270,17 +300,31 @@ describe("GET /api/v1/users/current/proposals presentation duty", () => {
     const body = currentUserProposalsListResponseSchema.parse(await response.json());
     const byId = new Map(body.proposals.map((proposal) => [proposal.id, proposal]));
     expect(byId.get(due)?.presentation).toEqual({
+      speakerStanding: "confirmed",
       required: true,
       dueAt: "2099-05-20T15:00:00.000Z",
+      uploadClosed: false,
       uploadedAt: null,
+      reviewStatus: null,
     });
     expect(byId.get(uploaded)?.presentation).toEqual({
+      speakerStanding: "confirmed",
       required: true,
       dueAt: "2099-06-01T08:00:00.000Z",
+      uploadClosed: false,
       uploadedAt: "2027-05-01T09:30:00.000Z",
+      reviewStatus: null,
     });
     expect(byId.get(coSpeaking)).toMatchObject({ role: "speaker", speakerStatus: "invited" });
-    expect(byId.get(coSpeaking)?.presentation).toMatchObject({ required: true, uploadedAt: null });
+    expect(byId.get(coSpeaking)?.presentation).toMatchObject({
+      speakerStanding: "unconfirmed",
+      required: true,
+      uploadedAt: null,
+    });
+    expect(byId.get(closed)?.presentation).toMatchObject({ uploadClosed: true, dueAt: "2020-01-01T12:00:00.000Z" });
+    expect(byId.get(lateResponse)?.presentation).toMatchObject({ speakerStanding: "awaiting_review" });
+    expect(byId.get(expired)?.presentation).toMatchObject({ speakerStanding: "invitation_expired" });
+    expect(byId.get(revise)?.presentation).toMatchObject({ reviewStatus: "needs_revision" });
     expect(byId.get(exempt)?.presentation).toMatchObject({ required: false });
     expect(byId.has(declined) ? byId.get(declined)?.presentation : null).toBeNull();
     expect(byId.get(underReview)?.presentation).toBeNull();
@@ -306,8 +350,16 @@ describe("presentation policy and due window", () => {
       '{"proposal":{"sessionTypes":[{"label":" Panel ","requiresPresentation":true},{"label":"panel","requiresPresentation":false}]}}',
       '{"proposal":{"sessionTypes":[{"label":"x","requiresPresentation":true},{"label":"talk"}]}}',
       '{"proposal":{"sessionTypes":[{"label":"lab","requiresPresentation":true},"bad",{"label":"talk","requiresPresentation":false}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":false,"durationMinutes":0}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":false,"durationMinutes":30.5}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":false,"durationMinutes":30.0},{"label":"lab","requiresPresentation":true}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":false,"name":"   "}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"talk","requiresPresentation":false,"name":null}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"lab","requiresPresentation":false,"name":"Lab session"}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"\\tlab\\n","requiresPresentation":true}]}}',
+      '{"proposal":{"sessionTypes":[{"label":"Präsentation","requiresPresentation":true}]}}',
     ];
-    const types = ["talk", "TALK", "keynote", "panel", "workshop", "lab", "retired", "x"];
+    const types = ["talk", "TALK", "keynote", "panel", "workshop", "lab", "retired", "x", "Präsentation"];
     const cases = settings.flatMap((settingsJson) => types.map((proposalType) => ({ settingsJson, proposalType })));
     const sql = `SELECT CASE WHEN ${proposalRequiresPresentationSql("sp", "e")} THEN 1 ELSE 0 END AS required
       FROM (SELECT ? AS proposal_type) sp, (SELECT ? AS settings_json) e`;

@@ -434,8 +434,10 @@ function ParticipantProposal({
     );
   const { submission, speaker, forms, speakerTerms } = loaded.data;
   const route = eventParticipantRecordPath(event.slug, "proposal", proposalId);
-  const active = facet ?? (submission ? "submission" : "participation");
   const presentations = speaker?.proposal.status === "accepted" && speaker.speaker.status !== "declined";
+  // A presentations link for a proposal that is not accepted opens the speaker profile instead.
+  const requested = facet === "presentations" && !presentations && speaker ? "participation" : facet;
+  const active = requested ?? (submission ? "submission" : "participation");
   return (
     <div class="pk-stack">
       {header(submission?.proposal.title ?? speaker?.proposal.title)}

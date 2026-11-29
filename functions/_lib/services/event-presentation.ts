@@ -62,19 +62,31 @@ export function resolveEventSessionTypes(settingsJson: string): SessionTypeConfi
   );
 }
 
+/** The whitespace JavaScript's `trim()` removes from ASCII and Latin-1 labels, for SQLite's `trim(X, Y)`. */
+const SQL_TRIM_CHARACTERS = "char(32, 9, 10, 11, 12, 13, 160, 65279)";
+
 /**
  * SQL form of `eventSessionTypeRequiresPresentation`, for set-based reads over proposals and their events.
- * It mirrors `resolveSessionTypes`: an event with no valid configured types falls back to the defaults,
- * string entries require a presentation, the first entry for a label wins, and an unlisted type requires none.
+ * It mirrors `resolveSessionTypes`: entries that `proposalSessionTypeSchema` rejects are skipped, an event
+ * with no valid configured types falls back to the defaults, string entries require a presentation, the
+ * first entry for a label wins, and an unlisted type requires none. Labels compare case-insensitively for
+ * ASCII; a stored proposal type is the configured label itself, so other scripts match by exact case.
  * Parity with the resolver is covered by tests; change both together.
  */
 export function proposalRequiresPresentationSql(proposal: string, event: string): string {
   const types = `json_each(${event}.settings_json, '$.proposal.sessionTypes') configured`;
-  const label =
-    "trim(CASE WHEN configured.type = 'text' THEN configured.value ELSE json_extract(configured.value, '$.label') END)";
+  const label = `trim(CASE WHEN configured.type = 'text' THEN configured.value
+    ELSE json_extract(configured.value, '$.label') END, ${SQL_TRIM_CHARACTERS})`;
+  const name = "json_extract(configured.value, '$.name')";
+  const duration = "json_extract(configured.value, '$.durationMinutes')";
   const valid = `(configured.type = 'text' OR (configured.type = 'object'
       AND json_type(configured.value, '$.label') = 'text'
-      AND json_type(configured.value, '$.requiresPresentation') IN ('true', 'false')))
+      AND json_type(configured.value, '$.requiresPresentation') IN ('true', 'false')
+      AND (json_type(configured.value, '$.name') IS NULL OR (json_type(configured.value, '$.name') = 'text'
+        AND length(trim(${name}, ${SQL_TRIM_CHARACTERS})) BETWEEN 1 AND 100))
+      AND (json_type(configured.value, '$.durationMinutes') IS NULL
+        OR (json_type(configured.value, '$.durationMinutes') IN ('integer', 'real')
+          AND ${duration} = CAST(${duration} AS INTEGER) AND ${duration} BETWEEN 1 AND 1440))))
     AND length(${label}) BETWEEN 2 AND 64`;
   const defaults = DEFAULT_SESSION_TYPES.filter((type) => type.requiresPresentation)
     .map((type) => `'${type.label.toLowerCase().replaceAll("'", "''")}'`)

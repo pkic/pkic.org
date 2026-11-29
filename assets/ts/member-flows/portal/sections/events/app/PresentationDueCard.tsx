@@ -2,11 +2,11 @@
  * The event home's reminder that an accepted proposal still needs the
  * speaker's presentation. The event's participation summary counts the due
  * presentations, so a speaker with none costs no request; a proposal that is
- * not accepted never shows here.
+ * not accepted, or a step only the organizers can take, never shows here.
  */
 import { eventClock } from "../../../../../../shared/event-clock";
 import { eventProposalSpeakerPath } from "../../../../../../shared/event-participant-paths";
-import { formatDateTimeInZone } from "../../../../../../shared/format-date";
+import { formatDateTimeWithSchedule } from "../../../../../../shared/format-date";
 import { formatNumber } from "../../../../../../shared/format-number";
 import { currentUserProposalsListResponseSchema } from "../../../../../../shared/schemas/current-user-proposals";
 import { ErrorAlert } from "../../../../../components/ErrorAlert";
@@ -21,23 +21,15 @@ import { proposalPresentationStep } from "./proposal-presentation-step";
 const href = usePortalHashLocation.hrefs;
 
 export function PresentationDueCard({ event }: { event: ParticipantEventDetail }) {
-  const due = event.participation?.presentationsDue ?? 0;
-  if (due === 1) return <SinglePresentationDueCard event={event} />;
-  if (due < 1) return null;
-  return (
-    <EventCard eyebrow="Your presentations" title="Upload your presentations">
-      <p>{formatNumber(due)} accepted proposals still need a presentation.</p>
-      <div class="pk-cluster">
-        <ButtonLink variant="primary" href={href(`/events/${encodeURIComponent(event.slug)}/submissions`)}>
-          View proposals
-        </ButtonLink>
-      </div>
-    </EventCard>
-  );
+  if ((event.participation?.presentationsDue ?? 0) < 1) return null;
+  return <DuePresentations event={event} />;
 }
 
-/** One due presentation: its proposal is read from the API so the card can open it directly. */
-function SinglePresentationDueCard({ event }: { event: ParticipantEventDetail }) {
+/**
+ * Reads the due proposals when the summary says there are some. The count shown comes from this read,
+ * not the summary, so returning here after an upload shows what is still due.
+ */
+function DuePresentations({ event }: { event: ParticipantEventDetail }) {
   const due = useData(() => {
     const query = new URLSearchParams({ eventId: event.id, presentationDue: "true", limit: "1" });
     return getJson(`/api/v1/users/current/proposals?${query}`, currentUserProposalsListResponseSchema);
@@ -45,12 +37,23 @@ function SinglePresentationDueCard({ event }: { event: ParticipantEventDetail })
   if (due.error) return <ErrorAlert error={due.error} />;
   const proposal = due.data?.proposals[0];
   if (!proposal) return null;
-  const step = proposalPresentationStep(proposal);
+  const total = due.data?.page.total ?? 1;
+  if (total > 1)
+    return (
+      <EventCard eyebrow="Your presentations" title="Upload your presentations">
+        <p>{formatNumber(total)} accepted proposals still need a presentation.</p>
+        <div class="pk-cluster">
+          <ButtonLink variant="primary" href={href(`/events/${encodeURIComponent(event.slug)}/submissions`)}>
+            View proposals
+          </ButtonLink>
+        </div>
+      </EventCard>
+    );
+  const confirm = proposalPresentationStep(proposal)?.kind === "confirm";
   const dueAt = proposal.presentation?.dueAt;
-  const confirm = step?.kind === "confirm";
   return (
     <EventCard eyebrow="Your presentation" title={confirm ? "Confirm your participation" : "Upload your presentation"}>
-      {dueAt && <p class="pk-event-card__meta">Due {formatDateTimeInZone(dueAt, eventClock(event))}</p>}
+      {dueAt && <p class="pk-event-card__meta">Due {formatDateTimeWithSchedule(dueAt, eventClock(event))}</p>}
       <p>
         {confirm
           ? `“${proposal.title}” was accepted. Confirm your participation, then upload your presentation.`

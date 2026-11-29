@@ -63,6 +63,10 @@ export function ParticipantPresentation({
   }
   if (data.proposal.status !== "accepted") return <Alert>This proposal has no presentation yet.</Alert>;
   if (data.speaker.status === "declined") return <Alert>You declined to speak on this proposal.</Alert>;
+  if (data.speaker.awaitingReview)
+    return (
+      <Alert>The organizers are reviewing your response. You can upload your presentation once they confirm it.</Alert>
+    );
   if (data.speaker.status !== "confirmed")
     return (
       <Alert title="Confirm your participation first">

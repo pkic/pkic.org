@@ -47,6 +47,17 @@ it("sends an invited co-speaker to confirm before uploading", async () => {
   expect(host.querySelector('input[type="file"]')).toBeNull();
 });
 
+it("tells a speaker awaiting the organizers' review that there is nothing to confirm", async () => {
+  const data = acceptedSpeaker();
+  data.speaker.status = "pending";
+  data.speaker.awaitingReview = true;
+  await act(() =>
+    render(<ParticipantPresentation data={data} reload={async () => {}} profileHref="#/profile" />, host),
+  );
+  expect(host.querySelector('a[href="#/profile"]')).toBeNull();
+  expect(host.querySelector('input[type="file"]')).toBeNull();
+});
+
 it("keeps the current download available after the upload deadline", async () => {
   const data = acceptedSpeaker();
   data.proposal.presentationUploaded = true;
