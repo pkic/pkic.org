@@ -104,6 +104,9 @@ export function GeneralTab({
   const [city, setCity] = useState(event.city ?? "");
   const [country, setCountry] = useState<string>(event.country ?? "");
   const [sessionTypes, setSessionTypes] = useState(event.sessionTypes ?? [{ label: "", requiresPresentation: true }]);
+  const [presentationDeadline, setPresentationDeadline] = useState(
+    toLocalDateTime(event.presentationDeadline, event.timezone ?? "UTC"),
+  );
   const registrationLink = formLinkValue(event.settings, "event_registration");
   const proposalLink = formLinkValue(event.settings, "proposal_submission");
   const [registrationFormKey, setRegistrationFormKey] = useState(
@@ -147,6 +150,7 @@ export function GeneralTab({
     sessionTypes: sessionTypes
       .filter((sessionType) => sessionType.label.trim() || sessionType.name?.trim())
       .map((type) => ({ ...type, name: type.name?.trim() || undefined })),
+    presentationDeadline: toIso(presentationDeadline),
     ...(portalOwnsRegistration
       ? {}
       : { registrationFormKey: registrationFormMode === "none" ? null : registrationFormKey.trim() || null }),
@@ -157,7 +161,7 @@ export function GeneralTab({
   if (retentionDays.trim()) draft.userRetentionDays = Number(retentionDays);
   const sectionFields =
     section === "session-types"
-      ? ["sessionTypes"]
+      ? ["sessionTypes", "presentationDeadline"]
       : section === "registration"
         ? ["visibility", "registrationPolicy", "registrationFormKey", "proposalFormKey", "userRetentionDays"]
         : section === "location"
@@ -258,6 +262,7 @@ export function GeneralTab({
     setCity(event.city ?? "");
     setCountry(event.country ?? "");
     setSessionTypes(event.sessionTypes ?? [{ label: "", requiresPresentation: true }]);
+    setPresentationDeadline(toLocalDateTime(event.presentationDeadline, event.timezone ?? "UTC"));
     const nextRegistrationLink = formLinkValue(event.settings, "event_registration");
     const nextProposalLink = formLinkValue(event.settings, "proposal_submission");
     setRegistrationFormKey(typeof nextRegistrationLink === "string" ? nextRegistrationLink : "");
@@ -441,6 +446,21 @@ export function GeneralTab({
                   durationPath={sessionTypeDurationPath}
                   onChange={setSessionTypes}
                 />
+                <Field
+                  {...form.of("presentationDeadline")}
+                  label="Presentation upload deadline"
+                  help={`Event time (${timezone}). Speakers on accepted proposals upload by then. Leave empty for no deadline.`}
+                >
+                  {(control) => (
+                    <TextInput
+                      {...control}
+                      name="presentationDeadline"
+                      type="datetime-local"
+                      value={presentationDeadline}
+                      onInput={(inputEvent) => setPresentationDeadline(inputEvent.currentTarget.value)}
+                    />
+                  )}
+                </Field>
               </PanelBody>
             </Panel>
           )}

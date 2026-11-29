@@ -22,6 +22,7 @@ import { batchFirst, buildOffsetPageStatements, decodeOffsetPageResults, queryPa
 import { buildD1TextSearchFilter } from "../db/search";
 import { resolveMappedOrderBy } from "../db/sort";
 import { prepareStorageDeletion } from "./storage-deletion-outbox";
+import { presentationDeadlineOpenSql } from "./presentation-deadline";
 import {
   getPresentationProposalContext,
   presentationAuthorizationChanged,
@@ -269,23 +270,6 @@ export async function getCurrentPresentationVersion(
   return row ? rowToVersion(row) : null;
 }
 
-export function presentationDownloadResponse(
-  object: { body: ReadableStream; size: number },
-  version: { fileName: string | null; mimeType: string | null; versionNumber: number },
-): Response {
-  const fileName = version.fileName ?? `presentation-v${version.versionNumber}`;
-  const safeFileName = fileName.replace(/[^\x20-\x7e]|["\\]/g, "_");
-  const encodedFileName = encodeURIComponent(fileName).replace(
-    /['()*]/g,
-    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  const headers = new Headers();
-  headers.set("Content-Type", version.mimeType ?? "application/octet-stream");
-  headers.set("Content-Disposition", `attachment; filename="${safeFileName}"; filename*=UTF-8''${encodedFileName}`);
-  headers.set("Content-Length", String(object.size));
-  return new Response(object.body, { headers });
-}
-
 interface PresentationVersionCreateInput {
   r2Key: string;
   fileName: string | null;
@@ -327,7 +311,7 @@ export function preparePresentationVersionCreate(
           `UPDATE session_proposals
            SET updated_at = ?
            WHERE id = ? AND status = ? AND updated_at = ? AND presentation_deadline IS ? AND deleted_at IS NULL
-             AND (? = 0 OR presentation_deadline IS NULL OR julianday(presentation_deadline) >= julianday(?))
+             AND (? = 0 OR ${presentationDeadlineOpenSql("session_proposals")})
              AND (
                ? IS NULL OR EXISTS (
                  SELECT 1 FROM proposal_speakers ps

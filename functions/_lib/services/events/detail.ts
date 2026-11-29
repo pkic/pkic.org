@@ -1,3 +1,4 @@
+import { eventPresentationDeadline } from "../presentation-deadline";
 import {
   eventDetailSchema,
   type EventDetail,
@@ -119,6 +120,7 @@ export function decodeEventDetail(
     heroImageUrl: typeof settings.heroImageUrl === "string" ? settings.heroImageUrl : null,
     invitationMessage: readEventInvitationMessage(settings),
     sessionTypes: resolveEventSessionTypes(event.settings_json),
+    presentationDeadline: eventPresentationDeadline(event.settings_json),
     links: parseLinksJson(event.links_json),
     registrationPath: eventRegistrationPath(event),
     productionPartners: decodeEventProductionPartners(event.production_partners_json),

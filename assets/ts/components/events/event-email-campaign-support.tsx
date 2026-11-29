@@ -192,6 +192,7 @@ export function availableHelperLabelsForAudience(
     "proposalAbstract",
     "speakerStatus",
     "proposalUrl",
+    "presentationUploadDeadline",
     "if firstName",
     "else block",
     "unless",

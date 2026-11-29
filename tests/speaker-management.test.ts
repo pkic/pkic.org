@@ -377,6 +377,47 @@ describe("speaker self-management endpoints", () => {
     ).resolves.toEqual([{ proposal_id: proposalId }]);
   });
 
+  it("closes speaker uploads at the event's presentation upload deadline unless the proposal sets its own", async () => {
+    await setupWorkflow();
+    const { speakerManageToken, proposalId, coSpeakerUserId } = await inviteSpeakerAndSubmitProposal();
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE session_proposals SET status = 'accepted', updated_at = datetime('now') WHERE id = ?",
+      ).bind(proposalId),
+      env.DB.prepare(
+        "UPDATE proposal_speakers SET status = 'confirmed', confirmed_at = datetime('now') WHERE proposal_id = ? AND user_id = ?",
+      ).bind(proposalId, coSpeakerUserId),
+      env.DB.prepare(
+        `UPDATE events SET settings_json = json_set(settings_json, '$.proposal.presentationDeadline', '2020-01-01T00:00:00.000Z')
+         WHERE id = (SELECT event_id FROM session_proposals WHERE id = ?)`,
+      ).bind(proposalId),
+    ]);
+    const bucket = new FakeUploadsBucket();
+    const put = () => {
+      const upload = presentationUploadRequest(
+        new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "presentation.pdf", { type: "application/pdf" }),
+      );
+      return app.fetch(
+        new Request(`https://app.test/api/v1/proposals/speakers/access/${speakerManageToken}/presentation`, {
+          method: "PUT",
+          body: upload.body,
+          headers: upload.headers,
+        }),
+        { ...(env as any), SPEAKER_UPLOADS_BUCKET: bucket },
+        { passThroughOnException: () => {}, waitUntil: () => {} } as any,
+      );
+    };
+
+    const refused = await put();
+    expect(refused.status).toBe(409);
+    await expect(refused.json()).resolves.toMatchObject({ error: { code: "DEADLINE_PASSED" } });
+
+    await env.DB.prepare("UPDATE session_proposals SET presentation_deadline = '2099-01-01T00:00:00.000Z' WHERE id = ?")
+      .bind(proposalId)
+      .run();
+    expect((await put()).status).toBe(200);
+  });
+
   it("validates speaker participation actions through the mounted shared contract", async () => {
     await setupWorkflow();
     const { speakerManageToken } = await inviteSpeakerAndSubmitProposal();

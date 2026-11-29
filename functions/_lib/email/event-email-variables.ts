@@ -4,6 +4,8 @@ import { first } from "../db/queries";
 import { getStaticAssetsBinding } from "../static-assets";
 import type { DatabaseLike, Env } from "../types";
 import { parseJsonSafe } from "../utils/json";
+import { emailInstant, type EmailInstantValue } from "./plain-text";
+import { eventPresentationDeadline } from "../../../assets/shared/presentation-deadline";
 
 /** The event columns an email reads; an event record satisfies it. */
 export interface EventEmailSource {
@@ -25,6 +27,8 @@ export interface EventEmailVariables {
   eventUrl: string;
   sponsorsImageUrl: string | null;
   virtualRoomUrl: string;
+  /** The event's presentation upload deadline in the event's zone and representative clocks; empty when unset. */
+  presentationUploadDeadline: EmailInstantValue | "";
 }
 
 type SponsorImageSource = Pick<EventEmailSource, "slug" | "base_path" | "starts_at" | "settings_json">;
@@ -44,6 +48,14 @@ function resolveSponsorsImageUrl(event: SponsorImageSource, siteBaseUrl: string)
   return `${siteBaseUrl}${generatedSponsorsImagePath(event)}`;
 }
 
+/** A presentation deadline as email text: the event's own clock beside representative regional clocks. */
+export function presentationDeadlineEmailValue(
+  deadline: string | null | undefined,
+  event: { timezone?: string | null },
+): EmailInstantValue | "" {
+  return deadline ? emailInstant(deadline, event.timezone || "UTC") : "";
+}
+
 export function buildEventEmailVariables(event: EventEmailSource, siteBaseUrl: string): EventEmailVariables {
   return {
     eventName: event.name,
@@ -54,6 +66,7 @@ export function buildEventEmailVariables(event: EventEmailSource, siteBaseUrl: s
     eventUrl: `${siteBaseUrl}${deriveEventBasePath(event)}`,
     virtualRoomUrl: eventVirtualRoomUrl(event.slug, siteBaseUrl),
     sponsorsImageUrl: resolveSponsorsImageUrl(event, siteBaseUrl),
+    presentationUploadDeadline: presentationDeadlineEmailValue(eventPresentationDeadline(event.settings_json), event),
   };
 }
 
