@@ -77,10 +77,15 @@ describe("version namespace ownership", () => {
   // The published registry may have no open draft, so these cases register one beside its releases.
   const registry = () => {
     const value = modelRegistrySchema.parse(parse(readFileSync("data/model-versions.yaml", "utf8")));
-    value.models[0]!.versions.push({
+    const entry = value.models[0]!;
+    const taken = new Set(entry.versions.flatMap((version) => [version.id, version.root, ...version.aliases]));
+    let n = 0;
+    while (taken.has(`${entry.root}versions/drafts/test-fixture-${n}/`) || taken.has(`${draft.id}-${n}`)) n++;
+    entry.versions.push({
       ...draft,
-      version: "999.0.0",
-      root: "/wg/pqc/pqcmm/versions/drafts/test-fixture/",
+      id: `${draft.id}-${n}`,
+      version: `999.${n}.0`,
+      root: `${entry.root}versions/drafts/test-fixture-${n}/`,
     });
     return value;
   };
