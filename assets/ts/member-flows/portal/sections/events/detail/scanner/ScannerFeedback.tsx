@@ -4,12 +4,13 @@ import type {
   EventScanRequest,
   EventScanResponse,
 } from "../../../../../../../shared/schemas/event-participation-scanning";
-import { scanFeedbackLabel, scanFeedbackOutcome, scanEligibilityLabel } from "./scan-stream";
+import { scanFeedbackLabel, scanFeedbackOutcome, scanEligibilityLabel, type CollectionName } from "./scan-stream";
 import { ScannerLeadConfirmation, type LeadConfirmation } from "./ScannerLeadConfirmation";
 
 export function ScannerFeedback({
   result,
   action,
+  collection,
   message,
   compact = false,
   status,
@@ -18,6 +19,7 @@ export function ScannerFeedback({
 }: {
   result: EventScanResponse | null;
   action: EventScanRequest["action"];
+  collection?: CollectionName;
   message: string;
   pending: number;
   compact?: boolean;
@@ -26,7 +28,7 @@ export function ScannerFeedback({
   /** The note action for the confirmed lead, kept outside the live status so it is not re-announced. */
   leadNote?: ComponentChildren;
 }) {
-  const outcome = status?.tone ?? scanFeedbackOutcome(result, action);
+  const outcome = status?.tone ?? scanFeedbackOutcome(result, action, collection);
   return (
     <>
       <div
@@ -45,7 +47,7 @@ export function ScannerFeedback({
                   : "○"}
           </span>
         )}
-        <strong>{status?.title ?? scanFeedbackLabel(result, action)}</strong>
+        <strong>{status?.title ?? scanFeedbackLabel(result, action, collection)}</strong>
         {leadConfirmation && result?.outcome === "eligible" && (
           <ScannerLeadConfirmation confirmation={leadConfirmation} />
         )}

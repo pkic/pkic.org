@@ -162,14 +162,14 @@ export function FastScannerView({
     scan
       ? {
           key: scan.operationId,
-          tone: scanFeedbackOutcome(scan, mode),
-          title: scanFeedbackLabel(scan, mode),
+          tone: scanFeedbackOutcome(scan, mode, collection),
+          title: scanFeedbackLabel(scan, mode, collection),
         }
       : undefined;
   const feedback = useScannerStatus(status ?? scanStatus(result), scanStatus(lastResult));
   const visibleStatus = helpOpen ? tourDemo : feedback.visible;
   const detail = visibleStatus?.detail || (helpOpen ? "" : message);
-  const outcome = visibleStatus?.tone ?? (helpOpen ? "unverified" : scanFeedbackOutcome(result, mode));
+  const outcome = visibleStatus?.tone ?? (helpOpen ? "unverified" : scanFeedbackOutcome(result, mode, collection));
   const readyLabel = collection
     ? "Ready for badge collection"
     : {
@@ -189,7 +189,7 @@ export function FastScannerView({
   const visibleUploadStatus =
     pending > 0 && uploadStatus === "All pending scans uploaded." ? "Uploading scans in the background…" : uploadStatus;
   let label = "Camera unavailable";
-  if (result) label = scanFeedbackLabel(result, mode);
+  if (result) label = scanFeedbackLabel(result, mode, collection);
   else if (pending) label = "Verification pending";
   else if (cameraActive) label = "Ready to scan";
   let readiness = "Ready for the next badge";
@@ -279,9 +279,7 @@ export function FastScannerView({
                 )}
               </span>
               <strong class="pk-fast-scanner__label" data-scanner-help="mode">
-                {collection?.waiting && collection.showName && collection.loading
-                  ? "Finding attendee…"
-                  : (visibleStatus?.title ?? (cameraStarting ? "Starting camera…" : readyLabel))}
+                {visibleStatus?.title ?? (cameraStarting ? "Starting camera…" : readyLabel)}
               </strong>
               {leadConfirmation && result?.outcome === "eligible" && !helpOpen && (
                 <ScannerLeadConfirmation confirmation={leadConfirmation} />

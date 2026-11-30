@@ -225,12 +225,22 @@ export function buildEligibilityManifest(raw: unknown): EligibilityManifest {
           userId: entry.userId,
           message: "Checkout saved on this device. Upload pending.",
         };
-      if (!entry.eventRegistered || !entry.physicalDayEligible)
+      if (!entry.eventRegistered)
         return {
           outcome: "warning",
           userId: entry.userId,
           reason: "missing_registration",
-          message: "Known attendee is not registered for this event day. Attendance can be recorded.",
+          message: "Known badge holder is not registered for this event. Attendance can be recorded.",
+        };
+      // Without in-person access on the badge data's day, a settled registration gets the server's
+      // attendance-mode notice. Session badge data cannot tell that from a missing session booking,
+      // which the server reports first, so a session scan keeps the registration notice.
+      if (!entry.physicalDayEligible)
+        return {
+          outcome: "warning",
+          userId: entry.userId,
+          reason: snapshot.session ? "missing_registration" : "wrong_attendance_mode",
+          message: "Known badge holder is not registered in person for this day. Attendance can be recorded.",
         };
       if (entry.allocationCompatible === false)
         return {

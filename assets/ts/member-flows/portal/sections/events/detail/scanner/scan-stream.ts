@@ -62,22 +62,6 @@ export function admissionDecisionLabel(decision: EventScanResponse["admissionDec
         : "Not recorded";
 }
 
-/** A saved admission decision is independent of eligibility and observed attendance. */
-export function scanFeedbackOutcome(
-  result: EventScanResponse | null,
-  action: EventScanRequest["action"],
-): EventScanResponse["outcome"] {
-  if (result?.admissionRecorded && result.admissionDecision) {
-    return result.admissionDecision === "allowed"
-      ? "eligible"
-      : result.admissionDecision === "refused"
-        ? "denied"
-        : "unverified";
-  }
-  if (result && (action === "admission" || action === "exception")) return "unverified";
-  return result?.outcome ?? "unverified";
-}
-
 export function scanEligibilityLabel(result: EventScanResponse): string {
   if (result.reason === "consent_required") return "Consent required";
   if (result.reason === "canceled_registration") return "Registration canceled";
@@ -89,10 +73,65 @@ export function scanEligibilityLabel(result: EventScanResponse): string {
   return scanOutcomeLabels[result.outcome];
 }
 
+type CollectionScan = Pick<EventScanResponse, "outcome" | "reason"> | null | undefined;
+/** The held attendee name during badge collection, and whether it is still being read. */
+export interface CollectionName {
+  name: string | null;
+  loading?: boolean;
+}
+
+/**
+ * Collection finds a registered attendee's badge whatever their day or attendance mode. A wrong
+ * attendance mode is reported only for a settled registration. A location notice takes precedence
+ * over cancellation, so it never confirms one. Badge data holds names only for settled
+ * registrations, so a name confirms a badge that awaits verification.
+ */
+function collectionRecognition(result: CollectionScan): "registered" | "named" | "refused" {
+  if (result?.outcome === "eligible" || result?.reason === "wrong_attendance_mode") return "registered";
+  return result?.outcome === "unverified" ? "named" : "refused";
+}
+
+export function collectionBadgeRecognized(result: CollectionScan, name: string | null): boolean {
+  const recognition = collectionRecognition(result);
+  return recognition === "registered" || (recognition === "named" && name !== null);
+}
+
+/** A collection badge that can be found waits for its name before the attendee is shown. */
+function collectionNameLoading(result: CollectionScan, collection: CollectionName): boolean {
+  return Boolean(collection.loading) && collection.name === null && collectionRecognition(result) !== "refused";
+}
+
+/** A saved admission decision is independent of eligibility and observed attendance. */
+export function scanFeedbackOutcome(
+  result: EventScanResponse | null,
+  action: EventScanRequest["action"],
+  collection?: CollectionName,
+): EventScanResponse["outcome"] {
+  if (result && collection && collectionBadgeRecognized(result, collection.name)) return "eligible";
+  if (result?.admissionRecorded && result.admissionDecision) {
+    return result.admissionDecision === "allowed"
+      ? "eligible"
+      : result.admissionDecision === "refused"
+        ? "denied"
+        : "unverified";
+  }
+  if (result && (action === "admission" || action === "exception")) return "unverified";
+  return result?.outcome ?? "unverified";
+}
+
 /** Registration feedback is shared by manual and fullscreen scanning. */
-export function scanFeedbackLabel(result: EventScanResponse | null, action: EventScanRequest["action"]): string {
+export function scanFeedbackLabel(
+  result: EventScanResponse | null,
+  action: EventScanRequest["action"],
+  collection?: CollectionName,
+): string {
   if (!result) return "Ready to scan";
   if (result.reason === "canceled_registration") return "Registration canceled";
+  if (collection && collectionNameLoading(result, collection)) return "Finding attendee…";
+  if (collection && collectionBadgeRecognized(result, collection.name)) {
+    if (result.attendanceRecorded) return "Badge found · attendance recorded";
+    return result.recorded ? "Badge found" : "Badge found · scan saved on device";
+  }
   if (result.admissionRecorded && result.admissionDecision) {
     const decision = `Admission ${admissionDecisionLabel(result.admissionDecision).toLowerCase()}`;
     return result.attendanceRecorded ? `${decision} · attendance recorded` : decision;
