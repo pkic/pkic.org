@@ -1,4 +1,4 @@
-import { scannerPermission, availableScannerActions } from "../../../../../shared/event-scanner-permissions";
+import { availableScannerActions } from "../../../../../shared/event-scanner-permissions";
 import { lazy, Suspense } from "preact/compat";
 import { useEffect, useMemo } from "preact/hooks";
 import { Field } from "../../../../ui/Field";
@@ -21,6 +21,7 @@ import { readHashQueryParam } from "../../../../ui/url-query";
 import { ScannerEventNavigation } from "./ParticipantEventNavigation";
 import { eventAgendaRoute } from "../../../../../shared/event-participation-link";
 import { EventHero } from "./app/EventHero";
+import { EventStaffScanner } from "../management/EventStaffScanner";
 
 const scannerEventBootstrap = createScannerEventBootstrap(() => portalSession.value);
 
@@ -45,7 +46,7 @@ type EventWorkspaceProps =
   | { view: "proposal"; slug: string; resourceId: string; tab?: string; segment?: string }
   | { view: "registration"; slug: string; resourceId: string };
 
-function ScopedScannerRoute({ slug, sponsorId }: { slug: string; sponsorId?: string }) {
+function ScopedScannerRoute({ slug, sponsorId, section }: { slug: string; sponsorId?: string; section?: string }) {
   const [, navigate] = usePortalHashLocation();
   const session = portalSession.value;
   const requestKey = JSON.stringify([slug, sponsorId, session?.sessionId, session?.identity.id]);
@@ -115,34 +116,27 @@ function ScopedScannerRoute({ slug, sponsorId }: { slug: string; sponsorId?: str
         </Field>
       )}
       <Suspense fallback={<Spinner />}>
-        <EventScanner
-          key={`${slug}:${sponsorId ?? "event"}:${target?.success ? target.data : "entrance"}:${portalSession.value?.identity.id ?? ""}`}
-          slug={slug}
-          occurrenceId={target?.success ? target.data : null}
-          allowedActions={
-            sponsorId
-              ? ["lead"]
-              : [
-                  ...allowedActions,
-                  ...(can("agenda:admit_exceptions") && scannerPermission(can, "agenda:admit")
-                    ? ["exception" as const]
-                    : []),
-                ]
-          }
-          sponsorId={sponsorId}
-          sponsorName={scannerAccess?.sponsors.find((sponsor) => sponsor.id === sponsorId)?.name}
-          onExit={
-            sponsorId
-              ? () => {
-                  navigate(`/events/${encodeURIComponent(slug)}/leads`);
-                }
-              : undefined
-          }
-          operatorUserId={portalSession.value?.identity.id ?? ""}
-          canAdmitExceptions={
-            !sponsorId && can("agenda:admit_exceptions") && Boolean(scannerPermission(can, "agenda:admit"))
-          }
-        />
+        {sponsorId ? (
+          <EventScanner
+            key={`${slug}:${sponsorId}:${session?.identity.id ?? ""}`}
+            slug={slug}
+            allowedActions={["lead"]}
+            sponsorId={sponsorId}
+            sponsorName={scannerAccess?.sponsors.find((sponsor) => sponsor.id === sponsorId)?.name}
+            onExit={() => navigate(`/events/${encodeURIComponent(slug)}/leads`)}
+            operatorUserId={session?.identity.id ?? ""}
+          />
+        ) : (
+          <EventStaffScanner
+            key={`${slug}:${target?.success ? target.data : "entrance"}:${session?.identity.id ?? ""}`}
+            eventId={event.data.event.id}
+            slug={slug}
+            basePath={`/events/${encodeURIComponent(slug)}/scanner`}
+            section={section}
+            occurrenceId={target?.success ? target.data : null}
+            canPrintLabels={can("events:manage") || can("agenda:badge_print")}
+          />
+        )}
       </Suspense>
     </div>
   );
@@ -239,7 +233,13 @@ export function EventWorkspace(props: EventWorkspaceProps) {
     props.view === "detail" &&
     (props.tab === "scanner" || (props.tab === "sponsors" && props.subTab && props.detailSegment === "scanner"))
   )
-    return <ScopedScannerRoute slug={props.slug} sponsorId={props.tab === "sponsors" ? props.subTab : undefined} />;
+    return (
+      <ScopedScannerRoute
+        slug={props.slug}
+        sponsorId={props.tab === "sponsors" ? props.subTab : undefined}
+        section={props.tab === "scanner" ? props.subTab : undefined}
+      />
+    );
   if (props.view === "participant")
     return (
       <div class="pk pk-stack portal-section">

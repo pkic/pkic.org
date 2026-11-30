@@ -432,7 +432,7 @@ export function useEventScannerCaptureController({
     ? collection.display(
         nextCollectionAttendee,
         busy || cooldown.saving || collectionPrinting.busy,
-        result?.outcome === "eligible" && collectionPrinting.available ? collectionPrinting.print : undefined,
+        collectionPrinting.available ? collectionPrinting.print : undefined,
         result?.outcome,
       )
     : undefined;

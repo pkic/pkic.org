@@ -22,12 +22,14 @@ export function EventStaffScanner({
   slug,
   basePath,
   section,
+  occurrenceId = null,
   canPrintLabels = false,
 }: {
   eventId: string;
   slug: string;
   basePath: string;
   section?: string;
+  occurrenceId?: string | null;
   canPrintLabels?: boolean;
 }) {
   const [launch, setLaunch] = useState<ScannerTask | null>(null);
@@ -84,6 +86,7 @@ export function EventStaffScanner({
             <EventScanner
               key={`${eventId}:${slug}:${operator}:${captureVersion}`}
               slug={slug}
+              occurrenceId={occurrenceId}
               printHref={printHref}
               operatorUserId={operator}
               allowedActions={[...actions, ...(canAdmitExceptions ? ["exception" as const] : [])]}

@@ -7,6 +7,9 @@ import { SCAN_STORAGE_VERSION } from "../../assets/ts/member-flows/portal/sectio
 import { expect, test } from "@playwright/test";
 import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
+import { signInToPortal } from "./helpers/portal-auth";
+import { eventTeamRoleCreateSchema } from "../../assets/shared/schemas/event-team";
+import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
 import { randomUUID } from "node:crypto";
 import { registrationCreateSchema } from "../../assets/shared/schemas/registration";
 import {
@@ -28,7 +31,7 @@ import { instantToCalendarDate } from "../../assets/shared/timezone";
 import { USER_SESSION_STATE_CHANGED } from "../../assets/ts/shared/pending-user-logout";
 import QRCode from "qrcode";
 
-test("badge collection opens for an upcoming event after daily preparation", async ({
+test("volunteers print from the event scanner and collect badges after daily preparation", async ({
   page,
   context,
   browser,
@@ -65,6 +68,18 @@ test("badge collection opens for an upcoming event after daily preparation", asy
   expect(issueResponse.status(), await issueResponse.text()).toBe(200);
   const badge = badgeIssueResponseSchema.parse(await issueResponse.json());
   if (badge.result !== "issued") throw new Error("A fresh operation must issue a printable badge credential");
+  const granted = await page.request.post(`/api/v1/events/${event.slug}/roles`, {
+    data: eventTeamRoleCreateSchema.parse({ userId: attendee!.id, roles: ["volunteer"] }),
+  });
+  expect(granted.status(), await granted.text()).toBe(201);
+  await signInToPortal(page, attendeeEmail);
+  const volunteer = userAuthSessionResponseSchema.parse(await (await page.request.get("/api/v1/auth/session")).json());
+  expect(volunteer.staff?.grants).toContainEqual({
+    permission: "agenda:badge_print",
+    contextType: "event",
+    contextId: event.eventId,
+  });
+  expect(volunteer.staff?.grants.some((grant) => grant.permission === "events:manage")).toBe(false);
   let releasePreparation!: () => void;
   const preparationGate = new Promise<void>((resolve) => {
     releasePreparation = resolve;
@@ -100,7 +115,7 @@ test("badge collection opens for an upcoming event after daily preparation", asy
       response.request().method() === "POST" &&
       response.status() === 200,
   );
-  await page.goto(`/portal/#/groups/${event.ownerGroupId}/events/${event.eventId}/scanner`);
+  await page.goto(`/portal/#/events/${event.slug}/scanner`);
   const retryDevice = page.getByRole("button", { name: "Retry scanner preparation", exact: true });
   await expect(retryDevice).toBeVisible();
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("scanner-device-error-desktop.png") });
@@ -149,12 +164,14 @@ test("badge collection opens for an upcoming event after daily preparation", asy
   await page.keyboard.type(badge.credential);
   await page.keyboard.press("Enter");
   await expect(scanner.getByLabel("Attendee name", { exact: true })).toContainText("Synthetic Attendee");
+  const printCollectedBadge = scanner.getByRole("button", { name: "Print this badge", exact: true });
+  await expect(printCollectedBadge).toBeEnabled();
   const labelResponse = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.endsWith(`/events/${event.slug}/badges/labels`) &&
       response.request().method() === "POST",
   );
-  await scanner.getByRole("button", { name: "Print this badge", exact: true }).click();
+  await printCollectedBadge.click();
   expect((await labelResponse).status()).toBe(200);
   await expect.poll(() => page.evaluate(() => Number(document.documentElement.dataset.badgePrintCalls ?? 0))).toBe(1);
   await expect(scanner).toBeVisible();
@@ -169,6 +186,13 @@ test("badge collection opens for an upcoming event after daily preparation", asy
   await scanner.getByRole("button", { name: "Close scanner", exact: true }).click();
   await expect(scanner).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  const print = page.getByRole("link", { name: /^Print\b/ });
+  await expect(print).toHaveAttribute("href", `#/events/${event.slug}/scanner/print`);
+  await print.click();
+  await expect(page.getByRole("heading", { name: "Print badge labels", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Print badge labels", exact: true })).toBeVisible();
+  await page.goto(`/portal/#/events/${event.slug}/scanner`);
   await page.setViewportSize({ width: 375, height: 812 });
   await collection.click();
   await expect(scanner).toBeVisible();
@@ -235,7 +259,9 @@ test("badge collection opens for an upcoming event after daily preparation", asy
   await expect(scanner.getByRole("status", { name: "Scanner status", exact: true })).toContainText("Offline");
   await page.keyboard.type(badge.credential);
   await page.keyboard.press("Enter");
-  await expect(scanner.getByLabel("Attendee name", { exact: true })).toContainText("Synthetic Attendee");
+  // The offline observation precedes the attendee's booked event day.
+  await expect(scanner.locator(".pk-fast-scanner__feedback")).toContainText("not registered");
+  await expect(scanner.getByLabel("Attendee name", { exact: true })).toHaveCount(0);
   await scanner.getByRole("button", { name: "Operator controls", exact: true }).click();
   const controls = scanner.getByRole("dialog", { name: "Scanner operator controls", exact: true });
   await expect(controls.getByText(/^1 pending/)).toBeVisible();
@@ -322,9 +348,8 @@ test("badge collection opens for an upcoming event after daily preparation", asy
   await expect(reopenedScanner.getByRole("status", { name: "Scanner status", exact: true })).toContainText(
     "Saved scanner",
   );
-  await expect(reopenedScanner.getByLabel("Attendee name", { exact: true })).toContainText("Synthetic Attendee", {
-    timeout: 15_000,
-  });
+  await expect(reopenedScanner.locator(".pk-fast-scanner__feedback")).toContainText("not registered");
+  await expect(reopenedScanner.getByLabel("Attendee name", { exact: true })).toHaveCount(0);
   await reopenedScanner.getByRole("button", { name: "Operator controls", exact: true }).click();
   await reopened.screenshot({
     animations: "disabled",
