@@ -7,7 +7,7 @@ models:
     contributionBranch: main
     sourcePath: model/pqcmm-model.yaml
     feedbackTemplate: model-feedback.yml
-    defaultVersion: release-1-0-1
+    defaultVersion: release-1-1-0
     versions:
       - id: release-1-0-1
         version: 1.0.1
@@ -17,11 +17,12 @@ models:
         commit: 5ad816e02cf232ef19b66f6c1b675120f456b7b7
         sha256: 98b6e914b3a46d9bb8aac49455ef1107846e454c12d27de68d0955194845bf24
         tag: v1.0.1
-      - id: assessment-methods
+      - id: release-1-1-0
         version: 1.1.0
-        status: draft
-        root: /wg/pqc/pqcmm/versions/drafts/1.1.0/
-        aliases: [/wg/pqc/pqcmm/drafts/1.1.0/, /wg/pqc/pqcmm/drafts/2.0.0/]
-        branch: agent/pqcmm-1.1.0-draft
-        commit: a9852b28505eacc1b9f9932f651074caa78afc49
-        sha256: 6f5906a12a999e6b115012adb08afdf4cbb78ae0c2b4d40244eac72ce64be274
+        status: released
+        root: /wg/pqc/pqcmm/versions/1.1.0/
+        aliases: [/wg/pqc/pqcmm/versions/drafts/1.1.0/, /wg/pqc/pqcmm/drafts/1.1.0/, /wg/pqc/pqcmm/drafts/2.0.0/]
+        sourcePath: model/pqcmm-model-1.1.0.yaml
+        commit: c4f89f6789b138832bc38e2a2e9bb7c7635d3cc9
+        sha256: c1fa85dd27b50a4a069da67bdfac2681a296d62c315f4aca62de6282284ed8c9
+        tag: v1.1.0
