@@ -77,7 +77,11 @@ describe("version namespace ownership", () => {
   // The published registry may have no open draft, so these cases register one beside its releases.
   const registry = () => {
     const value = modelRegistrySchema.parse(parse(readFileSync("data/model-versions.yaml", "utf8")));
-    value.models[0]!.versions.push({ ...draft, version: "1.2.0", root: "/wg/pqc/pqcmm/versions/drafts/1.2.0/" });
+    value.models[0]!.versions.push({
+      ...draft,
+      version: "999.0.0",
+      root: "/wg/pqc/pqcmm/versions/drafts/test-fixture/",
+    });
     return value;
   };
   const openDraft = (value: ReturnType<typeof registry>) => value.models[0]!.versions.length - 1;
