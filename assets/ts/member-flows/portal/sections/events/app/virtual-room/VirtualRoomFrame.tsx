@@ -184,6 +184,11 @@ function WideRoom({
  */
 function useRoomWindow() {
   const [active, setActive] = useState(false);
+  // The page behind the room does not scroll while the room covers the window.
+  useEffect(() => {
+    document.documentElement.classList.toggle("pk-virtual-room-open", active);
+    return () => document.documentElement.classList.remove("pk-virtual-room-open");
+  }, [active]);
   useEffect(() => {
     if (!active) return;
     const escape = (event: KeyboardEvent) => {
