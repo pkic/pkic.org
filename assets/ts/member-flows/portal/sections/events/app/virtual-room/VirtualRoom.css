@@ -750,13 +750,21 @@
     padding-block-start: calc(var(--pk-room-dock-width) * 9 / 16 + var(--pk-3));
   }
 
-  /* Full screen holds the stream, the session, the sponsors, the questions and the chat. */
+  /* The page behind the room does not scroll while full screen covers the window. */
+  html.pk-virtual-room-open {
+    overflow: hidden;
+  }
+
+  /*
+   * Full screen holds the stream, the session, the sponsors, the questions and the chat. It sits above the
+   * portal's menu (210) and the site's sticky navigation (1040), so nothing lies over the stream.
+   */
   .pk-virtual-room--full {
     --pk-room-stream-width: calc((100dvh - 14rem) * 16 / 9);
 
     position: fixed;
-    z-index: 100;
-    inset: 0;
+    z-index: 1050;
+    inset: var(--pk-viewport-shift-top, 0px) 0 var(--pk-viewport-shift-bottom, 0px);
     overflow: hidden;
     padding: var(--pk-3);
     background: var(--pk-page-surface);
