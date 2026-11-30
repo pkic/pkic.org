@@ -78,11 +78,11 @@ describe("website contribution handoff", () => {
     expect(document.querySelectorAll("a")).toHaveLength(0);
     expect(document.querySelector("[data-content-contribution]")).toBeNull();
   });
-  it("keeps registered draft provenance separate from its editable branch", () => {
-    const draft = modelVersionContributionForRoute("/wg/pqc/pqcmm/versions/drafts/1.1.0/levels/1-initial/");
-    expect(draft?.sourceVersion).toBe("1.1.0");
-    expect(draft?.sourceRevision).toMatch(/^[a-f0-9]{40}$/);
-    expect(draft?.contributionBranch).toBe("agent/pqcmm-1.1.0-draft");
+  it("pins the default release archive to its tagged source and edits the working model", () => {
+    const latest = modelVersionContributionForRoute("/wg/pqc/pqcmm/versions/1.1.0/levels/1-initial/");
+    expect(latest?.sourceVersion).toBe("1.1.0");
+    expect(latest?.sourceRevision).toMatch(/^[a-f0-9]{40}$/);
+    expect(contentEditUrl(latest!)).toBe("https://github.com/pkic/pqcmm/edit/main/model/pqcmm-model.yaml");
   });
   it("preserves the archive source while editing the released model's working representation", () => {
     const released = modelVersionContributionForRoute("/wg/pqc/pqcmm/versions/1.0.1/levels/3-advanced/");

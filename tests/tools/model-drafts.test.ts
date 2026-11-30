@@ -74,10 +74,16 @@ describe("registered model drafts", () => {
 });
 
 describe("version namespace ownership", () => {
-  const registry = () => modelRegistrySchema.parse(parse(readFileSync("data/model-versions.yaml", "utf8")));
+  // The published registry may have no open draft, so these cases register one beside its releases.
+  const registry = () => {
+    const value = modelRegistrySchema.parse(parse(readFileSync("data/model-versions.yaml", "utf8")));
+    value.models[0]!.versions.push({ ...draft, version: "1.2.0", root: "/wg/pqc/pqcmm/versions/drafts/1.2.0/" });
+    return value;
+  };
+  const openDraft = (value: ReturnType<typeof registry>) => value.models[0]!.versions.length - 1;
   it("rejects a draft alias that claims a released address", () => {
     const value = registry();
-    value.models[0]!.versions[1]!.aliases = ["/wg/pqc/pqcmm/versions/9.0.0/"];
+    value.models[0]!.versions[openDraft(value)]!.aliases = ["/wg/pqc/pqcmm/versions/9.0.0/"];
     expect(() => modelRegistrySchema.parse(value)).toThrow();
   });
   it.each(["/wg/pqc/pqcmm/versions/not-a-release/", "/wg/pqc/pqcmm/drafts/nested/extra/"])(
@@ -96,14 +102,15 @@ describe("version namespace ownership", () => {
   it("retains both current and legacy draft redirects when a draft is released", () => {
     const value = registry();
     const entry = value.models[0]!;
-    const draft = entry.versions[1]!;
-    entry.versions[1] = {
+    const index = openDraft(value);
+    const draft = entry.versions[index]!;
+    entry.versions[index] = {
       ...draft,
       status: "released",
       tag: `v${draft.version}`,
       root: `${entry.root}versions/${draft.version}/`,
       aliases: [draft.root, ...draft.aliases],
     };
-    expect(modelRegistrySchema.parse(value).models[0]!.versions[1]!.aliases).toContain(draft.root);
+    expect(modelRegistrySchema.parse(value).models[0]!.versions[index]!.aliases).toContain(draft.root);
   });
 });

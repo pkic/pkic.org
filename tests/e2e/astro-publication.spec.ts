@@ -1516,24 +1516,15 @@ test("website contribution links work without JavaScript", async ({ browser }) =
   }
 });
 
-test("reclassified model draft preserves feedback and redirects its former version URL", async ({ page }, testInfo) => {
+test("a released draft keeps its former URLs and pins feedback to the tagged source", async ({ page }, testInfo) => {
   if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 375, height: 812 });
   const browserGithubRequests: string[] = [];
   page.on("request", (request) => {
     if (/github(?:usercontent)?\.com/.test(new URL(request.url()).hostname)) browserGithubRequests.push(request.url());
   });
   await page.goto("/wg/pqc/pqcmm/versions/drafts/1.1.0/levels/3-advanced/");
-  await expect(page.getByRole("status").filter({ hasText: "Draft 1.1.0" })).toBeVisible();
-  expect(
-    await page
-      .getByRole("status")
-      .filter({ hasText: "Draft 1.1.0" })
-      .evaluate((notice) => {
-        const nav = document.querySelector("#wgSectionNav")!;
-        return Boolean(nav.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING);
-      }),
-  ).toBe(true);
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page).toHaveURL(/\/wg\/pqc\/pqcmm\/versions\/1\.1\.0\/levels\/3-advanced\/$/);
+  await expect(page.getByRole("status").filter({ hasText: "Draft 1.1.0" })).toHaveCount(0);
   const disclosure = page
     .locator("#wgSectionNav .wg-nav-link-wrap")
     .filter({ has: page.getByRole("link", { name: "Maturity Model", exact: true }) })
@@ -1545,30 +1536,17 @@ test("reclassified model draft preserves feedback and redirects its former versi
   await disclosure.press("Enter");
   const versions = page.locator(".wg-nav-tree-panel").getByRole("group", { name: "Switch PQCMM model version" });
   await expect(versions).toBeVisible();
-  await expect(versions.getByRole("link", { name: "1.0.1 Latest release", includeHidden: true })).toHaveAttribute(
-    "href",
-    "/wg/pqc/pqcmm/levels/3-advanced/",
-  );
-  await expect(versions.getByRole("link", { name: "1.1.0 — Draft", exact: true, includeHidden: true })).toHaveAttribute(
+  await expect(versions.getByRole("link", { name: "1.1.0 Latest release", includeHidden: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
+  // Earlier releases are listed in Version History, not in the switcher.
+  await expect(versions.getByRole("link", { includeHidden: true })).toHaveCount(1);
   await expect(page.locator('meta[name="pqcmm-source-revision"]')).toHaveAttribute("content", /^[a-f0-9]{40}$/);
   await expect(page.locator('meta[name="pqcmm-source-sha256"]')).toHaveAttribute("content", /^[a-f0-9]{64}$/);
-  await expect(versions.getByRole("link", { name: "2.0.0 — Draft", exact: true })).toHaveCount(0);
   await expect(page.getByText("A documented long-lived exposure register", { exact: false }).first()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("draft-1.1.0.png") });
-  await page.evaluate(() => window.scrollTo(0, 800));
-  const noticeBox = await page.getByRole("status", { name: "Content version" }).boundingBox();
-  const navBox = await page.locator("#wgSectionNav").boundingBox();
-  expect(noticeBox!.y).toBeGreaterThanOrEqual(0);
-  expect(Math.abs(noticeBox!.y - navBox!.y - navBox!.height)).toBeLessThan(2);
-  await expect(
-    page.getByRole("status", { name: "Content version" }).getByRole("link", { name: "View current release" }),
-  ).toHaveAttribute("href", "/wg/pqc/pqcmm/levels/3-advanced/");
-  await page.screenshot({ path: testInfo.outputPath("sticky-version-notice.png") });
+  await page.screenshot({ path: testInfo.outputPath("release-1.1.0.png") });
 
-  await expect(page.getByRole("link", { name: "Suggest a change on GitHub", includeHidden: true })).toHaveCount(1);
   const criterion = page
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: "Criterion 3.1.5", exact: true }) });
@@ -1591,21 +1569,22 @@ test("reclassified model draft preserves feedback and redirects its former versi
   expect(context.searchParams.get("source-version")).toBe("1.1.0");
   expect(context.searchParams.get("source-revision")).toMatch(/^[a-f0-9]{40}$/);
   await page.goto("/wg/pqc/pqcmm/drafts/2.0.0/levels/3-advanced/");
-  await expect(page).toHaveURL(/\/drafts\/1\.1\.0\/levels\/3-advanced\/$/);
-  await expect(page.getByRole("status").filter({ hasText: "Draft 1.1.0" })).toBeVisible();
-  await page.goto("/wg/pqc/pqcmm/drafts/2.0.0/");
-  await expect(page).toHaveURL(/\/drafts\/1\.1\.0\/$/);
+  await expect(page).toHaveURL(/\/versions\/1\.1\.0\/levels\/3-advanced\/$/);
+  await page.goto("/wg/pqc/pqcmm/drafts/1.1.0/");
+  await expect(page).toHaveURL(/\/versions\/1\.1\.0\/$/);
   expect(browserGithubRequests).toEqual([]);
 });
 
-test("released model history stays readable while the default overview remains unchanged", async ({
+test("an earlier release stays readable while the default overview shows the latest release", async ({
   page,
 }, testInfo) => {
   await page.goto("/wg/pqc/pqcmm/versions/1.0.1/levels/3-advanced/");
   await expect(page.getByRole("link", { name: "Criterion 3.1.5", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What Level 3 Means", exact: true })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "Draft 1.1.0" })).toHaveCount(0);
-  await expect(page.getByText("Released model 1.0.1.", { exact: false })).toHaveCount(0);
+  await expect(
+    page.getByRole("status", { name: "Content version" }).getByRole("link", { name: "View current release" }),
+  ).toHaveAttribute("href", "/wg/pqc/pqcmm/levels/3-advanced/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.locator("main > section.pk-section")).toHaveCount(0);
   await expect(
     page.locator("#wgSectionNav").getByRole("link", { name: "Maturity Model", exact: true }),
@@ -1614,26 +1593,31 @@ test("released model history stays readable while the default overview remains u
   await expect(
     modelSidebar.getByRole("link", { name: "2 — Foundational", exact: true, includeHidden: true }),
   ).toHaveAttribute("href", "/wg/pqc/pqcmm/versions/1.0.1/levels/2-foundational/");
+  const earlierSwitcher = modelSidebar.getByRole("group", { name: "Switch PQCMM model version", includeHidden: true });
+  await expect(earlierSwitcher).toHaveCount(1);
+  await expect(earlierSwitcher.getByRole("link", { name: "1.0.1", exact: true, includeHidden: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(
-    modelSidebar.getByRole("group", { name: "Switch PQCMM model version", includeHidden: true }),
-  ).toHaveCount(1);
+    earlierSwitcher.getByRole("link", { name: "1.1.0 Latest release", exact: true, includeHidden: true }),
+  ).toHaveAttribute("href", "/wg/pqc/pqcmm/levels/3-advanced/");
   const feedback = page.getByRole("link", { name: "give feedback", exact: false });
   const context = new URL((await feedback.getAttribute("href"))!);
   expect(context.searchParams.get("source-version")).toBe("1.0.1");
   expect(context.searchParams.get("source-revision")).toMatch(/^[a-f0-9]{40}$/);
-  await expect(page.getByRole("link", { name: "All releases and downloads", includeHidden: true })).toHaveCount(0);
   await expect(page.getByText("A documented HNDL exposure register", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("A documented long-lived exposure register", { exact: false })).toHaveCount(0);
   await page.goto("/wg/pqc/pqcmm/levels/3-advanced/");
-  await expect(page.getByText("A documented HNDL exposure register", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("A documented long-lived exposure register", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("A documented long-lived exposure register", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("A documented HNDL exposure register", { exact: false })).toHaveCount(0);
   await page.goto("/wg/pqc/pqcmm/");
   await expect(page).toHaveURL(/\/wg\/pqc\/pqcmm\/$/);
   await expect(
     page
       .locator(".wg-nav-tree-panel")
       .getByRole("group", { name: "Switch PQCMM model version", includeHidden: true })
-      .getByRole("link", { name: "1.0.1 Latest release", exact: true, includeHidden: true }),
+      .getByRole("link", { name: "1.1.0 Latest release", exact: true, includeHidden: true }),
   ).toHaveAttribute("aria-current", "page");
   const disclosure = page
     .locator("#wgSectionNav .wg-nav-link-wrap")
@@ -1646,10 +1630,7 @@ test("released model history stays readable while the default overview remains u
   await disclosure.press("Enter");
   const switcher = page.locator(".wg-nav-tree-panel").getByRole("group", { name: "Switch PQCMM model version" });
   await expect(switcher).toBeInViewport();
-  await expect(switcher.getByRole("link", { name: "1.1.0 — Draft", exact: true, includeHidden: true })).toHaveAttribute(
-    "href",
-    "/wg/pqc/pqcmm/versions/drafts/1.1.0/",
-  );
+  await expect(switcher.getByRole("link", { name: "1.0.1", exact: true, includeHidden: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("model-version-selector.png") });
 });
 
@@ -1667,21 +1648,20 @@ test("PQC model versions appear in the shared landing menu and document sidebar"
   await disclosure.press("Enter");
   const versions = page.locator(".wg-nav-tree-panel").getByRole("group", { name: "Switch PQCMM model version" });
   await expect(versions).toBeVisible();
-  await expect(versions.getByRole("link", { name: "1.1.0 — Draft", exact: true })).toBeInViewport();
+  await expect(versions.getByRole("link", { name: "1.1.0 Latest release", exact: true })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("landing-model-menu.png") });
   await page.goto("/wg/pqc/pqcmm/");
   const sidebar = page
     .locator(".wg-sidebar")
     .getByRole("group", { name: "Switch PQCMM model version", includeHidden: true });
   await expect(sidebar).toHaveCount(1);
-  await expect(sidebar.getByRole("link", { name: "1.1.0 — Draft", exact: true, includeHidden: true })).toHaveAttribute(
-    "href",
-    "/wg/pqc/pqcmm/versions/drafts/1.1.0/",
-  );
+  await expect(
+    sidebar.getByRole("link", { name: "1.1.0 Latest release", exact: true, includeHidden: true }),
+  ).toHaveAttribute("aria-current", "page");
   await page.screenshot({ path: testInfo.outputPath("model-sidebar.png") });
 });
 
-test("model readers navigate released levels, switch drafts, and return through the shared menu", async ({
+test("model readers navigate an earlier release, switch to the latest, and return through the shared menu", async ({
   page,
 }, testInfo) => {
   if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 375, height: 812 });
@@ -1705,16 +1685,11 @@ test("model readers navigate released levels, switch drafts, and return through 
   await menu.getByRole("link", { name: "2 — Foundational", exact: true }).click();
   await expect(page).toHaveURL(/\/versions\/1\.0\.1\/levels\/2-foundational\/$/);
   menu = await modelMenu();
-  await menu.getByRole("link", { name: "1.1.0 — Draft", exact: true }).click();
-  await expect(page).toHaveURL(/\/drafts\/1\.1\.0\/levels\/2-foundational\/$/);
-  await expect(page.getByRole("status").filter({ hasText: "Draft 1.1.0" })).toBeVisible();
-  menu = await modelMenu();
-  await menu.getByRole("link", { name: "1.0.1 Latest release", exact: true }).click();
+  await menu.getByRole("link", { name: "1.1.0 Latest release", exact: true }).click();
   await expect(page).toHaveURL(/\/wg\/pqc\/pqcmm\/levels\/2-foundational\/$/);
   menu = await modelMenu();
   await menu.locator(".wg-sidebar-root").click();
   await expect(page).toHaveURL(/\/wg\/pqc\/pqcmm\/$/);
-  await expect(page.getByRole("status").filter({ hasText: "Draft 1.1.0" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("released-model-navigation.png") });
 });
 
@@ -1723,22 +1698,22 @@ test("model editions share the levels layout and keep guidance navigation in the
 }, testInfo) => {
   if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 375, height: 812 });
   const root = "/wg/pqc/pqcmm/";
-  const draft = `${root}versions/drafts/1.1.0/`;
+  const earlier = `${root}versions/1.0.1/`;
   await page.goto(`${root}levels/`);
   const currentSteps = await page.locator(".maturity-staircase .maturity-step").count();
   expect(currentSteps).toBe(6);
   const currentHeadings = await page.locator(".wg-main-content h2").allTextContents();
   await page.screenshot({ path: testInfo.outputPath("current-levels-index.png"), fullPage: true });
-  await page.goto(`${draft}levels/`);
+  await page.goto(`${earlier}levels/`);
   await expect(page.locator(".maturity-staircase .maturity-step")).toHaveCount(currentSteps);
   expect(await page.locator(".wg-main-content h2").allTextContents()).toEqual(currentHeadings);
   const levelLinks = await page
     .locator(".maturity-staircase a")
     .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  expect(levelLinks.every((href) => href?.startsWith(draft))).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("draft-levels-index.png"), fullPage: true });
+  expect(levelLinks.every((href) => href?.startsWith(earlier))).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("earlier-levels-index.png"), fullPage: true });
   for (const suffix of ["adoption/", "adoption/playbooks/small-organizations/", "assessment/", "glossary/"]) {
-    const response = await page.goto(`${draft}${suffix}`);
+    const response = await page.goto(`${earlier}${suffix}`);
     expect(response?.status()).toBe(200);
     expect(response?.headers()["cache-control"]).not.toContain("no-store");
     const modelLinks = await page
@@ -1746,22 +1721,13 @@ test("model editions share the levels layout and keep guidance navigation in the
       .evaluateAll((links) =>
         links.map((link) => link.getAttribute("href")).filter((href) => href?.startsWith("/wg/pqc/pqcmm/")),
       );
-    expect(modelLinks.every((href) => href?.startsWith(draft) || href === `${root}${suffix}`)).toBe(true);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    expect(modelLinks.every((href) => href?.startsWith(earlier) || href === `${root}${suffix}`)).toBe(true);
   }
-  await page.goto(`${draft}version-history/`);
-  await expect(page.getByRole("heading", { name: "Model version: 1.1.0-draft", exact: true })).toBeVisible();
-  const sourceCommit = await page.locator('meta[name="pqcmm-source-revision"]').getAttribute("content");
-  const revision = page
-    .getByRole("status", { name: "Content version" })
-    .getByRole("link", { name: "View source revision", exact: false });
-  await expect(revision).toHaveAttribute("href", `https://github.com/pkic/pqcmm/commit/${sourceCommit}`);
-  await expect(revision).toContainText(sourceCommit!.slice(0, 7));
-  await expect(revision).toBeInViewport();
-  await page.screenshot({ path: testInfo.outputPath("draft-version-history-reference.png") });
-  await page.goto(`${root}version-history/`);
+  await page.goto(`${earlier}version-history/`);
   await expect(page.getByRole("heading", { name: "Model version: 1.0.1", exact: true })).toBeVisible();
+  await page.goto(`${root}version-history/`);
+  await expect(page.getByRole("heading", { name: "Model version: 1.1.0", exact: true })).toBeVisible();
   await expect(page.getByRole("status", { name: "Content version" })).toHaveCount(0);
   await page.goto(`${root}drafts/1.1.0/levels/`);
-  await expect(page).toHaveURL(`${page.url().split(root)[0]}${draft}levels/`);
+  await expect(page).toHaveURL(`${page.url().split(root)[0]}${root}versions/1.1.0/levels/`);
 });
