@@ -42,7 +42,7 @@ it("preserves equivalent guidance pages when switching between current and draft
     const draft = `${version.root}adoption/procurement/`;
     const links = await modelVersionsForRoute(draft, [route]);
     expect(links?.items.find((item) => item.id === links.latestId)?.href).toBe(route);
-    expect(links?.items.find((item) => item.status === "draft")?.href).toBe(draft);
+    expect(links?.items.find((item) => item.id === version.id)?.href).toBe(draft);
   });
 });
 

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { parse } from "yaml";
@@ -7,13 +7,28 @@ import { expect, it } from "vitest";
 import { modelRegistrySchema } from "../../assets/shared/model-registry";
 import { createTemporaryDirectory } from "./helpers/temporary-directory";
 
+const draftCommit = "a".repeat(40);
+// The published registry may have no open draft, so the CLI runs against a copy that registers one.
+const fixtureDraft = `      - id: cli-fixture
+        version: 999.0.0
+        status: draft
+        root: /wg/pqc/pqcmm/versions/drafts/test-fixture/
+        branch: agent/test-fixture
+        commit: ${draftCommit}
+        sha256: ${"c".repeat(64)}
+`;
+
 async function fixture() {
-  const source = await readFile("data/model-versions.yaml", "utf8");
+  const published = await readFile("data/model-versions.yaml", "utf8");
+  const source = `${published.trimEnd()}\n${fixtureDraft}`;
   const registry = modelRegistrySchema.parse(parse(source));
   const commit = registry.models
     .flatMap((model) => model.versions)
-    .find((version) => version.status === "draft")!.commit;
-  const output = resolve(await createTemporaryDirectory("model-draft-cli-"), "registry.yaml");
+    .find((version) => version.id === "cli-fixture")!.commit;
+  const workspace = await createTemporaryDirectory("model-draft-cli-");
+  await mkdir(resolve(workspace, "data"));
+  await writeFile(resolve(workspace, "data/model-versions.yaml"), source);
+  const output = resolve(workspace, "registry.yaml");
   const script = resolve("scripts/models/refresh-draft-pins.ts");
   const run = (fetch: string, allowUnavailable = false) => {
     const args = ["--output", output, ...(allowUnavailable ? ["--allow-unavailable"] : [])];
@@ -23,7 +38,13 @@ async function fixture() {
       globalThis.fetch = ${fetch};
       await import(pathToFileURL(${JSON.stringify(script)}).href);
     `;
-    return promisify(execFile)(process.execPath, ["--experimental-strip-types", "--input-type=module", "--eval", code]);
+    return promisify(execFile)(
+      process.execPath,
+      ["--experimental-strip-types", "--input-type=module", "--eval", code],
+      {
+        cwd: workspace,
+      },
+    );
   };
   return { source, commit, output, run };
 }
