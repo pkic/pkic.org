@@ -22,6 +22,7 @@ import {
   STUDIO_PANEL_TYPES,
   STUDIO_WORKSPACES,
   studioGridBounds,
+  studioDefaultLayoutsSchema,
   studioLayoutsSchema,
   studioOutputSchema,
   withoutRetiredStudioPanels,
@@ -62,6 +63,7 @@ export const STUDIO_WORKSPACE_LABELS: Record<StudioWorkspace, string> = {
   show: "Show",
   livestream: "Livestream",
   stage: "Stage",
+  moderator: "Moderator",
 };
 
 export const STUDIO_PANEL_LABELS: Record<StudioPanelType, string> = {
@@ -175,6 +177,17 @@ export function builtInStudioLayouts(): StudioLayouts {
       ["time", { x: 6, y: 5, w: 6, h: 9 }],
       ["message", { x: 0, y: 10, w: 6, h: 7 }],
       ["questions", { x: 6, y: 14, w: 6, h: 7 }],
+    ]),
+    // The moderator reads the room and puts names on air: questions and chat at full height, the speakers
+    // above the message to the speaker, and Program and the speaker's screen small beside them, in four
+    // columns that fit a Full HD laptop.
+    moderator: seeded("moderator", [
+      ["monitor", { x: 0, y: 0, w: 3, h: 9 }, ["program"]],
+      ["monitor", { x: 0, y: 9, w: 3, h: 9 }, [LIVE_SPEAKER_OUTPUT_KEY]],
+      ["speakers", { x: 3, y: 0, w: 3, h: 11 }],
+      ["message", { x: 3, y: 11, w: 3, h: 7 }],
+      ["questions", { x: 6, y: 0, w: 3, h: 18 }],
+      ["chat", { x: 9, y: 0, w: 3, h: 18 }],
     ]),
   };
 }
@@ -376,9 +389,19 @@ function readJson(storage: Pick<Storage, "getItem">, key: string): unknown {
 }
 
 /**
+ * The arrangement this browser keeps, by workspace. One saved before the
+ * studio had a workspace holds the others only, and stays the operator's own.
+ */
+function readOwnStudioLayouts(storage: Pick<Storage, "getItem">): StudioDefaultLayouts | null {
+  const saved = studioDefaultLayoutsSchema.safeParse(readJson(storage, STUDIO_LAYOUT_STORAGE_KEY));
+  return saved.success && Object.keys(saved.data).length ? saved.data : null;
+}
+
+/**
  * The operator's saved arrangement. A first-shape one moves onto the grid
  * once and its old entry is dropped; a missing or unreadable one falls back
- * to the event's default, and overlapping panels settle into place.
+ * to the event's default, as does a workspace the saved one does not hold,
+ * and overlapping panels settle into place.
  */
 export function loadStudioLayouts(
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null,
@@ -386,11 +409,8 @@ export function loadStudioLayouts(
 ): StudioLayouts {
   try {
     if (storage) {
-      const saved = studioLayoutsSchema.safeParse(readJson(storage, STUDIO_LAYOUT_STORAGE_KEY));
-      if (saved.success)
-        return Object.fromEntries(
-          STUDIO_WORKSPACES.map((workspace) => [workspace, compactGrid(saved.data[workspace])]),
-        ) as StudioLayouts;
+      const saved = readOwnStudioLayouts(storage);
+      if (saved) return defaultStudioLayouts({ ...eventDefault, ...saved });
       const first = readJson(storage, STUDIO_LAYOUT_V1_STORAGE_KEY);
       if (first !== undefined) {
         const migrated = migrateStudioLayoutsV1(first);
@@ -413,7 +433,7 @@ export function loadStudioLayouts(
 export function hasOwnStudioLayouts(storage: Pick<Storage, "getItem"> | null): boolean {
   try {
     if (!storage) return false;
-    if (studioLayoutsSchema.safeParse(readJson(storage, STUDIO_LAYOUT_STORAGE_KEY)).success) return true;
+    if (readOwnStudioLayouts(storage)) return true;
     return readJson(storage, STUDIO_LAYOUT_V1_STORAGE_KEY) !== undefined;
   } catch {
     return false;
@@ -441,8 +461,8 @@ export function saveStudioWorkspace(
 ): StudioLayouts {
   let saved = fallback;
   try {
-    const stored = studioLayoutsSchema.safeParse(storage ? readJson(storage, STUDIO_LAYOUT_STORAGE_KEY) : undefined);
-    if (stored.success) saved = stored.data;
+    const stored = storage ? readOwnStudioLayouts(storage) : null;
+    if (stored) saved = { ...fallback, ...stored };
   } catch {
     // An unreadable entry is replaced by this page's arrangement.
   }
