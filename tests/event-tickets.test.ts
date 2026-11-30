@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { resetDb } from "./helpers/reset-db";
 import { insertOrganization, insertUser } from "./helpers/membership";
-import { nowIso } from "../functions/_lib/utils/time";
+import { addHours, nowIso } from "../functions/_lib/utils/time";
 import { workEmailDomain } from "../functions/_lib/email-domains/classification";
 import { ticketRefundNote } from "../assets/shared/event-ticket-display";
 import { callApi } from "./helpers/app";
@@ -2048,6 +2048,10 @@ describe("event tickets", () => {
 
   it("reprices a paid ticket when its canceled registration is submitted again for cheaper days", async () => {
     const { event, admin } = await seedTickets();
+    const now = nowIso();
+    await env.DB.prepare("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?")
+      .bind(addHours(now, 30 * 24), addHours(now, 32 * 24), event.id)
+      .run();
     const configuration = await readEventTicketsConfiguration(env.DB, event);
     await updateEventTicketSettings(env.DB, admin, event, {
       expectedRevision: configuration.revision,

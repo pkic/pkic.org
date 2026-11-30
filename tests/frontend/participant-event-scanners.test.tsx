@@ -339,12 +339,13 @@ describe("permission-derived attendee scanner navigation", () => {
     { permission: "agenda:badge_print", contextType: "event", contextId: sessionId, expected: false },
   ])("opens only the print desk for print-only $permission at $contextId", async ({ expected, ...grant }) => {
     discovery.canScan = false;
-    authority([grant]);
+    authority([grant, leadGrant, otherLeadGrant]);
     await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" subTab="print" />, host));
     await vi.waitFor(() =>
       expect(host.textContent).toContain(expected ? "Badge print desk" : "does not have permission"),
     );
     expect(mocks.scanner).not.toHaveBeenCalled();
+    expect(host.querySelector("select")).toBeNull();
     await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" />, host));
     expect(host.textContent).toContain("does not have permission");
     expect(mocks.scanner).not.toHaveBeenCalled();

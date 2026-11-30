@@ -68,6 +68,7 @@ function ScopedScannerRoute({ slug, sponsorId, section }: { slug: string; sponso
       : !(section === "print" && canPrintLabels) && (!allowedActions.length || !scannerAccess?.canScan)
   )
     return <ErrorAlert error="Your current identity does not have permission to scan for this event." />;
+  const showScannerContext = Boolean(sponsorId || scannerAccess?.canScan);
   const selectedSession = sponsorId ? null : readHashQueryParam("session");
   const target = selectedSession === null ? null : databaseIdSchema.safeParse(selectedSession);
   if (target && !target.success) return <ErrorAlert error="This session is not available for check-in." />;
@@ -94,7 +95,7 @@ function ScopedScannerRoute({ slug, sponsorId, section }: { slug: string; sponso
           },
         ]}
       />
-      {scannerAccess && scannerAccess.sponsors.length + Number(scannerAccess.canScan) > 1 && (
+      {scannerAccess && showScannerContext && scannerAccess.sponsors.length + Number(scannerAccess.canScan) > 1 && (
         <Field label="Scanning context">
           {(control) => (
             <Select
