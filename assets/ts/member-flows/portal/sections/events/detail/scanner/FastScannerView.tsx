@@ -279,9 +279,7 @@ export function FastScannerView({
                 )}
               </span>
               <strong class="pk-fast-scanner__label" data-scanner-help="mode">
-                {collection?.waiting && collection.showName && collection.loading
-                  ? "Finding attendee…"
-                  : (visibleStatus?.title ?? (cameraStarting ? "Starting camera…" : readyLabel))}
+                {visibleStatus?.title ?? (cameraStarting ? "Starting camera…" : readyLabel)}
               </strong>
               {leadConfirmation && result?.outcome === "eligible" && !helpOpen && (
                 <ScannerLeadConfirmation confirmation={leadConfirmation} />

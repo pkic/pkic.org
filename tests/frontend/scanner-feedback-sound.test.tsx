@@ -125,6 +125,9 @@ describe("audible scanner results", () => {
     expect(frequencies).toEqual([550, 550]);
     await act(() => render(<Harness result={pending} collection={{ name: "Synthetic Attendee" }} />, host));
     expect(frequencies.slice(2)).toEqual([880, 1174]);
+    // Erasing the name when the scanner is backgrounded keeps the found badge silent.
+    await act(() => render(<Harness result={pending} collection={{ name: null }} />, host));
+    expect(frequencies).toHaveLength(4);
   });
   it("stays silent when muted and tolerates unavailable audio", async () => {
     vi.stubGlobal("AudioContext", Audio);

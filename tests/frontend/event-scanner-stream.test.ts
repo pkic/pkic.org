@@ -113,6 +113,7 @@ it.each([
     expect(scanFeedbackLabel(receipt, "attendance", { name })).toBe("Badge found · attendance recorded");
     expect(scanFeedbackOutcome(receipt, "attendance", { name })).toBe("eligible");
   }
+  expect(scanFeedbackLabel(receipt, "attendance", { name: null, loading: true })).toBe("Finding attendee…");
   expect(scanFeedbackLabel(receipt, "attendance")).toMatch(/attendance recorded/i);
 });
 

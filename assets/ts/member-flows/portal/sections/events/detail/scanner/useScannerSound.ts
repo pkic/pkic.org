@@ -25,7 +25,10 @@ export function useScannerSound(
   latestPlay.current = audio.play;
   const outcome = result ? scanFeedbackOutcome(result, action, collection) : null;
   useEffect(() => {
-    if (!result || !outcome || (presented.current?.result === result && presented.current.outcome === outcome)) return;
+    if (!result || !outcome) return;
+    // For the same result, only a found collection name may change the sound; erasing it stays silent.
+    if (presented.current?.result === result && (presented.current.outcome === outcome || outcome !== "eligible"))
+      return;
     presented.current = { result, outcome };
     const sound =
       outcome === "eligible"

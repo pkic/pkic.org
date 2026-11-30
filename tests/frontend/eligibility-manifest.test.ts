@@ -317,6 +317,13 @@ describe("local scoped eligibility manifest", () => {
       reason: "wrong_attendance_mode",
       userId: snapshot.entries[0].userId,
     });
+    // A session scan reports a missing booking before the day, as the server does.
+    expect(
+      await buildEligibilityManifest({
+        ...snapshot,
+        session: { admissionPolicy: "reservation", visibility: "public" },
+      }).lookup(badge, "attendance"),
+    ).toMatchObject({ outcome: "warning", reason: "missing_registration" });
     snapshot.entries[0].eventRegistered = false;
     expect(await buildEligibilityManifest(snapshot).lookup(badge)).toMatchObject({
       outcome: "warning",

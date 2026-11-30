@@ -96,9 +96,9 @@ export function collectionBadgeRecognized(result: CollectionScan, name: string |
   return recognition === "registered" || (recognition === "named" && name !== null);
 }
 
-/** Only the name still being read can decide whether this badge is found. */
-function collectionNamePending(result: CollectionScan, collection: CollectionName): boolean {
-  return Boolean(collection.loading) && collection.name === null && collectionRecognition(result) === "named";
+/** A collection badge that can be found waits for its name before the attendee is shown. */
+function collectionNameLoading(result: CollectionScan, collection: CollectionName): boolean {
+  return Boolean(collection.loading) && collection.name === null && collectionRecognition(result) !== "refused";
 }
 
 /** A saved admission decision is independent of eligibility and observed attendance. */
@@ -107,10 +107,7 @@ export function scanFeedbackOutcome(
   action: EventScanRequest["action"],
   collection?: CollectionName,
 ): EventScanResponse["outcome"] {
-  if (result && collection) {
-    if (collectionBadgeRecognized(result, collection.name)) return "eligible";
-    if (collectionNamePending(result, collection)) return "unverified";
-  }
+  if (result && collection && collectionBadgeRecognized(result, collection.name)) return "eligible";
   if (result?.admissionRecorded && result.admissionDecision) {
     return result.admissionDecision === "allowed"
       ? "eligible"
@@ -130,11 +127,11 @@ export function scanFeedbackLabel(
 ): string {
   if (!result) return "Ready to scan";
   if (result.reason === "canceled_registration") return "Registration canceled";
+  if (collection && collectionNameLoading(result, collection)) return "Finding attendee…";
   if (collection && collectionBadgeRecognized(result, collection.name)) {
     if (result.attendanceRecorded) return "Badge found · attendance recorded";
     return result.recorded ? "Badge found" : "Badge found · scan saved on device";
   }
-  if (collection && collectionNamePending(result, collection)) return "Finding attendee…";
   if (result.admissionRecorded && result.admissionDecision) {
     const decision = `Admission ${admissionDecisionLabel(result.admissionDecision).toLowerCase()}`;
     return result.attendanceRecorded ? `${decision} · attendance recorded` : decision;
