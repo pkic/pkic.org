@@ -152,7 +152,14 @@ export function useEventScannerCaptureController({
   const { eligibilityManifest, manifestReady, manifestPreparing, closedMessage } = preparation.eligibility;
   collectionManifest.current = eligibilityManifest.current;
   const captureReady = scannerDevice.ready && !closedMessage;
-  const sound = useScannerSound(preferences.sound, result ?? lastResult, action, failed, Boolean(targetId));
+  const sound = useScannerSound(
+    preferences.sound,
+    result ?? lastResult,
+    action,
+    failed,
+    Boolean(targetId),
+    badgeCollection ? { name: collection.name, loading: collection.loading } : undefined,
+  );
   const screenAwake = useScannerImmersiveLifecycle(
     fastMode,
     scannerShell,

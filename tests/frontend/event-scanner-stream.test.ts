@@ -98,29 +98,45 @@ it("confirms recorded attendance independently of an attendance-mode warning", (
   ).toContain("Attendance recorded");
 });
 
-it.each(["eligible", "missing_registration", "wrong_attendance_mode", "wrong_location"] as const)(
-  "identifies a badge during collection independently of attendance (%s)",
+const collectionReceipt = (
+  outcome: "eligible" | "warning" | "unverified",
+  reason: "eligible" | "missing_registration" | "wrong_attendance_mode" | "wrong_location" | "verification_required",
+  recording: { recorded: boolean; attendanceRecorded: boolean } = { recorded: true, attendanceRecorded: true },
+) => eventScanResponseSchema.parse({ operationId: crypto.randomUUID(), outcome, reason, ...recording });
+
+it.each([
+  ["eligible", "eligible"],
+  ["warning", "wrong_attendance_mode"],
+] as const)("finds a registered badge during collection with a success tone (%s, %s)", (outcome, reason) => {
+  const receipt = collectionReceipt(outcome, reason);
+  for (const name of ["Synthetic Attendee", null]) {
+    expect(scanFeedbackLabel(receipt, "attendance", { name })).toBe("Badge found · attendance recorded");
+    expect(scanFeedbackOutcome(receipt, "attendance", { name })).toBe("eligible");
+  }
+  expect(scanFeedbackLabel(receipt, "attendance")).toMatch(/attendance recorded/i);
+});
+
+it.each(["missing_registration", "wrong_location"] as const)(
+  "keeps a %s notice during collection even with a saved name",
   (reason) => {
-    const receipt = eventScanResponseSchema.parse({
-      operationId: crypto.randomUUID(),
-      outcome: reason === "eligible" ? "eligible" : "warning",
-      reason,
-      recorded: true,
-      attendanceRecorded: true,
-    });
-    expect(scanFeedbackLabel(receipt, "attendance", { name: "Synthetic Attendee" })).toBe("Badge found");
-    expect(scanFeedbackLabel(receipt, "attendance")).toMatch(/attendance recorded/i);
+    const receipt = collectionReceipt("warning", reason);
+    expect(scanFeedbackLabel(receipt, "attendance", { name: "Synthetic Attendee" })).toBe(
+      scanFeedbackLabel(receipt, "attendance"),
+    );
+    expect(scanFeedbackOutcome(receipt, "attendance", { name: "Synthetic Attendee" })).toBe("warning");
   },
 );
 
 it("finds a named collection badge while attendance verification is pending", () => {
-  const receipt = eventScanResponseSchema.parse({
-    operationId: crypto.randomUUID(),
-    outcome: "unverified",
-    reason: "verification_required",
+  const receipt = collectionReceipt("unverified", "verification_required", {
     recorded: false,
     attendanceRecorded: false,
   });
-  expect(scanFeedbackLabel(receipt, "attendance", { name: "Synthetic Attendee" })).toBe("Badge found");
+  expect(scanFeedbackLabel(receipt, "attendance", { name: "Synthetic Attendee" })).toBe(
+    "Badge found · scan saved on device",
+  );
+  expect(scanFeedbackOutcome(receipt, "attendance", { name: "Synthetic Attendee" })).toBe("eligible");
+  expect(scanFeedbackLabel(receipt, "attendance", { name: null, loading: true })).toBe("Finding attendee…");
+  expect(scanFeedbackOutcome(receipt, "attendance", { name: null, loading: true })).toBe("unverified");
   expect(scanFeedbackLabel(receipt, "attendance", { name: null })).toBe("Verification pending");
 });

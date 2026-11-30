@@ -311,6 +311,12 @@ describe("local scoped eligibility manifest", () => {
   });
   it("reports a known attendee without event/session entitlement and revoked badges separately", async () => {
     const snapshot = await fixture();
+    snapshot.entries[0].physicalDayEligible = false;
+    expect(await buildEligibilityManifest(snapshot).lookup(badge, "attendance")).toMatchObject({
+      outcome: "warning",
+      reason: "wrong_attendance_mode",
+      userId: snapshot.entries[0].userId,
+    });
     snapshot.entries[0].eventRegistered = false;
     expect(await buildEligibilityManifest(snapshot).lookup(badge)).toMatchObject({
       outcome: "warning",

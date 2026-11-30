@@ -45,13 +45,15 @@ function Harness({
   enabled = true,
   action = "attendance",
   session = false,
+  collection,
 }: {
   result?: EventScanResponse | null;
   enabled?: boolean;
   action?: "attendance" | "checkout" | "lead";
   session?: boolean;
+  collection?: { name: string | null; loading?: boolean };
 }) {
-  sound = useScannerSound(enabled, result, action, false, session);
+  sound = useScannerSound(enabled, result, action, false, session, collection);
   return null;
 }
 const receipt = (outcome: EventScanResponse["outcome"], operationId = crypto.randomUUID()): EventScanResponse => ({
@@ -109,6 +111,20 @@ describe("audible scanner results", () => {
     expect(frequencies).toEqual([880, 1174]);
     await act(() => render(<Harness result={{ ...saved, recorded: true }} />, host));
     expect(frequencies).toEqual([880, 1174]);
+  });
+  it("plays success once a collection badge is found, including after its name is read", async () => {
+    vi.stubGlobal("AudioContext", Audio);
+    await act(() => render(<Harness />, host));
+    await act(() => sound.unlock());
+    const otherDay: EventScanResponse = { ...receipt("warning"), reason: "wrong_attendance_mode" };
+    await act(() => render(<Harness result={otherDay} collection={{ name: null }} />, host));
+    expect(frequencies).toEqual([880, 1174]);
+    frequencies.length = 0;
+    const pending = receipt("unverified");
+    await act(() => render(<Harness result={pending} collection={{ name: null, loading: true }} />, host));
+    expect(frequencies).toEqual([550, 550]);
+    await act(() => render(<Harness result={pending} collection={{ name: "Synthetic Attendee" }} />, host));
+    expect(frequencies.slice(2)).toEqual([880, 1174]);
   });
   it("stays silent when muted and tolerates unavailable audio", async () => {
     vi.stubGlobal("AudioContext", Audio);

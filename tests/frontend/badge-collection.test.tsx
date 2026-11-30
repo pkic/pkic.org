@@ -50,13 +50,15 @@ describe("badge collection name lifecycle", () => {
     { reason: "verification_required", outcome: "unverified", name: "Synthetic Attendee", printable: true },
     { reason: "verification_required", outcome: "unverified", name: null, printable: false },
     { reason: "revoked_badge", outcome: "denied", name: "Synthetic Attendee", printable: false },
-    { reason: "missing_registration", outcome: "warning", name: "Synthetic Attendee", printable: true },
+    { reason: "missing_registration", outcome: "warning", name: "Synthetic Attendee", printable: false },
     { reason: "missing_registration", outcome: "warning", name: null, printable: false },
     { reason: "unknown_credential", outcome: "unknown", name: null, printable: false },
     { reason: "canceled_registration", outcome: "warning", name: "Synthetic Attendee", printable: false },
+    { reason: "wrong_location", outcome: "warning", name: "Synthetic Attendee", printable: false },
     { reason: "wrong_attendance_mode", outcome: "warning", name: "Synthetic Attendee", printable: true },
+    { reason: "wrong_attendance_mode", outcome: "warning", name: null, printable: true },
   ] as const)(
-    "offers collection printing for $outcome with name $name: $printable",
+    "offers collection printing for $outcome ($reason) with name $name: $printable",
     async ({ outcome, reason, name, printable }) => {
       lookupName.mockResolvedValue(name);
       const print = vi.fn();

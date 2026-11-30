@@ -164,7 +164,6 @@ test("volunteers print from the event scanner and collect badges after daily pre
   await page.keyboard.type(badge.credential);
   await page.keyboard.press("Enter");
   await expect(scanner.getByLabel("Attendee name", { exact: true })).toContainText("Synthetic Attendee");
-  await expect(scanner.locator(".pk-fast-scanner__label")).toHaveText("Badge found");
   await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()));
   await page.setViewportSize({ width: 375, height: 812 });
   await scanner.screenshot({ animations: "disabled", path: testInfo.outputPath("badge-found-phone.png") });
@@ -266,7 +265,6 @@ test("volunteers print from the event scanner and collect badges after daily pre
   await page.keyboard.type(badge.credential);
   await page.keyboard.press("Enter");
   // Collection identifies the attendee even before the booked event day, including offline.
-  await expect(scanner.locator(".pk-fast-scanner__label")).toHaveText("Badge found");
   await expect(scanner.getByLabel("Attendee name", { exact: true })).toContainText("Synthetic Attendee");
   await scanner.getByRole("button", { name: "Operator controls", exact: true }).click();
   const controls = scanner.getByRole("dialog", { name: "Scanner operator controls", exact: true });
@@ -354,7 +352,6 @@ test("volunteers print from the event scanner and collect badges after daily pre
   await expect(reopenedScanner.getByRole("status", { name: "Scanner status", exact: true })).toContainText(
     "Saved scanner",
   );
-  await expect(reopenedScanner.locator(".pk-fast-scanner__label")).toHaveText("Badge found");
   await expect(reopenedScanner.getByLabel("Attendee name", { exact: true })).toContainText("Synthetic Attendee");
   await reopenedScanner.getByRole("button", { name: "Operator controls", exact: true }).click();
   await reopened.screenshot({

@@ -225,12 +225,20 @@ export function buildEligibilityManifest(raw: unknown): EligibilityManifest {
           userId: entry.userId,
           message: "Checkout saved on this device. Upload pending.",
         };
-      if (!entry.eventRegistered || !entry.physicalDayEligible)
+      if (!entry.eventRegistered)
         return {
           outcome: "warning",
           userId: entry.userId,
           reason: "missing_registration",
-          message: "Known attendee is not registered for this event day. Attendance can be recorded.",
+          message: "Known attendee is not registered for this event. Attendance can be recorded.",
+        };
+      // A settled registration without in-person access today matches the server's attendance-mode notice.
+      if (!entry.physicalDayEligible)
+        return {
+          outcome: "warning",
+          userId: entry.userId,
+          reason: "wrong_attendance_mode",
+          message: "Known attendee is not registered in person for this event day. Attendance can be recorded.",
         };
       if (entry.allocationCompatible === false)
         return {

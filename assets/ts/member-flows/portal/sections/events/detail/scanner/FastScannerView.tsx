@@ -162,14 +162,14 @@ export function FastScannerView({
     scan
       ? {
           key: scan.operationId,
-          tone: scanFeedbackOutcome(scan, mode),
+          tone: scanFeedbackOutcome(scan, mode, collection),
           title: scanFeedbackLabel(scan, mode, collection),
         }
       : undefined;
   const feedback = useScannerStatus(status ?? scanStatus(result), scanStatus(lastResult));
   const visibleStatus = helpOpen ? tourDemo : feedback.visible;
   const detail = visibleStatus?.detail || (helpOpen ? "" : message);
-  const outcome = visibleStatus?.tone ?? (helpOpen ? "unverified" : scanFeedbackOutcome(result, mode));
+  const outcome = visibleStatus?.tone ?? (helpOpen ? "unverified" : scanFeedbackOutcome(result, mode, collection));
   const readyLabel = collection
     ? "Ready for badge collection"
     : {
