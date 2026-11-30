@@ -376,6 +376,8 @@ export function useEventScannerCaptureController({
     sound.unlock();
     manualPaused.current = false;
     enterPresentation();
+    collectionPrinting.clear();
+    collection.clear();
     lastOperation.current = null;
     setResult(null);
     setMessage(scannerStartMessage(manifestReady, Boolean(collectorContext), action));

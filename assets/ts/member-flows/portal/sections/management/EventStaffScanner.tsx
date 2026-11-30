@@ -49,13 +49,17 @@ export function EventStaffScanner({
   const printScope = JSON.stringify([eventId, slug, operator, sessionId]);
   const printHref = canPrintLabels ? `#${basePath}/print` : undefined;
   const entryAction = scannerEntranceAction(actions);
-  const entryHref = `#${basePath}${entryAction === scannerInitialAction(actions, undefined, false) ? "" : `?scanAction=${entryAction}`}`;
+  const entryQuery = new URLSearchParams(occurrenceId ? { session: occurrenceId } : {});
+  if (entryAction !== scannerInitialAction(actions, undefined, false)) entryQuery.set("scanAction", entryAction);
+  const exitQuery = new URLSearchParams(entryQuery);
+  exitQuery.set("scanAction", "checkout");
+  const entryHref = `#${basePath}${entryQuery.size ? `?${entryQuery}` : ""}`;
   const tasks: ScannerTaskDestination[] = [
     ...(actions.includes(entryAction)
       ? [{ key: "entry" as const, label: "Entry", href: entryHref, action: entryAction }]
       : []),
     ...(actions.includes("checkout")
-      ? [{ key: "exit" as const, label: "Exit", href: `#${basePath}?scanAction=checkout`, action: "checkout" as const }]
+      ? [{ key: "exit" as const, label: "Exit", href: `#${basePath}?${exitQuery}`, action: "checkout" as const }]
       : []),
     ...(printHref ? [{ key: "print" as const, label: "Print", href: printHref }] : []),
   ];

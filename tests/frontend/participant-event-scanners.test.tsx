@@ -90,6 +90,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   requests = [];
+  discovery.canScan = true;
   authority([]);
   mocks.scanner.mockClear();
   mocks.location = "/events/summit";
@@ -330,6 +331,23 @@ describe("permission-derived attendee scanner navigation", () => {
     expect(mocks.scanner.mock.lastCall![0].printHref).toBe(expected ? "#/events/summit/scanner/print" : undefined);
     await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" subTab="print" />, host));
     expect(host.textContent?.includes("Badge print desk")).toBe(expected);
+  });
+  it.each([
+    { permission: "agenda:badge_print", contextType: "event", contextId: eventId, expected: true },
+    { permission: "events:manage", contextType: "event", contextId: eventId, expected: true },
+    { permission: "agenda:badge_print", contextType: null, contextId: null, expected: true },
+    { permission: "agenda:badge_print", contextType: "event", contextId: sessionId, expected: false },
+  ])("opens only the print desk for print-only $permission at $contextId", async ({ expected, ...grant }) => {
+    discovery.canScan = false;
+    authority([grant]);
+    await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" subTab="print" />, host));
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(expected ? "Badge print desk" : "does not have permission"),
+    );
+    expect(mocks.scanner).not.toHaveBeenCalled();
+    await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" />, host));
+    expect(host.textContent).toContain("does not have permission");
+    expect(mocks.scanner).not.toHaveBeenCalled();
   });
   it("keeps sponsor scanning separate from event badge printing", async () => {
     authority([leadGrant, { ...badgeGrant, permission: "agenda:badge_print" }]);

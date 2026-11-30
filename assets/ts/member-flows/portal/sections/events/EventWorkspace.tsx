@@ -60,11 +60,12 @@ function ScopedScannerRoute({ slug, sponsorId, section }: { slug: string; sponso
   const can = (value: import("../../../../../shared/schemas/permissions").Permission) =>
     hasEventAgendaPermission(event.data!.event.id, value, sponsorId);
   const allowedActions = availableScannerActions(can);
+  const canPrintLabels = !sponsorId && (can("events:manage") || can("agenda:badge_print"));
   if (
     sponsorId
       ? !can(permission as "agenda:leads_capture") ||
         !scannerAccess?.sponsors.some((sponsor) => sponsor.id === sponsorId)
-      : !allowedActions.length || !scannerAccess?.canScan
+      : !(section === "print" && canPrintLabels) && (!allowedActions.length || !scannerAccess?.canScan)
   )
     return <ErrorAlert error="Your current identity does not have permission to scan for this event." />;
   const selectedSession = sponsorId ? null : readHashQueryParam("session");
@@ -134,7 +135,7 @@ function ScopedScannerRoute({ slug, sponsorId, section }: { slug: string; sponso
             basePath={`/events/${encodeURIComponent(slug)}/scanner`}
             section={section}
             occurrenceId={target?.success ? target.data : null}
-            canPrintLabels={can("events:manage") || can("agenda:badge_print")}
+            canPrintLabels={canPrintLabels}
           />
         )}
       </Suspense>

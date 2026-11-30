@@ -20,6 +20,8 @@ vi.mock("../../assets/ts/member-flows/portal/sections/events/detail/scanner/Even
     return (
       <>
         <a aria-label="Entry destination" href={navigation?.tasks.find((task) => task.key === "entry")?.href} />
+        <a aria-label="Exit destination" href={navigation?.tasks.find((task) => task.key === "exit")?.href} />
+        <button onClick={() => navigation?.onLaunch("exit")}>Launch exit</button>
         <ScannerDestinationTiles
           allowedActions={["attendance", "checkout"]}
           printHref={printHref}
@@ -65,3 +67,30 @@ it("links Entry to admission when attendance is unavailable and check is the def
     ),
   );
 });
+
+it.each([null, "a0000000-0000-4000-8000-000000000002"])(
+  "preserves the session target across Entry and Exit destinations: %s",
+  async (occurrenceId) => {
+    const basePath = "/events/example/scanner";
+    await act(() =>
+      render(
+        <EventStaffScanner eventId="example" slug="example" basePath={basePath} occurrenceId={occurrenceId} />,
+        host,
+      ),
+    );
+    const entry = host.querySelector<HTMLAnchorElement>('[aria-label="Entry destination"]')!;
+    const exit = host.querySelector<HTMLAnchorElement>('[aria-label="Exit destination"]')!;
+    const query = (href: string) => new URLSearchParams(href.split("?")[1]);
+    expect(query(entry.href).get("session")).toBe(occurrenceId);
+    expect(query(entry.href).has("scanAction")).toBe(false);
+    expect(query(exit.href).get("session")).toBe(occurrenceId);
+    expect(query(exit.href).get("scanAction")).toBe("checkout");
+    const previousHash = window.location.hash;
+    try {
+      await act(() => host.querySelector<HTMLButtonElement>("button")!.click());
+      expect(window.location.hash).toBe(exit.getAttribute("href"));
+    } finally {
+      window.location.hash = previousHash;
+    }
+  },
+);
