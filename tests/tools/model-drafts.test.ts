@@ -80,7 +80,13 @@ describe("version namespace ownership", () => {
     const entry = value.models[0]!;
     const taken = new Set(entry.versions.flatMap((version) => [version.id, version.root, ...version.aliases]));
     let n = 0;
-    while (taken.has(`${entry.root}versions/drafts/test-fixture-${n}/`) || taken.has(`${draft.id}-${n}`)) n++;
+    const unused = (n: number) =>
+      ![
+        `${entry.root}versions/drafts/test-fixture-${n}/`,
+        `${entry.root}versions/999.${n}.0/`,
+        `${draft.id}-${n}`,
+      ].some((value) => taken.has(value));
+    while (!unused(n)) n++;
     entry.versions.push({
       ...draft,
       id: `${draft.id}-${n}`,
