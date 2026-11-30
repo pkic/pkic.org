@@ -15,10 +15,16 @@ import { portalSession } from "../../assets/ts/member-flows/portal/state";
 import { portalSessionFixture } from "../helpers/portal-session";
 import { eventDestination } from "../../assets/ts/member-flows/portal/sections/events/event-destination";
 
+vi.mock("../../assets/ts/member-flows/portal/sections/events/detail/badges/BadgeLabelDesk", () => ({
+  BadgeLabelDesk: () => <p>Badge print desk</p>,
+}));
+
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), scanner: vi.fn(), location: "/events/summit" }));
 vi.mock("wouter/use-hash-location", () => ({ useHashLocation: () => [mocks.location, mocks.navigate] }));
 vi.mock("../../assets/ts/member-flows/portal/sections/events/detail/scanner/EventScanner", () => ({
-  EventScanner: (props: { occurrenceId?: string | null }) => {
+  EventScanner: (
+    props: import("../../assets/ts/member-flows/portal/sections/events/detail/scanner/EventScanner").EventScannerProps,
+  ) => {
     mocks.scanner(props);
     return <p>Mounted badge scanner</p>;
   },
@@ -84,6 +90,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   requests = [];
+  discovery.canScan = true;
   authority([]);
   mocks.scanner.mockClear();
   mocks.location = "/events/summit";
@@ -310,6 +317,50 @@ describe("permission-derived attendee scanner navigation", () => {
     await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" />, host));
     await vi.waitFor(() => expect(host.textContent).toContain("not available for check-in"));
     expect(mocks.scanner).not.toHaveBeenCalled();
+  });
+  it.each([
+    { permission: "agenda:badge_print", contextType: "event", contextId: eventId, expected: true },
+    { permission: "events:manage", contextType: "event", contextId: eventId, expected: true },
+    { permission: "agenda:badge_print", contextType: null, contextId: null, expected: true },
+    { permission: "agenda:badge_print", contextType: "event", contextId: sessionId, expected: false },
+    { permission: "agenda:check", contextType: "event", contextId: eventId, expected: false },
+  ])("scopes event scanner printing to $permission at $contextId", async ({ expected, ...grant }) => {
+    authority([badgeGrant, grant]);
+    await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" />, host));
+    await vi.waitFor(() => expect(mocks.scanner).toHaveBeenCalled());
+    expect(mocks.scanner.mock.lastCall![0].printHref).toBe(expected ? "#/events/summit/scanner/print" : undefined);
+    await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" subTab="print" />, host));
+    expect(host.textContent?.includes("Badge print desk")).toBe(expected);
+  });
+  it.each([
+    { permission: "agenda:badge_print", contextType: "event", contextId: eventId, expected: true },
+    { permission: "events:manage", contextType: "event", contextId: eventId, expected: true },
+    { permission: "agenda:badge_print", contextType: null, contextId: null, expected: true },
+    { permission: "agenda:badge_print", contextType: "event", contextId: sessionId, expected: false },
+  ])("opens only the print desk for print-only $permission at $contextId", async ({ expected, ...grant }) => {
+    discovery.canScan = false;
+    authority([grant, leadGrant, otherLeadGrant]);
+    await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" subTab="print" />, host));
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(expected ? "Badge print desk" : "does not have permission"),
+    );
+    expect(mocks.scanner).not.toHaveBeenCalled();
+    expect(host.querySelector("select")).toBeNull();
+    await act(() => render(<EventWorkspace view="detail" slug="summit" tab="scanner" />, host));
+    expect(host.textContent).toContain("does not have permission");
+    expect(mocks.scanner).not.toHaveBeenCalled();
+  });
+  it("keeps sponsor scanning separate from event badge printing", async () => {
+    authority([leadGrant, { ...badgeGrant, permission: "agenda:badge_print" }]);
+    await act(() =>
+      render(
+        <EventWorkspace view="detail" slug="summit" tab="sponsors" subTab={sponsorId} detailSegment="scanner" />,
+        host,
+      ),
+    );
+    await vi.waitFor(() => expect(mocks.scanner).toHaveBeenCalled());
+    expect(mocks.scanner.mock.lastCall![0]).toMatchObject({ allowedActions: ["lead"], sponsorId });
+    expect(mocks.scanner.mock.lastCall![0].printHref).toBeUndefined();
   });
   it("adds a session check-in icon only for authorized staff and removes it after revocation", async () => {
     authority([badgeGrant]);

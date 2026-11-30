@@ -5,6 +5,7 @@ import { useEffect } from "preact/hooks";
 import { describe, expect, it, vi } from "vitest";
 import { EventScanner } from "../../assets/ts/member-flows/portal/sections/events/detail/scanner/EventScanner";
 import { ScannerTaskNavigation } from "../../assets/ts/member-flows/portal/sections/events/detail/scanner/ScannerTaskNavigation";
+import { useEventScannerCaptureController } from "../../assets/ts/member-flows/portal/sections/events/detail/scanner/useEventScannerCaptureController";
 import { useBadgeCollectionPrinting } from "../../assets/ts/member-flows/portal/sections/events/detail/scanner/useBadgeCollectionPrinting";
 import type { ScannerStatus } from "../../assets/ts/member-flows/portal/sections/events/detail/scanner/ScannerStatus";
 import { portalSession } from "../../assets/ts/member-flows/portal/state";
@@ -232,6 +233,59 @@ describe("scanner foreground receipt and drain lifecycle", () => {
       await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Close scanner"]')!.click());
       await act(() => start().click());
       expect(host.textContent).not.toContain("Print requested");
+    } finally {
+      window.location.hash = previousHash;
+    }
+  });
+  it("clears the held badge and print job before restarting, even when a late receipt arrives", async () => {
+    const previousHash = window.location.hash;
+    const worker = new EventTarget();
+    vi.stubGlobal("navigator", { serviceWorker: worker, onLine: true });
+    let controller!: ReturnType<typeof useEventScannerCaptureController>;
+    function CaptureProbe() {
+      controller = useEventScannerCaptureController({
+        slug: "synthetic-event",
+        operatorUserId: "11111111-1111-4111-8111-111111111111",
+        allowedActions: ["attendance"],
+        printHref: "#/scanner/print",
+      });
+      return <>{controller.status.collectionPrinting.job}</>;
+    }
+    try {
+      window.location.hash = "#/events/synthetic-event/scanner?scannerPurpose=collection";
+      portalSession.value = portalSessionFixture({ member: true });
+      await mount(true, ["attendance"], undefined, "#/scanner/print");
+      await act(() => render(<CaptureProbe />, host));
+      mocks.persist.mockImplementation(async (scan) => ({
+        scan: eventScanCaptureIntentSchema.parse(scan),
+        local: { outcome: "eligible", reason: "eligible", message: "Registered" },
+      }));
+      await vi.waitFor(() => expect(controller.readiness.captureReady).toBe(true));
+      await act(() => controller.controls.startScanning());
+      await act(() => mocks.hardwareScan!(badgeCode));
+      await vi.waitFor(() => expect(controller.controls.collectionDisplay?.onPrint).toBeDefined());
+      const scan = eventScanCaptureIntentSchema.parse(mocks.persist.mock.calls[0]![0]);
+      await act(() => controller.controls.collectionDisplay!.onPrint!());
+      expect(controller.controls.collection.credential).toBe(badgeCode);
+      expect(controller.status.collectionPrinting.active).toBe(true);
+      await act(() => controller.controls.startScanning());
+      await act(() => {
+        worker.dispatchEvent(
+          new MessageEvent("message", {
+            data: eventScanResponseSchema.parse({
+              operationId: scan.operationId,
+              outcome: "unverified",
+              reason: "verification_required",
+              recorded: true,
+              attendanceRecorded: false,
+            }),
+          }),
+        );
+      });
+      expect(controller.controls.collection.credential).toBeNull();
+      expect(controller.controls.collectionDisplay?.waiting).toBe(false);
+      expect(controller.controls.collectionDisplay?.onPrint).toBeUndefined();
+      expect(controller.status.collectionPrinting.job).toBeNull();
     } finally {
       window.location.hash = previousHash;
     }

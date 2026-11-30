@@ -45,6 +45,32 @@ describe("badge collection name lifecycle", () => {
     expect(collection.name).toBeNull();
     expect(collection.held.current).toBe(false);
   });
+  it.each([
+    { outcome: "eligible", name: null, printable: true },
+    { outcome: "unverified", name: "Synthetic Attendee", printable: true },
+    { outcome: "unverified", name: null, printable: false },
+    { outcome: "denied", name: "Synthetic Attendee", printable: false },
+    { outcome: "warning", name: "Synthetic Attendee", printable: false },
+    { outcome: "unknown", name: null, printable: false },
+  ] as const)(
+    "offers collection printing for $outcome with name $name: $printable",
+    async ({ outcome, name, printable }) => {
+      lookupName.mockResolvedValue(name);
+      const print = vi.fn();
+      await act(() => render(<Harness />, host));
+      await act(async () => {
+        collection.begin("badge-code");
+        await Promise.resolve();
+      });
+      const display = collection.display(vi.fn(), false, print, outcome);
+      expect(Boolean(display.onPrint)).toBe(printable);
+      display.onPrint?.();
+      expect(print.mock.calls).toEqual(printable ? [["badge-code"]] : []);
+      expect(collection.display(vi.fn(), false, undefined, outcome).onPrint).toBeUndefined();
+      await act(() => collection.clear());
+      expect(collection.display(vi.fn(), false, print, outcome).onPrint).toBeUndefined();
+    },
+  );
   it("erases a name on operator change and backgrounding", async () => {
     lookupName.mockResolvedValue("Synthetic Attendee");
     await act(() => render(<Harness />, host));

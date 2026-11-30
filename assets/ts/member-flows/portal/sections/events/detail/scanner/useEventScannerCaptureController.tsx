@@ -376,6 +376,8 @@ export function useEventScannerCaptureController({
     sound.unlock();
     manualPaused.current = false;
     enterPresentation();
+    collectionPrinting.clear();
+    collection.clear();
     lastOperation.current = null;
     setResult(null);
     setMessage(scannerStartMessage(manifestReady, Boolean(collectorContext), action));
@@ -432,7 +434,7 @@ export function useEventScannerCaptureController({
     ? collection.display(
         nextCollectionAttendee,
         busy || cooldown.saving || collectionPrinting.busy,
-        result?.outcome === "eligible" && collectionPrinting.available ? collectionPrinting.print : undefined,
+        collectionPrinting.available ? collectionPrinting.print : undefined,
         result?.outcome,
       )
     : undefined;

@@ -67,14 +67,15 @@ export function useBadgeCollection(
     print?: (credential: string) => void,
     outcome?: EventScanResponse["outcome"],
   ) {
+    const recognized = outcome === "eligible" || (outcome === "unverified" && name !== null);
     return {
       waiting,
       name,
       loading,
-      showName: outcome === "eligible" || (outcome === "unverified" && name !== null),
+      showName: recognized,
       saving,
       onNext,
-      onPrint: credential && print ? () => print(credential) : undefined,
+      onPrint: credential && print && recognized ? () => print(credential) : undefined,
     };
   }
   return { held, waiting, name, loading, credential, begin, clear, display };

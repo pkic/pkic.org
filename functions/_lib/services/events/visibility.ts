@@ -73,6 +73,7 @@ export function buildEventAudiencePredicate(
     "agenda:read",
     "agenda:scan",
     ...scannerCapabilities,
+    "agenda:badge_print",
     "agenda:attendance_read",
     "agenda:attendance_correct",
     "agenda:attendance_import",

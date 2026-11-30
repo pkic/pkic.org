@@ -508,7 +508,7 @@ describe("scoped scanner event discovery", () => {
       .run();
     return grantId;
   }
-  it.each(["agenda:scan", "agenda:check", "agenda:admit", "agenda:attendance_record"])(
+  it.each(["agenda:scan", "agenda:check", "agenda:admit", "agenda:attendance_record", "agenda:badge_print"])(
     "shows only the private event for %s, exposes no roster and removes access after revocation",
     async (permission) => {
       const userId = await insertUser(env.DB);
@@ -518,9 +518,10 @@ describe("scoped scanner event discovery", () => {
       const id = await grant(userId, permission, "event", own);
       const list = await requestAudienceList("/api/v1/events", token);
       expect(list.events.map((event) => event.slug)).toEqual(["scanner-private"]);
-      expect(list.events[0].scannerAccess).toEqual({ canScan: true, sponsors: [] });
+      const scannerAccess = permission === "agenda:badge_print" ? undefined : { canScan: true, sponsors: [] };
+      expect(list.events[0].scannerAccess).toEqual(scannerAccess);
       const detail = await requestAudienceDetail("/api/v1/events/scanner-private", token);
-      expect(detail.scannerAccess).toEqual({ canScan: true, sponsors: [] });
+      expect(detail.scannerAccess).toEqual(scannerAccess);
       const raw = JSON.stringify(detail);
       expect(raw).not.toContain("secret.example.test");
       expect(raw).not.toContain("@example.test");
