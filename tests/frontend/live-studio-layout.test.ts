@@ -244,6 +244,30 @@ describe("saved studio layouts", () => {
     expect(at(layouts.show, "b").y).toBe(4);
   });
 
+  it("keeps an arrangement saved before the Moderator workspace, and gives it the default Moderator", () => {
+    const { moderator, ...before } = defaultStudioLayouts();
+    const own = { ...before, show: resizeStudioPanel(before.show, before.show[0]!.id, { h: 11 }) };
+    const storage = memory({ [STUDIO_LAYOUT_STORAGE_KEY]: own });
+    expect(hasOwnStudioLayouts(storage)).toBe(true);
+    expect(loadStudioLayouts(storage)).toEqual({ ...own, moderator });
+    // Changing another workspace keeps the operator's Show and saves the Moderator with it.
+    const saved = saveStudioWorkspace(storage, "stage", [], defaultStudioLayouts());
+    expect(saved).toEqual({ ...own, stage: [], moderator });
+    expect(studioLayoutsSchema.parse(JSON.parse(storage.stored.get(STUDIO_LAYOUT_STORAGE_KEY)!))).toEqual(saved);
+  });
+
+  it("starts the Moderator workspace on questions and chat at full height, beside the speakers and two small monitors", () => {
+    const { moderator } = defaultStudioLayouts();
+    expect(moderator.map(({ type, x, y, w, h, outputs }) => ({ type, x, y, w, h, outputs }))).toEqual([
+      { type: "monitor", x: 0, y: 0, w: 3, h: 9, outputs: ["program"] },
+      { type: "speakers", x: 3, y: 0, w: 3, h: 11, outputs: undefined },
+      { type: "questions", x: 6, y: 0, w: 3, h: 18, outputs: undefined },
+      { type: "chat", x: 9, y: 0, w: 3, h: 18, outputs: undefined },
+      { type: "monitor", x: 0, y: 9, w: 3, h: 9, outputs: ["stage-display"] },
+      { type: "message", x: 3, y: 11, w: 3, h: 7, outputs: undefined },
+    ]);
+  });
+
   it("saves one workspace over what another studio tab saved, never over its older copy of the others", () => {
     const defaults = defaultStudioLayouts();
     const otherTab = { ...defaults, stage: resizeStudioPanel(defaults.stage, defaults.stage[0]!.id, { h: 12 }) };

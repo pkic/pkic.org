@@ -9,7 +9,7 @@ import { LIVE_HELD_OUTPUTS_MAX, liveAuxOutputSchema } from "./live-session-stage
  * studio setup.
  */
 
-export const STUDIO_WORKSPACES = ["show", "livestream", "stage"] as const;
+export const STUDIO_WORKSPACES = ["show", "livestream", "stage", "moderator"] as const;
 export type StudioWorkspace = (typeof STUDIO_WORKSPACES)[number];
 
 export const STUDIO_PANEL_TYPES = [
