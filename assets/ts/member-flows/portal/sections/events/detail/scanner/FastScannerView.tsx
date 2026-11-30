@@ -163,7 +163,7 @@ export function FastScannerView({
       ? {
           key: scan.operationId,
           tone: scanFeedbackOutcome(scan, mode),
-          title: scanFeedbackLabel(scan, mode),
+          title: scanFeedbackLabel(scan, mode, collection),
         }
       : undefined;
   const feedback = useScannerStatus(status ?? scanStatus(result), scanStatus(lastResult));
@@ -189,7 +189,7 @@ export function FastScannerView({
   const visibleUploadStatus =
     pending > 0 && uploadStatus === "All pending scans uploaded." ? "Uploading scans in the background…" : uploadStatus;
   let label = "Camera unavailable";
-  if (result) label = scanFeedbackLabel(result, mode);
+  if (result) label = scanFeedbackLabel(result, mode, collection);
   else if (pending) label = "Verification pending";
   else if (cameraActive) label = "Ready to scan";
   let readiness = "Ready for the next badge";

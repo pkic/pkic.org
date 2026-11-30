@@ -183,6 +183,7 @@ export function EventScannerCapture(props: EventScannerProps) {
                 ? {
                     result,
                     action,
+                    collection: collectionDisplay,
                     message,
                     pending,
                     status: captureStatus,

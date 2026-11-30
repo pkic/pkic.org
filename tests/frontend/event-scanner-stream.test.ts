@@ -97,3 +97,30 @@ it("confirms recorded attendance independently of an attendance-mode warning", (
     ),
   ).toContain("Attendance recorded");
 });
+
+it.each(["eligible", "missing_registration", "wrong_attendance_mode", "wrong_location"] as const)(
+  "identifies a badge during collection independently of attendance (%s)",
+  (reason) => {
+    const receipt = eventScanResponseSchema.parse({
+      operationId: crypto.randomUUID(),
+      outcome: reason === "eligible" ? "eligible" : "warning",
+      reason,
+      recorded: true,
+      attendanceRecorded: true,
+    });
+    expect(scanFeedbackLabel(receipt, "attendance", { name: "Synthetic Attendee" })).toBe("Badge found");
+    expect(scanFeedbackLabel(receipt, "attendance")).toMatch(/attendance recorded/i);
+  },
+);
+
+it("finds a named collection badge while attendance verification is pending", () => {
+  const receipt = eventScanResponseSchema.parse({
+    operationId: crypto.randomUUID(),
+    outcome: "unverified",
+    reason: "verification_required",
+    recorded: false,
+    attendanceRecorded: false,
+  });
+  expect(scanFeedbackLabel(receipt, "attendance", { name: "Synthetic Attendee" })).toBe("Badge found");
+  expect(scanFeedbackLabel(receipt, "attendance", { name: null })).toBe("Verification pending");
+});

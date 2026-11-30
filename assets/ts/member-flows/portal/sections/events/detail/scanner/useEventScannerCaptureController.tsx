@@ -435,7 +435,7 @@ export function useEventScannerCaptureController({
         nextCollectionAttendee,
         busy || cooldown.saving || collectionPrinting.busy,
         collectionPrinting.available ? collectionPrinting.print : undefined,
-        result?.outcome,
+        result ?? undefined,
       )
     : undefined;
   const contextLabel = scannerContextLabel({ ...preparation.location, action, sponsorName, badgeCollection });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MutableRef } from "preact/hooks";
+import { collectionBadgeRecognized } from "./scan-stream";
 import type { EligibilityManifest } from "./eligibility-manifest";
 import type { EventScanResponse } from "../../../../../../../shared/schemas/event-participation-scanning";
 
@@ -65,9 +66,9 @@ export function useBadgeCollection(
     onNext: () => void,
     saving: boolean,
     print?: (credential: string) => void,
-    outcome?: EventScanResponse["outcome"],
+    result?: Pick<EventScanResponse, "outcome" | "reason">,
   ) {
-    const recognized = outcome === "eligible" || (outcome === "unverified" && name !== null);
+    const recognized = collectionBadgeRecognized(result, name);
     return {
       waiting,
       name,

@@ -46,15 +46,18 @@ describe("badge collection name lifecycle", () => {
     expect(collection.held.current).toBe(false);
   });
   it.each([
-    { outcome: "eligible", name: null, printable: true },
-    { outcome: "unverified", name: "Synthetic Attendee", printable: true },
-    { outcome: "unverified", name: null, printable: false },
-    { outcome: "denied", name: "Synthetic Attendee", printable: false },
-    { outcome: "warning", name: "Synthetic Attendee", printable: false },
-    { outcome: "unknown", name: null, printable: false },
+    { outcome: "eligible", reason: "eligible", name: null, printable: true },
+    { reason: "verification_required", outcome: "unverified", name: "Synthetic Attendee", printable: true },
+    { reason: "verification_required", outcome: "unverified", name: null, printable: false },
+    { reason: "revoked_badge", outcome: "denied", name: "Synthetic Attendee", printable: false },
+    { reason: "missing_registration", outcome: "warning", name: "Synthetic Attendee", printable: true },
+    { reason: "missing_registration", outcome: "warning", name: null, printable: false },
+    { reason: "unknown_credential", outcome: "unknown", name: null, printable: false },
+    { reason: "canceled_registration", outcome: "warning", name: "Synthetic Attendee", printable: false },
+    { reason: "wrong_attendance_mode", outcome: "warning", name: "Synthetic Attendee", printable: true },
   ] as const)(
     "offers collection printing for $outcome with name $name: $printable",
-    async ({ outcome, name, printable }) => {
+    async ({ outcome, reason, name, printable }) => {
       lookupName.mockResolvedValue(name);
       const print = vi.fn();
       await act(() => render(<Harness />, host));
@@ -62,13 +65,14 @@ describe("badge collection name lifecycle", () => {
         collection.begin("badge-code");
         await Promise.resolve();
       });
-      const display = collection.display(vi.fn(), false, print, outcome);
+      const display = collection.display(vi.fn(), false, print, { outcome, reason });
+      expect(display.showName).toBe(printable);
       expect(Boolean(display.onPrint)).toBe(printable);
       display.onPrint?.();
       expect(print.mock.calls).toEqual(printable ? [["badge-code"]] : []);
-      expect(collection.display(vi.fn(), false, undefined, outcome).onPrint).toBeUndefined();
+      expect(collection.display(vi.fn(), false, undefined, { outcome, reason }).onPrint).toBeUndefined();
       await act(() => collection.clear());
-      expect(collection.display(vi.fn(), false, print, outcome).onPrint).toBeUndefined();
+      expect(collection.display(vi.fn(), false, print, { outcome, reason }).onPrint).toBeUndefined();
     },
   );
   it("erases a name on operator change and backgrounding", async () => {

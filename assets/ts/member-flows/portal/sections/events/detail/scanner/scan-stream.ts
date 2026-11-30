@@ -89,10 +89,30 @@ export function scanEligibilityLabel(result: EventScanResponse): string {
   return scanOutcomeLabels[result.outcome];
 }
 
+/** A known collection name is independent of day and location eligibility for entry. */
+export function collectionBadgeRecognized(
+  result: Pick<EventScanResponse, "outcome" | "reason"> | null | undefined,
+  name: string | null,
+): boolean {
+  return (
+    result?.reason !== "canceled_registration" &&
+    (result?.outcome === "eligible" ||
+      ((result?.outcome === "unverified" || result?.outcome === "warning") && name !== null))
+  );
+}
+
 /** Registration feedback is shared by manual and fullscreen scanning. */
-export function scanFeedbackLabel(result: EventScanResponse | null, action: EventScanRequest["action"]): string {
+export function scanFeedbackLabel(
+  result: EventScanResponse | null,
+  action: EventScanRequest["action"],
+  collection?: { name: string | null },
+): string {
   if (!result) return "Ready to scan";
   if (result.reason === "canceled_registration") return "Registration canceled";
+  if (collection) {
+    if (collectionBadgeRecognized(result, collection.name)) return "Badge found";
+    return result.outcome === "unverified" ? "Verification pending" : scanEligibilityLabel(result);
+  }
   if (result.admissionRecorded && result.admissionDecision) {
     const decision = `Admission ${admissionDecisionLabel(result.admissionDecision).toLowerCase()}`;
     return result.attendanceRecorded ? `${decision} · attendance recorded` : decision;

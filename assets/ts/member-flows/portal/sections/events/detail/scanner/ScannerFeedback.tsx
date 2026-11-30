@@ -10,6 +10,7 @@ import { ScannerLeadConfirmation, type LeadConfirmation } from "./ScannerLeadCon
 export function ScannerFeedback({
   result,
   action,
+  collection,
   message,
   compact = false,
   status,
@@ -18,6 +19,7 @@ export function ScannerFeedback({
 }: {
   result: EventScanResponse | null;
   action: EventScanRequest["action"];
+  collection?: { name: string | null };
   message: string;
   pending: number;
   compact?: boolean;
@@ -45,7 +47,7 @@ export function ScannerFeedback({
                   : "○"}
           </span>
         )}
-        <strong>{status?.title ?? scanFeedbackLabel(result, action)}</strong>
+        <strong>{status?.title ?? scanFeedbackLabel(result, action, collection)}</strong>
         {leadConfirmation && result?.outcome === "eligible" && (
           <ScannerLeadConfirmation confirmation={leadConfirmation} />
         )}
