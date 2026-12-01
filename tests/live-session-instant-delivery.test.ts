@@ -130,6 +130,42 @@ describe("live interaction stays local to its Durable Object", () => {
     }
   });
 
+  it("keeps a refresh that failed part-way due for a retry, after the retry delay", async () => {
+    await f.connect({ person: "attendee" });
+    await liveRoomAccessDue(f.room());
+    await runInDurableObject(f.room(), async (instance, state) => {
+      const store = Reflect.get(instance, "store");
+      let failing = true;
+      const applied = vi.fn();
+      const lease = new LiveRoomAccessLease(
+        state,
+        Reflect.get(instance, "sessionEnv"),
+        Reflect.get(instance, "sql"),
+        () => store.session(),
+        () => [],
+        async () => {},
+        async () => {
+          if (failing) throw new Error("Event blocks could not be applied");
+          applied();
+        },
+      );
+      const before = Date.now();
+      await expect(lease.refreshDue()).rejects.toThrow("Event blocks could not be applied");
+      // The grants were renewed before the failure, yet the refresh is due again, and not at once.
+      const retryAt = lease.nextRefreshAt()!;
+      expect(retryAt).toBeGreaterThanOrEqual(before + LIVE_ROOM_ACCESS_POLICY.retryMilliseconds);
+      expect(retryAt).toBeLessThan(before + LIVE_ROOM_ACCESS_POLICY.refreshMilliseconds);
+      await lease.refreshDue();
+      expect(applied).not.toHaveBeenCalled();
+      failing = false;
+      vi.spyOn(Date, "now").mockReturnValue(retryAt);
+      await lease.refreshDue();
+      vi.restoreAllMocks();
+      expect(applied).toHaveBeenCalledTimes(1);
+      expect(lease.nextRefreshAt()).toBeGreaterThan(before + LIVE_ROOM_ACCESS_POLICY.retryMilliseconds);
+    });
+  });
+
   it("restores leases after hibernation without a D1 read or a longer authority lifetime", async () => {
     await f.connect({ person: "attendee" });
     await installLiveRoomD1Profile(f.room(), 1000);

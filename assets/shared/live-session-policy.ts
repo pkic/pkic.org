@@ -16,7 +16,12 @@ import type { LiveRoomOpening } from "./schemas/live-room-opening";
  * as short as one missed refresh closes every socket in the room on a single
  * slow D1 read, and the reconnects that follow load D1 further.
  */
-export const LIVE_ROOM_ACCESS_POLICY = { refreshMilliseconds: 1_200_000, leaseMilliseconds: 3_600_000 } as const;
+export const LIVE_ROOM_ACCESS_POLICY = {
+  refreshMilliseconds: 1_200_000,
+  leaseMilliseconds: 3_600_000,
+  /** How soon a refresh that failed is tried again. */
+  retryMilliseconds: 30_000,
+} as const;
 
 /** Coalesce live updates while reserving half of the 100 ms interaction target for delivery and rendering. */
 export const LIVE_INTERACTION_BROADCAST_MILLISECONDS = 50;
