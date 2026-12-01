@@ -7,12 +7,16 @@ import type { LiveRoomOpening } from "./schemas/live-room-opening";
 
 /**
  * Live rooms validate on admission and refresh access in the background.
- * Owner-requested instant interaction accepts up to five seconds of cached
+ * Owner-requested instant interaction accepts up to ten minutes of cached
  * authority, in addition to accepted D1 replica lag. Never add per-message D1
  * checks to eliminate this intentional window. Expired leases fail closed;
  * known credential deadlines and explicit room erasures apply immediately.
+ *
+ * The lease outlasts several refreshes and the alarm's own retries: a lease
+ * as short as one missed refresh closes every socket in the room on a single
+ * slow D1 read, and the reconnects that follow load D1 further.
  */
-export const LIVE_ROOM_ACCESS_POLICY = { refreshMilliseconds: 2_000, leaseMilliseconds: 5_000 } as const;
+export const LIVE_ROOM_ACCESS_POLICY = { refreshMilliseconds: 120_000, leaseMilliseconds: 600_000 } as const;
 
 /** Coalesce live updates while reserving half of the 100 ms interaction target for delivery and rendering. */
 export const LIVE_INTERACTION_BROADCAST_MILLISECONDS = 50;

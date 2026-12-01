@@ -365,7 +365,7 @@ it("lets a person post as soon as an event block is lifted while no session is o
     reason: "spam",
     removePosts: false,
   });
-  await author.next("location.chat.access", (update) => update.restriction?.block === "event");
+  await author.next("participation.access", (update) => update.restriction?.block === "event");
   await load(null, 1);
   // The lift reaches the chat after the studio unloaded the session.
   const lifted = author.received.length;

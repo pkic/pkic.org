@@ -2,7 +2,11 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LIVE_OVERLAY_PROTOCOL_PREFIX, liveRoomRefusalCloseCode } from "../../assets/shared/schemas/live-session-room";
+import {
+  LIVE_OVERLAY_PROTOCOL_PREFIX,
+  LIVE_ROOM_FAULT_CLOSE_CODE,
+  liveRoomRefusalCloseCode,
+} from "../../assets/shared/schemas/live-session-room";
 import { LIVE_KEEP_ALIVE_MS, LIVE_SILENCE_MS, watchLiveSocket } from "../../assets/ts/live-session/live-socket-retry";
 import { useLiveRoom } from "../../assets/ts/live-session/useLiveRoom";
 import { useLiveRoomProgram } from "../../assets/ts/live-session/useLiveRoomProgram";
@@ -261,4 +265,41 @@ it("keeps a connection that answers in a background tab, whose timers run a minu
   await vi.advanceTimersByTimeAsync(LIVE_KEEP_ALIVE_MS);
   expect(lost).toHaveBeenCalledTimes(1);
   watch.stop();
+});
+
+it("backs off while a room in trouble opens each socket only to close it", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(1);
+  const sockets = fakeLiveSockets();
+  function Probe() {
+    useLiveRoom({ slug: "pqc-2026", occurrenceId: LIVE_OCCURRENCE, createSocket: sockets.factory });
+    return null;
+  }
+  host = document.body.appendChild(document.createElement("div"));
+  await act(() => render(<Probe />, host!));
+  const fail = async () => {
+    sockets.latest().open();
+    await act(() => sockets.latest().refuse(LIVE_ROOM_FAULT_CLOSE_CODE, "8f1b2c3d4e5f6a7b-AMS"));
+  };
+  // Each wait doubles from a second; an open that brings no snapshot does not start the waits over.
+  for (const wait of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+    await fail();
+    const before = sockets.sockets.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(wait - 1);
+    });
+    expect(sockets.sockets).toHaveLength(before);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(sockets.sockets).toHaveLength(before + 1);
+  }
+  // The room answers: the next loss is retried after a second again.
+  sockets.latest().open();
+  await act(() => sockets.latest().deliver(liveSnapshot()));
+  await act(() => sockets.latest().refuse(1006, ""));
+  const before = sockets.sockets.length;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(sockets.sockets).toHaveLength(before + 1);
 });

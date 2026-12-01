@@ -9,7 +9,7 @@ import {
   type LiveRoomClientMessage,
   type LiveRoomServerMessage,
 } from "../../shared/schemas/live-session-room";
-import { persistentRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import { liveRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 
 /**
  * `connecting` before the first snapshot, `live` while the socket is open,
@@ -24,12 +24,15 @@ export type LiveRoomStatus = "connecting" | "live" | "offline";
 export type LiveSocketFactory = (url: string, protocols: string[]) => WebSocket;
 
 const browserSocket: LiveSocketFactory = (url, protocols) => new WebSocket(url, protocols);
-const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+/** How often a room that never answered is tried before the page stays offline. */
+const UNREACHED_ATTEMPTS = 5;
 
 /**
  * One live socket of the room protocol, reconnecting with backoff while mounted and enabled: a session's room
- * or a location's chat. `reduce` folds each message into the state once the room answered with `snapshot`;
- * `intercept` takes the messages that bypass the state, answering true for each it consumed.
+ * or a location's chat. Only a snapshot ends the backoff: a room in trouble opens a socket just to close it, and
+ * a page that started over on every open would ask again each second, together with everyone else in the room.
+ * `reduce` folds each message into the state once the room answered with `snapshot`; `intercept` takes the
+ * messages that bypass the state, answering true for each it consumed.
  */
 export function useLiveSocket<State>({
   url,
@@ -76,6 +79,7 @@ export function useLiveSocket<State>({
     let stopped = false;
     let attempt = 0;
     let admitted = false;
+    let reached = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watch: ReturnType<typeof watchLiveSocket> | undefined;
 
@@ -86,9 +90,7 @@ export function useLiveSocket<State>({
       socket.current = current;
       let mine: ReturnType<typeof watchLiveSocket> | undefined;
       current.addEventListener("open", () => {
-        // A refused admission opens before it closes: a persistent feed only
-        // starts over once the room actually answers with its snapshot.
-        if (!keepsTrying) attempt = 0;
+        reached = true;
         mine = watchLiveSocket(current, () => {
           // Silent too long: the network changed or the computer slept. Drop it and start over.
           closed(current, mine, { code: 1006, reason: "" });
@@ -145,16 +147,12 @@ export function useLiveSocket<State>({
       setServerFault(liveRoomFaultFromClose(event.code, event.reason));
       if (keepsTrying) {
         if (refused) handlers.current.persistent?.onRefusal?.(refused);
-        retry = setTimeout(open, persistentRetryDelay(attempt));
-        attempt += 1;
-        return;
-      }
-      // A refusal is final, and a room that was never reached is not retried forever.
-      if (refused || (!admitted && attempt >= RETRY_DELAYS_MS.length)) {
+      } else if (refused || (!admitted && !reached && attempt >= UNREACHED_ATTEMPTS)) {
+        // A refusal is final, and a room that was never reached is not retried forever.
         retry = undefined;
         return;
       }
-      retry = setTimeout(open, RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]);
+      retry = setTimeout(open, liveRetryDelay(attempt));
       attempt += 1;
     }
 

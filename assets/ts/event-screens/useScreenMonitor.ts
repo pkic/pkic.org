@@ -10,7 +10,7 @@ import {
   type ScreenManagerCommand,
 } from "../../shared/schemas/event-screen-monitor";
 import type { ScreenId } from "../../shared/schemas/event-screens";
-import { LIVE_PERSISTENT_RETRY_MAX_MS, persistentRetryDelay } from "../live-session/live-socket-retry";
+import { LIVE_RETRY_MAX_MS, liveRetryDelay } from "../live-session/live-socket-retry";
 import type { LiveSocketFactory } from "../live-session/useLiveSocket";
 import { readLivestreamPlayback, type LivestreamPlaybackReader } from "./livestream-player-report";
 import { readScreenDeviceMetrics, type ScreenMetricsReader } from "./screen-device-metrics";
@@ -182,8 +182,8 @@ export function useScreenMonitor({
         if (socket === current) socket = null;
         if (stopped) return;
         // A refused admission opens and closes at once; one that held a while starts its backoff over.
-        if (openedAt !== null && Date.now() - openedAt >= LIVE_PERSISTENT_RETRY_MAX_MS) attempt = 0;
-        retry = setTimeout(open, persistentRetryDelay(attempt));
+        if (openedAt !== null && Date.now() - openedAt >= LIVE_RETRY_MAX_MS) attempt = 0;
+        retry = setTimeout(open, liveRetryDelay(attempt));
         attempt += 1;
       });
     }
