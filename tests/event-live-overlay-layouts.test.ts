@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LIVE_OVERLAY_DEFAULT_POSITIONS,
@@ -19,6 +18,7 @@ import { queryAll } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 import type { DatabaseLike } from "../functions/_lib/types";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture(),
   sockets: WebSocket[] = [];
@@ -318,7 +318,7 @@ describe("event overlay layouts", () => {
       ).status,
     ).toBe(200);
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const changed = (await operator.next("overlay.layouts.changed")).layouts;
     expect(changed.find((layout) => layout.slug === "keynote")).toEqual({
       slug: "keynote",
@@ -328,7 +328,7 @@ describe("event overlay layouts", () => {
     });
     expect(changed.find((layout) => layout.slug === "default")!.elements.lowerThird.y).toBe(0.5);
     const count = operator.received.filter((message) => message.type === "overlay.layouts.changed").length;
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(operator.received.filter((message) => message.type === "overlay.layouts.changed")).toHaveLength(count);
   });
 });

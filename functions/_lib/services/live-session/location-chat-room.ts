@@ -348,7 +348,7 @@ export class LiveLocationChatRoom {
     const endAt = store.endsAt(state);
     const purgeAt = liveRoomPurgeAt(endAt);
     const pending = store.pendingCopy();
-    await access.refresh();
+    await access.refreshDue();
     await this.syncAccess();
     if (pending) {
       try {

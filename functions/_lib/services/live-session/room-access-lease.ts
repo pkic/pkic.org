@@ -126,9 +126,15 @@ export class LiveRoomAccessLease {
     return { ok: true, participant: viewer, expiresAt: Date.parse(parsed.data.credentialExpiresAt) };
   }
 
-  /** The room alarm refreshes everyone's access. */
+  /** Refreshes everyone's access now, whenever it was last read. */
   refresh(): Promise<void> {
     return this.renew("all");
+  }
+
+  /** The room alarm also fires for graphics, copies and releases: it reads access only once that is due. */
+  async refreshDue(): Promise<void> {
+    const at = this.nextRefreshAt();
+    if (at !== null && at <= Date.now()) await this.refresh();
   }
 
   /** Admission and the single room alarm own reads; overlapping ones share one in-flight read. */

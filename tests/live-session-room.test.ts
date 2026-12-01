@@ -1,6 +1,6 @@
 import { grantAdministrator } from "./helpers/administrator";
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_ROOM_POLICY } from "../assets/shared/live-session-policy";
 import { LIVE_ROOM_FAULT_CLOSE_CODE, LIVE_ROOM_PROTOCOL } from "../assets/shared/schemas/live-session-room";
@@ -9,6 +9,7 @@ import { signLiveOverlayToken } from "../functions/_lib/auth/live-session-overla
 import { callApi } from "./helpers/app";
 import { queryAll } from "./helpers/context";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 
@@ -118,7 +119,7 @@ describe("live session room admission", () => {
       attendee.socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
     );
     await env.DB.prepare(sql).bind("2000-01-01T00:00:00.000Z", f.users.attendee).run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     attendee.send({ type: "question.ask", text: "This must never be recorded", anonymous: false });
     expect(await closed).toEqual({ code: reason === "LIVE_SESSION_ACCESS_REQUIRED" ? 4403 : 4401, reason });
     const operator = await f.connect({ person: "operator" });
@@ -133,7 +134,7 @@ describe("live session room admission", () => {
     await env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?")
       .bind(new Date().toISOString(), f.users.operator)
       .run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     // Revoking room authority does not invalidate the person's otherwise active sign-in.
     expect(
       (
@@ -502,7 +503,7 @@ describe("live session durable copy", () => {
     operator.send({ type: "stage.question", questionId });
     await operator.next("stage.changed");
 
-    expect(await runDurableObjectAlarm(f.room())).toBe(true);
+    expect(await runLiveRoomAlarmDue(f.room())).toBe(true);
     const questions = await queryAll(
       env.DB,
       "SELECT author_user_id,anonymous,body,status,vote_count,moderated_by FROM event_session_questions WHERE event_id=? AND occurrence_id=?",
@@ -533,11 +534,11 @@ describe("live session durable copy", () => {
       ).map((row) => `${row.action}:${row.actor_id === f.users.operator}`);
     expect(await auditActions()).toEqual(["live_session.question.moderated:true", "live_session.stage.question:true"]);
     // Nothing left to copy, and a later change copies only itself.
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(await auditActions()).toHaveLength(2);
     operator.send({ type: "question.moderate", questionId, status: "answered" });
     await operator.next("question.changed", (message) => message.question.status === "answered");
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(await queryAll(env.DB, "SELECT status FROM event_session_questions WHERE id=?", [questionId])).toEqual([
       { status: "answered" },
     ]);
@@ -558,7 +559,7 @@ describe("live session durable copy", () => {
     }
     operator.send({ type: "chat.send", text: "Staff only", channel: "operator" });
     await operator.next("chat.message", (message) => message.message.text === "Staff only");
-    expect(await runDurableObjectAlarm(f.chatRoom())).toBe(true);
+    expect(await runLiveRoomAlarmDue(f.chatRoom())).toBe(true);
     const totals = () =>
       queryAll(env.DB, "SELECT messages,people FROM event_session_chat_totals WHERE event_id=? AND occurrence_id=?", [
         f.eventId,
@@ -566,7 +567,7 @@ describe("live session durable copy", () => {
       ]);
     expect(await totals()).toEqual([{ messages: 3, people: 2 }]);
     await runInDurableObject(f.chatRoom(), (room) => room.forgetParticipant(f.users.secondAttendee));
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     expect(await totals()).toEqual([{ messages: 3, people: 1 }]);
   });
 });
@@ -583,7 +584,7 @@ describe("live room passive access revocation", () => {
     await env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?")
       .bind(new Date().toISOString(), f.users.operator)
       .run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     attendee.send({ type: "question.ask", text: "Pending private question", anonymous: true });
     await attendee.next("question.changed");
     expect(await closed).toEqual({ code: 4403, reason: "LIVE_SESSION_ACCESS_REQUIRED" });
@@ -615,7 +616,7 @@ describe("live room passive access revocation", () => {
       reader.socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
     );
     await env.DB.prepare(sql).bind(f.users.attendee).run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     author.send({ type: "question.ask", text: "Fresh question after revocation", anonymous: false });
     await author.next("question.changed");
     expect(await closed).toEqual({ code, reason });
@@ -635,7 +636,7 @@ describe("live room passive access revocation", () => {
     await env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?")
       .bind(new Date().toISOString(), f.users.operator)
       .run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     author.send({ type: "question.ask", text: "Anonymous author remains private", anonymous: true });
     await author.next("question.changed");
     expect(await closed).toEqual({ code: 4403, reason: "LIVE_SESSION_ACCESS_CHANGED" });
@@ -655,7 +656,7 @@ describe("passive private poll and queue fanout", () => {
     await env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?")
       .bind(new Date().toISOString(), f.users.operator)
       .run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     author.send({
       type: "poll.save",
       pollId: null,
@@ -686,7 +687,7 @@ describe("passive private poll and queue fanout", () => {
       reader.socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
     );
     await env.DB.prepare("UPDATE registrations SET status='cancelled' WHERE user_id=?").bind(f.users.attendee).run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     author.send({ type: "stage.lowerThird", creditKey: `user:${f.users.speaker}` });
     await author.next("stage.changed");
     expect(await closed).toEqual({ code: 4403, reason: "LIVE_SESSION_ACCESS_REQUIRED" });
@@ -707,7 +708,7 @@ describe("live initial snapshot operator roster authorization", () => {
     await env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?")
       .bind(new Date().toISOString(), f.users.operator)
       .run();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const joining = await f.connect({ person: "secondAttendee" });
     const snapshot = await joining.next("room.snapshot");
     expect(await closed).toEqual({ code: 4403, reason: "LIVE_SESSION_ACCESS_REQUIRED" });

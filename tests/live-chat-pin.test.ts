@@ -1,8 +1,8 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LiveRoomServerMessage } from "../assets/shared/schemas/live-session-room";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connectChat>>;
@@ -43,7 +43,7 @@ describe("a pinned chat message", () => {
     expect((await attendee.next("chat.pinned", () => true, { after: seen })).message).toBeNull();
     expect(await joined("secondAttendee")).toBeNull();
 
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     const { results } = await env.DB.prepare(
       "SELECT action FROM audit_log WHERE scope_type='event' AND scope_id=? AND action LIKE 'live_session.chat.%pinned' ORDER BY created_at, action",
     )

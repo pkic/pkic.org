@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const fixture = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof fixture.connectChat>>;
@@ -69,7 +70,7 @@ it("admits the day's attendees and speakers, and dates each message by the sessi
   const after = await speaker.next("chat.message", (message) => message.message.text === "Back to the break");
   expect(after.message.occurrenceId).toBeUndefined();
 
-  await runDurableObjectAlarm(fixture.chatRoom());
+  await runLiveRoomAlarmDue(fixture.chatRoom());
   const totals = await env.DB.prepare(
     "SELECT messages, people FROM event_session_chat_totals WHERE event_id=? AND occurrence_id=?",
   )
@@ -99,7 +100,7 @@ it("keeps running without an operator, and stops only when an operator ends it",
     "LIVE_ROOM_INVALID_MESSAGE",
   );
 
-  await runDurableObjectAlarm(fixture.chatRoom());
+  await runLiveRoomAlarmDue(fixture.chatRoom());
   const audit = await env.DB.prepare(
     "SELECT entity_type, entity_id FROM audit_log WHERE action='live_session.location_chat.opening'",
   ).first<{ entity_type: string; entity_id: string }>();

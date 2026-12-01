@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { storedAgendaSnapshotSchema } from "../assets/shared/schemas/event-agenda-stored";
 import { DEFAULT_LIVE_SCHEDULE_CONFIG } from "../assets/shared/schemas/live-session-schedule";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 const fixture = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof fixture.connect>>;
 let clients: Client[] = [];
@@ -87,11 +87,11 @@ it("refreshes approved schedule content without commands, stays quiet when uncha
   await operator.next("stage.changed", (message) => message.stage.schedule !== null);
   basis.late.title = "Revised approved title";
   await basis.save();
-  await runDurableObjectAlarm(fixture.room());
-  await runDurableObjectAlarm(fixture.room());
+  await runLiveRoomAlarmDue(fixture.room());
+  await runLiveRoomAlarmDue(fixture.room());
   await operator.next("stage.changed", (message) => message.stage.schedule?.rooms[0]?.title === basis.late.title);
   const count = operator.received.filter((message) => message.type === "stage.changed").length;
-  await runDurableObjectAlarm(fixture.room());
+  await runLiveRoomAlarmDue(fixture.room());
   expect(operator.received.filter((message) => message.type === "stage.changed")).toHaveLength(count);
   operator.send({ type: "stage.schedule", schedule: null });
   expect(

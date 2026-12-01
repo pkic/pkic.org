@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_QUESTION_ANSWER_POLICY } from "../assets/shared/live-session-policy";
@@ -169,7 +169,9 @@ describe("attendee answer threads", () => {
       .bind(f.users.secondAttendee)
       .run();
     // The room's next access refresh finds the cancellation.
-    await runDurableObjectAlarm(f.room());
+    await runInDurableObject(f.room(), (instance) =>
+      (Reflect.get(instance as object, "access") as { refresh(): Promise<void> }).refresh(),
+    );
     reconnected.send({
       type: "question.answer",
       questionId,

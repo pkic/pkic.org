@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LIVE_PROGRAM_PROTOCOL,
@@ -14,6 +14,7 @@ import { liveProgramName } from "../functions/_lib/services/live-session/room-pr
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 const f = createLiveRoomFixture();
 const headers = (token = f.tokens.operator) => ({
   authorization: `Bearer ${token}`,
@@ -254,7 +255,7 @@ describe("stable physical room broadcast sources", () => {
     await env.DB.prepare("UPDATE event_agenda_state SET published_revision=NULL WHERE event_id=?")
       .bind(f.eventId)
       .run();
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await runLiveRoomAlarmDue(stub)).toBe(true);
     expect(await ended).toEqual({ code: 4404, reason: "LIVE_PROGRAM_ROOM_NOT_FOUND" });
     await runInDurableObject(stub, async (_instance, state) => {
       expect(await state.storage.get("physical-room-program")).toBeUndefined();
@@ -272,7 +273,7 @@ describe("stable physical room broadcast sources", () => {
     await source.next(0);
     const ended = closed(source.socket);
     vi.setSystemTime(Date.now() + 4000);
-    expect(await runDurableObjectAlarm(env.LIVE_SESSION_ROOMS!.getByName(liveProgramName(f.eventId, f.roomId)))).toBe(
+    expect(await runLiveRoomAlarmDue(env.LIVE_SESSION_ROOMS!.getByName(liveProgramName(f.eventId, f.roomId)))).toBe(
       true,
     );
     expect(await ended).toEqual({ code: 4403, reason: "LIVE_PROGRAM_ACCESS_EXPIRED" });

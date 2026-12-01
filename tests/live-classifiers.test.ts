@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_CHAT_POLICY } from "../assets/shared/live-chat-policy";
@@ -6,6 +6,7 @@ import type { LiveRoomServerMessage } from "../assets/shared/schemas/live-sessio
 import type { LiveRoomOnScreenLists } from "../functions/_lib/services/live-session/room-on-screen-lists";
 import { saveCheckSettings, sampleFlag } from "./helpers/classifier-settings";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connectChat>>;
@@ -304,7 +305,7 @@ describe("classifiers of live chat and questions", () => {
     expect(questions.map((question) => question.text)).toEqual([text]);
 
     // What the check found reaches D1 with the question, every answer included, so it outlives the room.
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const stored = await env.DB.prepare(
       "SELECT outcome, verdict_json FROM classifier_results WHERE kind = 'question' AND subject_id = ?",
     )
@@ -332,7 +333,7 @@ describe("classifiers of live chat and questions", () => {
     expect(mine.question.status).toBe("pending");
 
     // The durable copy names no person for the check's approval.
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const stored = await env.DB.prepare(
       "SELECT status, moderated_by, moderated_at FROM event_session_questions WHERE id = ?",
     )

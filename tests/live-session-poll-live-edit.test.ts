@@ -1,10 +1,10 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LIVE_POLL_POLICY } from "../assets/shared/live-session-policy";
 import { livePollDraftSchema, type LivePoll } from "../assets/shared/schemas/live-session-poll";
 import { queryAll } from "./helpers/context";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connect>>;
@@ -99,7 +99,7 @@ describe("live poll corrections and live results", () => {
     expect(counts(trimmed.poll)).toEqual({ "Root CA": 1, "TLS endpionts": 0 });
     expect(trimmed.poll.results?.totalAnswers).toBe(1);
     expect((await other.next("poll.changed", (message) => message.poll.myAnswer === null)).poll.results).toBeNull();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const copied = await queryAll<{ value: string; vote_count: number }>(
       env.DB,
       "SELECT value, vote_count FROM event_session_poll_tallies WHERE poll_id=? ORDER BY value",

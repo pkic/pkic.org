@@ -1,4 +1,4 @@
-import { runInDurableObject, runDurableObjectAlarm } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { LiveRoomChat } from "../functions/_lib/services/live-session/room-chat";
 import { LiveRoomSql } from "../functions/_lib/services/live-session/room-sql";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { liveOverlayAccessResponseSchema } from "../assets/shared/schemas/live-o
 import { individualAppearanceFixture } from "./helpers/agenda-appearances";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 const f = createLiveRoomFixture();
 
 async function overlay() {
@@ -155,7 +156,7 @@ describe("live room configured controls and participant chat", () => {
     await env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?")
       .bind(new Date().toISOString(), f.users.operator)
       .run();
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     const publicJoined = await f.connectChat("attendee");
     expect((await publicJoined.next("location.chat.snapshot")).chat).toEqual([]);
     expect(removed.received.filter((message) => message.type === "chat.message")).toHaveLength(1);
@@ -229,7 +230,7 @@ describe("live room configured controls and participant chat", () => {
     await env.DB.prepare("UPDATE registrations SET status='cancelled' WHERE event_id=? AND user_id=?")
       .bind(f.eventId, f.users.attendee)
       .run();
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     remaining.send({ type: "chat.send", text: "Visible only to current participants" });
     await remaining.next("chat.message");
     expect(removed.received.some((message) => message.type === "chat.message")).toBe(false);

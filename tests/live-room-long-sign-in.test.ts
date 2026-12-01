@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STAFF_CAPACITY_TTL_HOURS, STAFF_SESSION_IDLE_TTL_HOURS } from "../functions/_lib/auth/session-policy";
 import { LIVE_PROGRAM_PROTOCOL, liveProgramMessageSchema } from "../assets/shared/schemas/live-room-program";
@@ -7,6 +6,7 @@ import { connectedSessionClaims } from "../functions/_lib/auth/user-session-acti
 import { USER_SESSION_TOKEN_HEADER, verifyUserSessionToken } from "../functions/_lib/auth/user-session-token";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 const HOUR_MS = 60 * 60 * 1000;
@@ -26,7 +26,7 @@ describe("a live room over a long day", () => {
     const operator = await f.connect({ person: "operator" });
     const ended = ending(operator.socket);
     vi.setSystemTime(Date.now() + STAFF_SESSION_IDLE_TTL_HOURS * HOUR_MS + 60_000);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const attendee = await f.connect({ person: "attendee" });
     attendee.send({ type: "question.ask", text: "Still there after the first hour?", anonymous: false });
     // Pending questions go to operators only: the room still takes this one for an operator.
@@ -38,7 +38,7 @@ describe("a live room over a long day", () => {
     const operator = await f.connect({ person: "operator" });
     const ended = ending(operator.socket);
     vi.setSystemTime(Date.now() + STAFF_CAPACITY_TTL_HOURS * HOUR_MS + 60_000);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     await vi.waitFor(() => expect(ended()).toEqual({ code: 4401, reason: "AUTH_EXPIRED" }));
   });
 

@@ -9,6 +9,7 @@ import { LiveRoomGraphicBasis } from "../functions/_lib/services/live-session/ro
 import { LiveRoomAccessLease } from "../functions/_lib/services/live-session/room-access-lease";
 import { currentLiveRoomCommandRead } from "../functions/_lib/services/live-session/room-command-read-scope";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { liveRoomAccessDue } from "./helpers/live-room-alarm";
 import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
 
 const f = createLiveRoomFixture();
@@ -39,6 +40,14 @@ describe("live interaction stays local to its Durable Object", () => {
     const closed = new Promise<string>((resolve) =>
       operator.socket.addEventListener("close", (event) => resolve(event.reason)),
     );
+    // An alarm for graphics, a copy or a release, before access is due, reads no access.
+    await runDurableObjectAlarm(f.room());
+    expect(
+      (await liveRoomD1Profile(f.room())).queries.filter(({ sql }) =>
+        sql.includes("FROM json_each(?) requested JOIN sessions"),
+      ),
+    ).toHaveLength(0);
+    await liveRoomAccessDue(f.room());
     await runDurableObjectAlarm(f.room());
     expect(await closed).toBe("LIVE_SESSION_ACCESS_REQUIRED");
     expect(
@@ -60,6 +69,7 @@ describe("live interaction stays local to its Durable Object", () => {
     void closed.then(() => (closedEarly = true));
     await f.connect({ person: "attendee" });
     expect(closedEarly).toBe(false);
+    await liveRoomAccessDue(f.room());
     await runDurableObjectAlarm(f.room());
     expect(await closed).toBe("LIVE_SESSION_ACCESS_REQUIRED");
   });
