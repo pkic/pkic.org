@@ -9,6 +9,7 @@ import { LiveRoomGraphicBasis } from "../functions/_lib/services/live-session/ro
 import { LiveRoomAccessLease } from "../functions/_lib/services/live-session/room-access-lease";
 import { currentLiveRoomCommandRead } from "../functions/_lib/services/live-session/room-command-read-scope";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { liveRoomAccessDue } from "./helpers/live-room-alarm";
 import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
 
 const f = createLiveRoomFixture();
@@ -39,6 +40,14 @@ describe("live interaction stays local to its Durable Object", () => {
     const closed = new Promise<string>((resolve) =>
       operator.socket.addEventListener("close", (event) => resolve(event.reason)),
     );
+    // An alarm for graphics, a copy or a release, before access is due, reads no access.
+    await runDurableObjectAlarm(f.room());
+    expect(
+      (await liveRoomD1Profile(f.room())).queries.filter(({ sql }) =>
+        sql.includes("FROM json_each(?) requested JOIN sessions"),
+      ),
+    ).toHaveLength(0);
+    await liveRoomAccessDue(f.room());
     await runDurableObjectAlarm(f.room());
     expect(await closed).toBe("LIVE_SESSION_ACCESS_REQUIRED");
     expect(
@@ -60,6 +69,7 @@ describe("live interaction stays local to its Durable Object", () => {
     void closed.then(() => (closedEarly = true));
     await f.connect({ person: "attendee" });
     expect(closedEarly).toBe(false);
+    await liveRoomAccessDue(f.room());
     await runDurableObjectAlarm(f.room());
     expect(await closed).toBe("LIVE_SESSION_ACCESS_REQUIRED");
   });
@@ -118,6 +128,42 @@ describe("live interaction stays local to its Durable Object", () => {
     } finally {
       reported.mockRestore();
     }
+  });
+
+  it("keeps a refresh that failed part-way due for a retry, after the retry delay", async () => {
+    await f.connect({ person: "attendee" });
+    await liveRoomAccessDue(f.room());
+    await runInDurableObject(f.room(), async (instance, state) => {
+      const store = Reflect.get(instance, "store");
+      let failing = true;
+      const applied = vi.fn();
+      const lease = new LiveRoomAccessLease(
+        state,
+        Reflect.get(instance, "sessionEnv"),
+        Reflect.get(instance, "sql"),
+        () => store.session(),
+        () => [],
+        async () => {},
+        async () => {
+          if (failing) throw new Error("Event blocks could not be applied");
+          applied();
+        },
+      );
+      const before = Date.now();
+      await expect(lease.refreshDue()).rejects.toThrow("Event blocks could not be applied");
+      // The grants were renewed before the failure, yet the refresh is due again, and not at once.
+      const retryAt = lease.nextRefreshAt()!;
+      expect(retryAt).toBeGreaterThanOrEqual(before + LIVE_ROOM_ACCESS_POLICY.retryMilliseconds);
+      expect(retryAt).toBeLessThan(before + LIVE_ROOM_ACCESS_POLICY.refreshMilliseconds);
+      await lease.refreshDue();
+      expect(applied).not.toHaveBeenCalled();
+      failing = false;
+      vi.spyOn(Date, "now").mockReturnValue(retryAt);
+      await lease.refreshDue();
+      vi.restoreAllMocks();
+      expect(applied).toHaveBeenCalledTimes(1);
+      expect(lease.nextRefreshAt()).toBeGreaterThan(before + LIVE_ROOM_ACCESS_POLICY.retryMilliseconds);
+    });
   });
 
   it("restores leases after hibernation without a D1 read or a longer authority lifetime", async () => {

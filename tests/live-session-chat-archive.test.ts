@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -9,6 +9,7 @@ import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { queryAll } from "./helpers/context";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 const DAY = 24 * 60 * 60 * 1000;
@@ -30,7 +31,7 @@ async function chatInRoom() {
   );
   operator.send({ type: "chat.send", text: "Staff only", channel: "operator" });
   await operator.next("chat.message", (message) => message.message.text === "Staff only");
-  expect(await runDurableObjectAlarm(f.chatRoom())).toBe(true);
+  expect(await runLiveRoomAlarmDue(f.chatRoom())).toBe(true);
 }
 
 /** Moves the location's day into the past, as if its last session ended `daysAgo` days ago. */
@@ -111,7 +112,7 @@ describe("live chat retention", () => {
   it("erases the whole chat a week after the day's last session by default", async () => {
     await chatInRoom();
     await sessionEnded(8);
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     expect(await holdsRoom()).toBe(false);
     expect(
       await queryAll(env.DB, "SELECT messages,people FROM event_session_chat_totals WHERE occurrence_id=?", [
@@ -124,7 +125,7 @@ describe("live chat retention", () => {
     await chatInRoom();
     await keepChatFor(90);
     await sessionEnded(8);
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     expect(await rowCount("room_chat")).toBe(2);
     expect(await rowCount("room_operator_chat")).toBe(0);
     const archive = await runInDurableObject(f.chatRoom(), (room) => room.chatArchive());
@@ -135,7 +136,7 @@ describe("live chat retention", () => {
     // A shorter choice applies at the next daily check.
     await keepChatFor(7);
     await runInDurableObject(f.chatRoom(), (_room, state) => state.storage.setAlarm(Date.now() + MINUTE));
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     expect(await holdsRoom()).toBe(false);
   });
 
@@ -143,7 +144,7 @@ describe("live chat retention", () => {
     await chatInRoom();
     await keepChatFor(90);
     await sessionEnded(8);
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     await env.DB.prepare("UPDATE users SET active=0, pii_redacted_at=? WHERE id=?")
       .bind(new Date().toISOString(), f.users.attendee)
       .run();
@@ -193,7 +194,7 @@ describe("live chat retention", () => {
     );
     await keepChatFor(90);
     await sessionEnded(8);
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
 
     const lines = (await (await request("GET")).text()).split("\r\n");
     expect(lines[0]).toBe(
@@ -218,7 +219,7 @@ describe("live chat retention", () => {
     await chatInRoom();
     await keepChatFor(90);
     await sessionEnded(91);
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     expect(await holdsRoom()).toBe(false);
   });
 });

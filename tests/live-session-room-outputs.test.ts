@@ -1,7 +1,7 @@
 import { DEFAULT_LIVE_CHECK_IN_TEXT } from "../assets/shared/schemas/live-session-graphic-settings";
 import { LIVE_GRAPHIC_THEME_DEFAULTS } from "../assets/shared/live-graphic-theme";
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { decodeAttendancePointResource } from "../assets/shared/attendance-points";
 import { liveOverlayAccessResponseSchema } from "../assets/shared/schemas/live-overlay-access";
@@ -21,6 +21,7 @@ import { LiveRoomSql } from "../functions/_lib/services/live-session/room-sql";
 import { callApi } from "./helpers/app";
 import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 
@@ -248,7 +249,7 @@ describe("live room auxiliary outputs", () => {
     });
     await operator.next("aux.changed", (m) => m.output === "projector" && m.composition.checkIn !== null);
     // A refresh resolves the signed point again; it must retain each output's own text settings.
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const rejoined = await f.connect({ person: "operator" });
     const snapshot = await rejoined.next("room.snapshot");
     expect(snapshot.stage.checkIn?.text).toEqual(hidden);

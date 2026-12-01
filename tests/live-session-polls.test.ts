@@ -1,6 +1,6 @@
 import { storedAgendaSnapshotSchema } from "../assets/shared/schemas/event-agenda-stored";
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { liveOverlayAccessResponseSchema } from "../assets/shared/schemas/live-overlay-access";
 import { livePollResultsResponseSchema } from "../assets/shared/schemas/live-session-poll-results";
@@ -13,6 +13,7 @@ import { LiveRoomStore } from "../functions/_lib/services/live-session/room-stor
 import { LiveRoomPolls } from "../functions/_lib/services/live-session/room-polls";
 import { LivePollStore } from "../functions/_lib/services/live-session/room-poll-store";
 import type { LiveRoomControls } from "../functions/_lib/services/live-session/room-controls";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connect>>;
@@ -341,8 +342,8 @@ describe("live session polls", () => {
       .bind(JSON.stringify(agenda), f.eventId)
       .run();
     const stub = f.room();
-    await runDurableObjectAlarm(stub);
-    await runDurableObjectAlarm(stub);
+    await runLiveRoomAlarmDue(stub);
+    await runLiveRoomAlarmDue(stub);
     expect(
       (await operator.next("stage.changed", (m) => m.stage.ticker?.segments[0]?.markdown === "Revised approved title"))
         .stage.ticker?.messages[0].id,
@@ -360,7 +361,7 @@ describe("live session polls", () => {
     operator.send({ type: "poll.status", pollId: poll.id, status: "closed" });
     await operator.next("poll.changed", (message) => message.poll.status === "closed");
 
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const copied = await queryAll<{ id: string; field_json: string; status: string; respondents: number }>(
       env.DB,
       "SELECT id,field_json,status,respondents,show_results,created_by FROM event_session_polls",
@@ -521,7 +522,7 @@ describe("live session question rewrite", () => {
     attendee.send({ type: "question.rewrite", questionId, text: "Mine now" });
     expect((await attendee.next("room.refused")).code).toBe("LIVE_ROOM_STUDIO_REQUIRED");
 
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(
       await queryAll(env.DB, "SELECT body,display_text,rewritten_by FROM event_session_questions WHERE id=?", [
         questionId,

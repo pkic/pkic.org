@@ -36,7 +36,7 @@ export async function runLiveRoomAlarm(input: {
   // Capture the pending copy before refresh can erase room-local rows. The
   // atomic D1 erasure guard preserves redacted history without restoring PII.
   const pending = store.pendingCopy();
-  await access.refresh();
+  await access.refreshDue();
   if (pending) {
     try {
       await copyLiveRoomToD1(db, pending);

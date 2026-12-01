@@ -1,12 +1,13 @@
 import { livePollDraftSchema } from "../assets/shared/schemas/live-session-poll";
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LIVE_ROOM_POLICY } from "../assets/shared/live-session-policy";
 import { processLiveSessionErasures } from "../functions/_lib/services/live-session/room-erasure";
 import { callApi } from "./helpers/app";
 import { queryAll } from "./helpers/context";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connect>>;
@@ -54,7 +55,7 @@ describe("live session room retention", () => {
     const expired = new Promise<{ code: number; reason: string }>((resolve) =>
       operator.socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
     );
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(await expired).toEqual({ code: 1001, reason: "This session's room has closed" });
     // The client side waits for its close acknowledgement; it must no longer be open.
     expect(operator.socket.readyState).not.toBe(WebSocket.OPEN);
@@ -77,8 +78,8 @@ describe("live session room retention", () => {
     const operator = await f.connect({ person: "operator" });
     operator.send({ type: "question.ask", text: "Still here", anonymous: false });
     await operator.next("question.changed");
-    await runDurableObjectAlarm(f.room());
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const again = await f.connect({ person: "operator" });
     expect((await again.next("room.snapshot")).questions.map((question) => question.text)).toEqual(["Still here"]);
   });
@@ -108,7 +109,7 @@ describe("live session anonymization", () => {
     author.send({ type: "poll.vote", pollId: poll.id, answer: "Yes" });
     await operator.next("poll.changed", (message) => message.poll.results?.totalAnswers === 1);
     await operator.next("question.changed", (message) => message.question.id === kept && message.question.votes === 1);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     // Asked after the last copy: the next copy must not write it back unredacted.
     author.send({ type: "question.ask", text: "Asked just before erasure", anonymous: false });
     await operator.next("question.changed", (message) => message.question.text === "Asked just before erasure");
@@ -121,7 +122,7 @@ describe("live session anonymization", () => {
         [copied],
       ),
     ).toEqual([{ body: "", redacted: 1 }]);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(
       await queryAll(env.DB, "SELECT body FROM event_session_questions WHERE author_user_id=? ORDER BY asked_at", [
         f.users.attendee,

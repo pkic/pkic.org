@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveRoomClientMessage } from "../assets/shared/schemas/live-session-room";
 import { processLiveSessionErasures } from "../functions/_lib/services/live-session/room-erasure";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connect>>;
@@ -155,7 +156,7 @@ describe("question author controls", () => {
     expect(snapshot.preview.questionChange?.operatorName).toBe("Anonymous");
     expect(snapshot.outputs["stage-display"].questionChange?.operatorName).toBe("Anonymous");
     expect(snapshot.queue.change?.operatorName).toBe("Anonymous");
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(
       await env.DB.prepare("SELECT status,moderated_by FROM event_session_questions WHERE id=?")
         .bind(questionId)
@@ -221,10 +222,10 @@ describe("question author controls", () => {
 
   it("updates copied author wording but never restores redacted text, then erases the local edit receipt", async () => {
     const { owner, questionId } = await asked();
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     const firstEdit = edit(questionId, "Inventory public endpoints before internal endpoints.");
     await change(owner, firstEdit);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(
       await env.DB.prepare("SELECT body FROM event_session_questions WHERE id=?").bind(questionId).first(),
     ).toEqual({ body: "Inventory public endpoints before internal endpoints." });
@@ -234,7 +235,7 @@ describe("question author controls", () => {
       headers: { authorization: `Bearer ${f.tokens.operator}`, origin: "https://app.test" },
     });
     expect(erased.status).toBe(200);
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     expect(
       await env.DB.prepare("SELECT body FROM event_session_questions WHERE id=?").bind(questionId).first(),
     ).toEqual({ body: "" });
@@ -300,7 +301,7 @@ describe("question author controls", () => {
     const closed = new Promise<number>((resolve) =>
       owner.socket.addEventListener("close", (event) => resolve(event.code)),
     );
-    await runDurableObjectAlarm(f.room());
+    await runLiveRoomAlarmDue(f.room());
     owner.send(edit(questionId));
     expect(await closed).toBe(4403);
     expect((await moderator.next("question.changed")).question.revision).toBe(0);

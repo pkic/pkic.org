@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { queryAll } from "./helpers/context";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connect>>;
@@ -120,12 +121,12 @@ describe("prepared questions", () => {
     await runInDurableObject(f.room(), (_instance, state) => {
       state.storage.sql.exec("UPDATE prepared_questions SET release_at = ?", past);
     });
-    expect(await runDurableObjectAlarm(f.room())).toBe(true);
+    expect(await runLiveRoomAlarmDue(f.room())).toBe(true);
     const attendee = await f.connect({ person: "attendee" });
     const question = (await attendee.next("room.snapshot")).questions.find((entry) => entry.id === prepared.id);
     expect(question).toMatchObject({ status: "approved", anonymous: true, votes: 0, prepared: false });
     expect(Date.parse(question!.askedAt)).toBeGreaterThan(Date.parse(past));
-    expect(await runDurableObjectAlarm(f.room())).toBe(true);
+    expect(await runLiveRoomAlarmDue(f.room())).toBe(true);
     expect(
       await queryAll(
         env.DB,
@@ -162,7 +163,7 @@ describe("prepared questions", () => {
       addressedTo: speakerKey(),
     });
     const { questionId } = await attendee.next("question.accepted");
-    expect(await runDurableObjectAlarm(f.room())).toBe(true);
+    expect(await runLiveRoomAlarmDue(f.room())).toBe(true);
     expect(
       await queryAll(
         env.DB,

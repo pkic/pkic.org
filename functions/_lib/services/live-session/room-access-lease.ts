@@ -27,6 +27,8 @@ const checked = (socket: WebSocket) => Boolean((socket.deserializeAttachment() a
 export class LiveRoomAccessLease {
   private readonly admitting = new WeakSet<WebSocket>();
   private refreshing: { scope: ReadScope; done: Promise<void> } | undefined;
+  /** When to try again after a due refresh threw: it may already have renewed the grants it read. */
+  private retryAt: number | null = null;
   private readonly scopes = new Set<LiveRoomCommandRead>();
 
   constructor(
@@ -69,6 +71,7 @@ export class LiveRoomAccessLease {
     const sockets = this.sockets();
     if (!sockets.length) return null;
     return Math.min(
+      ...(this.retryAt === null ? [] : [this.retryAt]),
       ...sockets.map((socket) => {
         const grant = liveRoomAccessGrantSchema.safeParse(
           (socket.deserializeAttachment() as LiveRoomParticipant).accessGrant,
@@ -126,9 +129,22 @@ export class LiveRoomAccessLease {
     return { ok: true, participant: viewer, expiresAt: Date.parse(parsed.data.credentialExpiresAt) };
   }
 
-  /** The room alarm refreshes everyone's access. */
+  /** Refreshes everyone's access now, whenever it was last read. */
   refresh(): Promise<void> {
     return this.renew("all");
+  }
+
+  /**
+   * The room alarm also fires for graphics, copies and releases: it reads access only once that is due.
+   * A refresh that failed part-way is due again after the retry delay, not at once: every join schedules
+   * the alarm for the next refresh, and a failing D1 must not be read again on each of them.
+   */
+  async refreshDue(): Promise<void> {
+    const at = this.nextRefreshAt();
+    if (at === null || at > Date.now()) return;
+    this.retryAt = Date.now() + LIVE_ROOM_ACCESS_POLICY.retryMilliseconds;
+    await this.refresh();
+    this.retryAt = null;
   }
 
   /** Admission and the single room alarm own reads; overlapping ones share one in-flight read. */

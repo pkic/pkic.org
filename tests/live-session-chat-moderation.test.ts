@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_CHAT_POLICY } from "../assets/shared/live-chat-policy";
@@ -9,6 +9,7 @@ import type { LiveRoomChatActions } from "../functions/_lib/services/live-sessio
 import { LiveRoomSql } from "../functions/_lib/services/live-session/room-sql";
 import { createAdminSession } from "./helpers/auth";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { runLiveRoomAlarmDue } from "./helpers/live-room-alarm";
 
 const f = createLiveRoomFixture();
 type Client = Awaited<ReturnType<typeof f.connectChat>>;
@@ -182,7 +183,7 @@ describe("live chat reactions, reports and moderation", () => {
     );
     for (const viewer of [author, reporter, fresh, ...crowd]) expectNoModerationData(viewer);
     // The pending staff-action queue may already have been copied and drained by an alarm.
-    await runDurableObjectAlarm(f.chatRoom());
+    await runLiveRoomAlarmDue(f.chatRoom());
     const { results: actions } = await env.DB.prepare(
       "SELECT action FROM audit_log WHERE scope_type='event' AND scope_id=? AND entity_id=? AND action IN ('live_session.chat.held','live_session.chat.kept') ORDER BY action",
     )
