@@ -1,7 +1,7 @@
 import { liveTimerReading } from "../../assets/shared/live-timer-policy";
 import { describe, expect, it } from "vitest";
 import { screenOwnViewSchema, type ScreenOwnView } from "../../assets/shared/schemas/event-screens";
-import { persistentRetryDelay } from "../../assets/ts/live-session/live-socket-retry";
+import { liveRetryDelay } from "../../assets/ts/live-session/live-socket-retry";
 import { screenAutoState } from "../../assets/ts/event-screens/screen-auto-mode";
 import {
   cachedLiveSnapshot,
@@ -296,9 +296,9 @@ describe("handing the device back", () => {
   });
 
   it("retries a persistent connection with jittered backoff up to 30 seconds", () => {
-    expect(persistentRetryDelay(0, () => 0)).toBe(500);
-    expect(persistentRetryDelay(0, () => 1)).toBe(1_000);
-    expect(persistentRetryDelay(20, () => 1)).toBe(30_000);
-    expect(persistentRetryDelay(20, () => 0)).toBe(15_000);
+    expect(liveRetryDelay(0, () => 0)).toBe(500);
+    expect(liveRetryDelay(0, () => 1)).toBe(1_000);
+    expect(liveRetryDelay(20, () => 1)).toBe(30_000);
+    expect(liveRetryDelay(20, () => 0)).toBe(15_000);
   });
 });

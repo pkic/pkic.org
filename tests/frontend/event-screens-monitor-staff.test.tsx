@@ -23,7 +23,7 @@ import {
 } from "../../assets/ts/member-flows/portal/sections/events/detail/screens/screen-monitor-view";
 import { useScreenIssueNotifications } from "../../assets/ts/member-flows/portal/sections/events/detail/screens/useScreenIssueNotifications";
 import { useScreenMonitorStaff } from "../../assets/ts/member-flows/portal/sections/events/detail/screens/useScreenMonitorStaff";
-import { LIVE_PERSISTENT_RETRY_MAX_MS } from "../../assets/ts/live-session/live-socket-retry";
+import { LIVE_RETRY_MAX_MS } from "../../assets/ts/live-session/live-socket-retry";
 import { loadRoomScreens } from "../../assets/ts/member-flows/portal/sections/events/detail/live/studio/useStudioScreens";
 import { portalSession, savePortalSession } from "../../assets/ts/member-flows/portal/state";
 import {
@@ -128,14 +128,14 @@ describe("the staff view of the monitor", () => {
     await act(() => sockets.latest().refuse(4429, "SCREEN_MONITOR_FULL"));
     expect(latest!.status).toBe("offline");
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(LIVE_PERSISTENT_RETRY_MAX_MS);
+      await vi.advanceTimersByTimeAsync(LIVE_RETRY_MAX_MS);
     });
     expect(sockets.sockets).toHaveLength(2);
 
     await act(() => sockets.latest().refuse(4403, "SCREEN_STATUS_FORBIDDEN"));
     expect(latest!.status).toBe("refused");
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(LIVE_PERSISTENT_RETRY_MAX_MS);
+      await vi.advanceTimersByTimeAsync(LIVE_RETRY_MAX_MS);
     });
     expect(sockets.sockets).toHaveLength(2);
   });

@@ -10,7 +10,7 @@ import {
   type ScreenHealth,
 } from "../../assets/shared/schemas/event-screen-monitor";
 import { screenReadResponseSchema } from "../../assets/shared/schemas/event-screens";
-import { LIVE_PERSISTENT_RETRY_MAX_MS } from "../../assets/ts/live-session/live-socket-retry";
+import { LIVE_RETRY_MAX_MS } from "../../assets/ts/live-session/live-socket-retry";
 import type { ScreenApi } from "../../assets/ts/event-screens/screen-api";
 import { ScreenApp } from "../../assets/ts/event-screens/ScreenApp";
 import { createScreenClock } from "../../assets/ts/event-screens/screen-clock";
@@ -120,7 +120,7 @@ describe("the screen's monitor connection", () => {
 
     for (let attempt = 0; attempt < 6; attempt += 1) {
       await act(() => sockets.latest().refuse(4401, "SCREEN_SESSION_MISSING"));
-      await advance(LIVE_PERSISTENT_RETRY_MAX_MS);
+      await advance(LIVE_RETRY_MAX_MS);
     }
     expect(sockets.sockets).toHaveLength(7);
   });

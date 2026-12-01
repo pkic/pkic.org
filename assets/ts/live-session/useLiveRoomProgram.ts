@@ -13,7 +13,7 @@ import {
 import { getJson, postJson } from "../shared/api-client";
 import { liveRoomOpenFailure } from "./live-room-copy";
 import type { LiveSocketFactory } from "./useLiveSocket";
-import { persistentRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import { liveRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 const socketFactory: LiveSocketFactory = (url, protocols) => new WebSocket(url, protocols);
 export function liveProgramPath(slug: string, roomId: string) {
   return `/api/v1/events/${encodeURIComponent(slug)}/agenda/rooms/${encodeURIComponent(roomId)}/live/program`;
@@ -54,10 +54,7 @@ export function useLiveRoomProgram({
     setStatus("connecting");
     setError(null);
     const again = () => {
-      retry = setTimeout(
-        open,
-        keepsTrying ? persistentRetryDelay(attempts) : Math.min(30000, 1000 * 2 ** Math.min(attempts, 5)),
-      );
+      retry = setTimeout(open, liveRetryDelay(attempts));
       attempts += 1;
     };
     function open() {
@@ -77,9 +74,7 @@ export function useLiveRoomProgram({
       }
       socket = current;
       current.addEventListener("open", () => {
-        // A refused handshake opens before it closes: a persistent feed only
-        // starts over once the program answers.
-        if (!keepsTrying) attempts = 0;
+        // A refused or failed handshake opens before it closes: the backoff only starts over once the program answers.
         watch = watchLiveSocket(current, () => {
           // Silent too long: the network changed or the computer slept. Drop it and start over.
           lost(current);

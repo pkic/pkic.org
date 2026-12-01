@@ -1,3 +1,4 @@
+import { runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_QUESTION_ANSWER_POLICY } from "../assets/shared/live-session-policy";
@@ -167,6 +168,8 @@ describe("attendee answer threads", () => {
     await env.DB.prepare("UPDATE registrations SET status='cancelled' WHERE user_id=?")
       .bind(f.users.secondAttendee)
       .run();
+    // The room's next access refresh finds the cancellation.
+    await runDurableObjectAlarm(f.room());
     reconnected.send({
       type: "question.answer",
       questionId,
