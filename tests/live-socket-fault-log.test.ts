@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { failedLiveSocket } from "../functions/_lib/routes/live-socket-handshake";
+import { failedLiveSocket, LIVE_SOCKET_FAULT_HOLD_MS } from "../functions/_lib/routes/live-socket-handshake";
 import { validationFaultFields } from "../functions/_lib/logging";
 
 const upgrade = new Request("https://pkic.org/api/v1/events/sample/agenda/occurrences/sample/live", {
@@ -14,7 +14,10 @@ function parseFailure() {
   return result.error;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 describe("live socket fault log", () => {
   it("names the fields a parse rejected, without their values", () => {
@@ -33,5 +36,20 @@ describe("live socket fault log", () => {
     expect(message).toContain("reference ray-1");
     expect(fields).toContain('"field":"ticker.theme"');
     expect(String(fields)).not.toContain("gradient");
+  });
+
+  it("holds a failed socket open before it closes with the fault, so pages do not ask again each second", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = failedLiveSocket(upgrade, new Error("D1 unavailable"), "pkic-live.v1").webSocket!;
+    client.accept();
+    const closed = new Promise<number>((resolve) => client.addEventListener("close", (event) => resolve(event.code)));
+    let code: number | undefined;
+    void closed.then((value) => (code = value));
+    await vi.advanceTimersByTimeAsync(LIVE_SOCKET_FAULT_HOLD_MS.least - 1);
+    expect(code).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(LIVE_SOCKET_FAULT_HOLD_MS.most);
+    vi.useRealTimers();
+    expect(await closed).toBe(4500);
   });
 });
