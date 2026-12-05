@@ -8,7 +8,7 @@ heroDescription: We are immensely grateful to those who sponsor the PKI Consorti
 
 heroButton: 
     label: Download the PKI Consortium Sponsor Brochure
-    link: ../pkic-sponsors.pdf
+    link: /events/2027/pqc-conference-toronto-ca/sponsors/pkic-2027-sponsor-brochure.pdf
 ---
 
 ## Become a sponsor or request more information
@@ -21,7 +21,7 @@ To support the activities of the PKI Consortium we accept sponsors and donations
 ::::cards count=2
 :::card icon=award
 ### Sponsorship levels
-The consortium has established various [levels of sponsorship](../pkic-sponsors.pdf), and sponsors have the freedom to donate any amount they wish. However, to be recognized as a sponsor, a minimum donation matching the level of sponsorship for at least one year is required.
+The consortium has established various [levels of sponsorship](/events/2027/pqc-conference-toronto-ca/sponsors/pkic-2027-sponsor-brochure.pdf), and sponsors have the freedom to donate any amount they wish. However, to be recognized as a sponsor, a minimum donation matching the level of sponsorship for at least one year is required.
 :::
 :::card icon=users
 ### Donate through GitHub

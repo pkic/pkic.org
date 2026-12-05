@@ -86,7 +86,7 @@ test("sponsor brochures and authored session slides download from static files",
   await page.goto("/sponsors/");
   const brochure = page.getByRole("link", { name: "Sponsor Brochure", exact: true });
   const brochureUrl = new URL((await brochure.getAttribute("href"))!, page.url());
-  expect(brochureUrl.pathname).toBe("/sponsors/pkic-sponsors.pdf");
+  expect(brochureUrl.pathname).toBe("/events/2027/pqc-conference-toronto-ca/sponsors/pkic-2027-sponsor-brochure.pdf");
   const response = await request.get(brochureUrl.href);
   expect(response.ok()).toBe(true);
   expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");

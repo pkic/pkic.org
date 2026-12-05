@@ -18,7 +18,7 @@ Levels, benefits, and prices are in the sponsorship brochure, which is the singl
 
 ::::actions
 :::button
-[Download the 2027 sponsorship brochure](/sponsors/pkic-sponsors.pdf)
+[Download the 2027 sponsorship brochure](pkic-2027-sponsor-brochure.pdf)
 :::
 :::button variant=secondary
 [Tell us about your organization](/sponsors/sponsor/)
@@ -134,7 +134,7 @@ Budget holders registered for Amsterdam 2026, at organizations that use PKI and 
 
 ::::actions
 :::button
-[Download the 2027 sponsorship brochure](/sponsors/pkic-sponsors.pdf)
+[Download the 2027 sponsorship brochure](pkic-2027-sponsor-brochure.pdf)
 :::
 :::button variant=secondary
 [Email contact@pkic.org](mailto:contact@pkic.org)
