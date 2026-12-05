@@ -4,6 +4,7 @@ import { Select, TextInput, Textarea } from "../ui/TextControl";
 import { Button } from "../ui/Button";
 import { HeadshotDialogTemplates } from "./HeadshotDialogTemplates";
 import { PROPOSAL_COMMITTEE_NOTES_COPY } from "../../shared/proposal-committee-notes-copy";
+import { PROPOSAL_ABSTRACT_COPY } from "../../shared/proposal-abstract-copy";
 
 /** Token-dependent content is populated by the existing proposal controller. */
 export function EventProposalManagement() {
@@ -26,7 +27,13 @@ export function EventProposalManagement() {
           <Field id="manage-proposal-title" label="Title" errorSlot="title" required>
             {(control) => <TextInput {...control} name="title" required />}
           </Field>
-          <Field id="manage-proposal-abstract" label="Abstract" errorSlot="abstract" required>
+          <Field
+            id="manage-proposal-abstract"
+            label={PROPOSAL_ABSTRACT_COPY.label}
+            errorSlot="abstract"
+            help={PROPOSAL_ABSTRACT_COPY.help}
+            required
+          >
             {(control) => <Textarea {...control} name="abstract" rows={8} required />}
           </Field>
           <Field
