@@ -86,19 +86,7 @@ Follow both tracks live or on demand at no cost. Breakout sessions are recorded,
 {{< band style="brand" label="Don't wait to register" >}}
 ## Amsterdam was full in 51 days
 
-Registration for Amsterdam opened on April 7, 2026. By May 28, six months before the conference, new requests for a seat in the room went on a waiting list. Toronto seats are given out in the order people register.
-
-{{< stat-grid >}}
-stats:
-  - number: "51 days"
-    label: "From opening to a waiting list in Amsterdam"
-  - number: "796"
-    label: "People joined that waiting list"
-  - number: "1 in 3"
-    label: "Of them got a seat in the room"
-  - number: "600+"
-    label: "Registered for Toronto in the first four days"
-{{< /stat-grid >}}
+Hundreds of people on the waiting list could not attend in person. Toronto seats go in the order people register.
 
 ::::actions
 :::button
