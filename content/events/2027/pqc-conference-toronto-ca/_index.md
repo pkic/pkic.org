@@ -64,7 +64,7 @@ The sixth Post-Quantum Cryptography Conference comes to the Metro Toronto Conven
 Sessions, the exhibition, and the networking events share the North Building in downtown Toronto, a short indoor walk from Union Station. [Venue and travel](venue/)
 :::
 :::card icon=layers
-### Two stages, three days
+### Two tracks, breakout sessions, three days
 A strategic track for executives and program leads, a technical track for architects and engineers, and breakout sessions beside them.
 :::
 :::card icon=globe
@@ -200,7 +200,7 @@ For architects, engineers, and operators.
 ![A full breakout room during a session in Amsterdam](/content-media/events/2027/pqc-conference-toronto-ca/photos/breakout-session.jpg)
 
 ### Breakout sessions
-Smaller rooms beside the two stages.
+Smaller rooms beside the two tracks.
 
 - Workshops and hands-on sessions
 - Deep dives on one product or problem
@@ -301,7 +301,7 @@ tickets:
         price: $695
   - name: Online
     kicker: Live and on demand
-    text: "For everyone, anywhere. Follow both stages live and watch the recordings afterward."
+    text: "For everyone, anywhere. Follow both tracks live and watch the recordings afterward."
     price: Free
     terms: always
 {{< /tickets >}}
