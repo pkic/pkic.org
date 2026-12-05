@@ -30,6 +30,7 @@ import {
 } from "./helpers/membership";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { WORK_EMAIL_STEER } from "../assets/shared/email-first-copy";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function ensureRegistrationFixtureDay(eventId: string): Promise<string> {
   const [existing] = await queryAll<{ day_date: string }>(
@@ -39,11 +40,11 @@ async function ensureRegistrationFixtureDay(eventId: string): Promise<string> {
   );
   if (existing) return existing.day_date;
   await env.DB.prepare(
-    "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?)",
+    `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?)`,
   )
     .bind(crypto.randomUUID(), eventId, new Date().toISOString(), new Date().toISOString())
     .run();
-  return "2026-12-01";
+  return fixtureDate("2026-12-01");
 }
 async function createRegistrationService(
   db: Parameters<typeof createRegistrationRaw>[0],
@@ -135,7 +136,7 @@ describe("registration workflows", () => {
       const { eventId } = await seedEventAndAdmin(env.DB);
       await env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, attendance_options_json, sort_order, created_at, updated_at)
-       VALUES (?, ?, '2026-12-01', 'Day 1', ?, 10, datetime('now'), datetime('now'))`,
+       VALUES (?, ?, '${fixtureDate("2026-12-01")}', 'Day 1', ?, 10, datetime('now'), datetime('now'))`,
       )
         .bind(
           crypto.randomUUID(),
@@ -148,7 +149,7 @@ describe("registration workflows", () => {
         firstName: "Lounge",
         lastName: "Attendee",
         email: `${attendanceType}@example.test`,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType }],
         sourceType: "direct",
         consents: [
           { termKey: "privacy-policy", version: "v1" },
@@ -160,7 +161,7 @@ describe("registration workflows", () => {
       const unconfigured = await postRegistration(
         {
           ...body,
-          dayAttendance: [{ dayDate: "2026-12-01", attendanceType: unconfiguredType }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: unconfiguredType }],
         },
         testIp,
       );
@@ -323,7 +324,7 @@ describe("registration workflows", () => {
       firstName: "Alice",
       lastName: "Doe",
       email: "alice@pkic.org",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       consents: [{ termKey: "privacy-policy", version: "v1" }],
     });
@@ -340,7 +341,7 @@ describe("registration workflows", () => {
       firstName: "Alice",
       lastName: "Doe",
       email: "alice@pkic.org",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       consents: [
         { termKey: "privacy-policy", version: "v1" },
@@ -376,7 +377,7 @@ describe("registration workflows", () => {
       firstName: "Indie",
       lastName: "Attendee",
       email: "indie@gmail.com",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       consents: [
         { termKey: "privacy-policy", version: "v1" },
@@ -515,7 +516,7 @@ describe("registration workflows", () => {
         firstName: "Atomic",
         lastName: "Rollback",
         email: "atomic-rollback@pkic.org",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
         sourceType: "direct",
         consents: [
           { termKey: "privacy-policy", version: "v1" },
@@ -599,7 +600,7 @@ describe("registration workflows", () => {
       lastName: "User",
       email: "email-user@example.test",
       inviteToken: tokenInvite.token,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       consents: [
         { termKey: "privacy-policy", version: "v1" },
@@ -689,7 +690,7 @@ describe("registration workflows", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -704,7 +705,7 @@ describe("registration workflows", () => {
     const first = await createRegistrationService(env.DB, {
       event,
       userId: "00000000-0000-4000-8000-000000000101",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -718,7 +719,7 @@ describe("registration workflows", () => {
     const second = await createRegistrationService(env.DB, {
       event,
       userId: "00000000-0000-4000-8000-000000000102",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -748,13 +749,13 @@ describe("registration workflows", () => {
     expect(payload.status).toBe("registered");
     // Each held day also says when it was first held and last changed (#113).
     expect(payload.dayAttendance).toMatchObject([
-      { dayDate: "2026-12-01", attendanceType: "in_person", label: "Day 1" },
+      { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person", label: "Day 1" },
     ]);
     expect(payload.dayAttendance[0].heldSince).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(payload.dayAttendance[0].changedAt).toBe(payload.dayAttendance[0].heldSince);
     expect(payload.dayWaitlist).toEqual([
       {
-        dayDate: "2026-12-01",
+        dayDate: fixtureDate("2026-12-01"),
         status: "waiting",
         priorityLane: "general",
         offerExpiresAt: null,
@@ -812,8 +813,8 @@ describe("registration workflows", () => {
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
         VALUES
-          ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now')),
-          ('day-2', '${eventId}', '2026-12-02', 'Day 2', 1, 20, datetime('now'), datetime('now'))
+          ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now')),
+          ('day-2', '${eventId}', '${fixtureDate("2026-12-02")}', 'Day 2', 1, 20, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -829,7 +830,7 @@ describe("registration workflows", () => {
     const holder1 = await createRegistrationService(env.DB, {
       event,
       userId: "00000000-0000-4000-8000-000000000103",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -843,7 +844,7 @@ describe("registration workflows", () => {
     const holder2 = await createRegistrationService(env.DB, {
       event,
       userId: "00000000-0000-4000-8000-000000000104",
-      dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -858,8 +859,8 @@ describe("registration workflows", () => {
       event,
       userId: "00000000-0000-4000-8000-000000000105",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
       ],
       sourceType: "direct",
       confirmationTtlHours: 48,
@@ -902,7 +903,7 @@ describe("registration workflows", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -918,7 +919,7 @@ describe("registration workflows", () => {
     const holder = await createRegistrationService(env.DB, {
       event,
       userId: "holder",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -932,7 +933,7 @@ describe("registration workflows", () => {
     const acceptCandidate = await createRegistrationService(env.DB, {
       event,
       userId: "accept-user",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -946,7 +947,7 @@ describe("registration workflows", () => {
     const expiredCandidate = await createRegistrationService(env.DB, {
       event,
       userId: "expired-user",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -997,8 +998,8 @@ describe("registration workflows", () => {
 
     const acceptResponse = await patchManage(offeredManageToken, {
       action: "update",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
-      claimDayWaitlistOffers: ["2026-12-01"],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
+      claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
     });
     expect(acceptResponse.status).toBe(200);
 
@@ -1026,8 +1027,8 @@ describe("registration workflows", () => {
 
     const expiredResponse = await patchManage(expiredConfirmed.manageToken, {
       action: "update",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
-      claimDayWaitlistOffers: ["2026-12-01"],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
+      claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
     });
     expect(expiredResponse.status).toBe(409);
     await expect(expiredResponse.json()).resolves.toMatchObject({
@@ -1302,7 +1303,7 @@ describe("registration workflows", () => {
     try {
       const response = await patchManage(confirmed.manageToken, {
         action: "update",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "on_demand" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
         firstName: "After",
       });
       expect(response.status).toBe(500);
@@ -1351,7 +1352,7 @@ describe("registration workflows", () => {
     const request = () =>
       patchManage(confirmed.manageToken, {
         action: "update",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "on_demand" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
         firstName: "After",
       });
 
@@ -1406,7 +1407,7 @@ describe("registration workflows", () => {
         headers: { "content-type": "application/json", authorization: `Bearer ${organizerToken}` },
         body: JSON.stringify({
           action: "update",
-          dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "on_demand" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
           firstName: "After",
           email: "email-after@example.test",
         }),

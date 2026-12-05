@@ -23,6 +23,7 @@ import {
 import { sessionPageAddress } from "../../assets/shared/public-agenda-pages";
 import type { AgendaSnapshot } from "../../assets/shared/schemas/event-agenda";
 import { runScheduledWork } from "./helpers/scheduled-work";
+import { fixtureDate } from "../helpers/fixture-calendar";
 const slug = "pqc-conference-amsterdam-nl";
 const title = "Historic cryptographic operations and practical migration lessons";
 const media = {
@@ -69,8 +70,8 @@ test("approved archive corrections and promotion exports remain tied to a frozen
       title,
       description:
         "**Explore operational lessons** behind cryptographic migration, with practical examples and community discussion.\n\n- Certificate lifecycle boundaries\n- Observable migration controls",
-      startAt: "2026-12-02T12:00:00.000Z",
-      endAt: "2026-12-02T13:00:00.000Z",
+      startAt: fixtureDate("2026-12-02T12:00:00.000Z"),
+      endAt: fixtureDate("2026-12-02T13:00:00.000Z"),
       roomId,
       recordingUrl: rawRecording,
       additionalRoomIds: [overflowId],
@@ -126,8 +127,8 @@ test("approved archive corrections and promotion exports remain tied to a frozen
         expectedRevision: snapshot.revision,
         title: policyTitle,
         description: "A substantive public session explaining cryptographic operations and its attendance policy.",
-        startAt: `2026-12-02T${policy.hour}:00:00.000Z`,
-        endAt: `2026-12-02T${policy.hour}:30:00.000Z`,
+        startAt: `${fixtureDate("2026-12-02")}T${policy.hour}:00:00.000Z`,
+        endAt: `${fixtureDate("2026-12-02")}T${policy.hour}:30:00.000Z`,
         roomId,
         admissionPolicy: policy.admissionPolicy,
         accessPolicy: policy.accessPolicy,
@@ -152,8 +153,8 @@ test("approved archive corrections and promotion exports remain tied to a frozen
       expectedRevision: snapshot.revision,
       title: privateTitle,
       description: "Private organizer planning notes that must never appear in public archive discovery.",
-      startAt: "2026-12-02T14:00:00.000Z",
-      endAt: "2026-12-02T15:00:00.000Z",
+      startAt: fixtureDate("2026-12-02T14:00:00.000Z"),
+      endAt: fixtureDate("2026-12-02T15:00:00.000Z"),
       roomId,
       visibility: "private",
     }),

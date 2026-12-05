@@ -23,13 +23,14 @@ import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { seedRecordingMeeting } from "./helpers/event-recording-fixtures";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const configuration = {
   accountId: "0123456789abcdef0123456789abcdef",
   appId: "synthetic-app",
   apiToken: "synthetic-refresh-secret",
 };
-const instant = "2026-12-01T09:00:00.000Z";
+const instant = fixtureDate("2026-12-01T09:00:00.000Z");
 
 async function fixture(refreshConfiguration: RealtimeKitRecordingConfiguration | null = configuration) {
   const { eventId, admin } = await seedEventAndAdmin(env.DB);
@@ -116,7 +117,7 @@ describe("mounted immutable recording source lifecycle refresh", () => {
     const f = await fixture();
     expect(f.source).toMatchObject({ status: "UPLOADING", fileBytes: 0, metadataRevision: 1 });
     expect((await f.acquire(1)).status).toBe(409);
-    f.observe({ status: "UPLOADED", file_size: 16, stopped_time: "2026-12-01T10:00:00Z" });
+    f.observe({ status: "UPLOADED", file_size: 16, stopped_time: fixtureDate("2026-12-01T10:00:00Z") });
     const response = await f.refresh();
     expect(response.status, await response.clone().text()).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
@@ -127,7 +128,7 @@ describe("mounted immutable recording source lifecycle refresh", () => {
       status: "UPLOADED",
       fileBytes: 16,
       metadataRevision: 2,
-      stoppedAt: "2026-12-01T10:00:00.000Z",
+      stoppedAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       observedAt: expect.any(String),
     });
     expect(f.fetcher).toHaveBeenCalledOnce();
@@ -194,7 +195,7 @@ describe("mounted immutable recording source lifecycle refresh", () => {
     await env.DB.prepare(
       "INSERT INTO events(id,slug,name,timezone,starts_at,ends_at,settings_json,created_at,updated_at) VALUES(?,'other-event','Other event','UTC',?,?,'{}',?,?)",
     )
-      .bind(crypto.randomUUID(), instant, "2026-12-01T18:00:00Z", now, now)
+      .bind(crypto.randomUUID(), instant, fixtureDate("2026-12-01T18:00:00Z"), now, now)
       .run();
     const response = await f.app.request(
       `/events/other-event/recordings/sources/${f.source.id}/refresh`,

@@ -13,6 +13,7 @@ import {
 } from "../functions/_lib/services/event-agenda/promotion-render-jobs";
 import { purgeExpiredPromotionFiles } from "../functions/_lib/services/event-agenda/promotion-retention";
 import { promotionThumbnailKey } from "../functions/_lib/services/event-agenda/promotion-storage-keys";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const rendered = async () => ({
   body: new TextEncoder().encode("%PDF-1.7 synthetic"),
@@ -31,12 +32,15 @@ describe("promotion retention", () => {
   beforeEach(() => resetDb());
 
   it("closes sharing when the event ends and keeps files for thirty days", () => {
-    const at = Date.parse("2026-12-10T00:00:00.000Z");
-    const event = { startsAt: "2026-12-01T08:00:00.000Z", endsAt: "2026-12-03T18:00:00.000Z" };
-    expect(promotionIsOpen(event, Date.parse("2026-12-02T00:00:00.000Z"))).toBe(true);
+    const at = Date.parse(fixtureDate("2026-12-10T00:00:00.000Z"));
+    const event = {
+      startsAt: fixtureDate("2026-12-01T08:00:00.000Z"),
+      endsAt: fixtureDate("2026-12-03T18:00:00.000Z"),
+    };
+    expect(promotionIsOpen(event, Date.parse(fixtureDate("2026-12-02T00:00:00.000Z")))).toBe(true);
     expect(promotionIsOpen(event, at)).toBe(false);
     expect(promotionIsRetained(event, at)).toBe(true);
-    expect(promotionIsRetained(event, Date.parse("2027-01-03T00:00:00.000Z"))).toBe(false);
+    expect(promotionIsRetained(event, Date.parse(fixtureDate("2027-01-03T00:00:00.000Z")))).toBe(false);
     expect(promotionIsRetained({ startsAt: null, endsAt: null }, at)).toBe(true);
   });
 

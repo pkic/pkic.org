@@ -27,6 +27,7 @@ import type { DatabaseLike, Env, StatementLike } from "../functions/_lib/types";
 import { newCapabilityLinkSecret, queuedCapabilityToken } from "../functions/_lib/services/capability-links";
 import { buildBadgeAttachment } from "../functions/_lib/email/attachments";
 import { validPngBytes } from "./helpers/raster-images";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const env = workerEnv as unknown as Env;
 
@@ -136,7 +137,7 @@ describe("email outbox batch processing", () => {
 
   it("drains successive batches until the ready queue is empty while due work is leased", async () => {
     await env.DB.prepare(
-      "UPDATE scheduled_jobs SET running_since='2026-11-09T00:00:00.000Z',lease_expires_at='2999-01-01T00:00:00.000Z',run_token='stalled' WHERE job_key='due_work'",
+      `UPDATE scheduled_jobs SET running_since='${fixtureDate("2026-11-09T00:00:00.000Z")}',lease_expires_at='2999-01-01T00:00:00.000Z',run_token='stalled' WHERE job_key='due_work'`,
     ).run();
     const ids = await queueN(env.DB, eventId, 105);
     const send = makeSendgridMock();

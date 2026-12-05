@@ -21,6 +21,7 @@ import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { addRepresentative, insertOrganization, seedOrganizationAggregate } from "./helpers/membership";
 import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let adminToken: string;
 let eventId: string;
@@ -108,12 +109,12 @@ async function insertRegistration(options: {
     .run();
   const at = new Date().toISOString();
   await env.DB.prepare(
-    "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?) ON CONFLICT(event_id,day_date) DO NOTHING",
+    `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?) ON CONFLICT(event_id,day_date) DO NOTHING`,
   )
     .bind(crypto.randomUUID(), options.eventId, at, at)
     .run();
   await env.DB.prepare(
-    "INSERT INTO registration_day_attendance(id,registration_id,event_day_id,attendance_type,created_at,updated_at) SELECT ?,?,id,?,?,? FROM event_days WHERE event_id=? AND day_date='2026-12-01'",
+    `INSERT INTO registration_day_attendance(id,registration_id,event_day_id,attendance_type,created_at,updated_at) SELECT ?,?,id,?,?,? FROM event_days WHERE event_id=? AND day_date='${fixtureDate("2026-12-01")}'`,
   )
     .bind(crypto.randomUUID(), id, options.attendanceType, at, at, options.eventId)
     .run();
@@ -279,7 +280,7 @@ describe("form-submission read-model population", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, sort_order, created_at, updated_at)
-        VALUES ('mixed-form-day', ?, '2026-12-02', 1, datetime('now'), datetime('now'))`,
+        VALUES ('mixed-form-day', ?, '${fixtureDate("2026-12-02")}', 1, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       env.DB.prepare(
         `INSERT INTO registration_day_attendance (id, registration_id, event_day_id, attendance_type, created_at, updated_at)
@@ -374,11 +375,11 @@ describe("form-submission read-model population", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, sort_order, created_at, updated_at)
-        VALUES ('population-day', ?, '2027-01-01', 0, datetime('now'), datetime('now'))`,
+        VALUES ('population-day', ?, '${fixtureDate("2027-01-01")}', 0, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, sort_order, created_at, updated_at)
-        VALUES ('population-other-day', ?, '2027-01-01', 0, datetime('now'), datetime('now'))`,
+        VALUES ('population-other-day', ?, '${fixtureDate("2027-01-01")}', 0, datetime('now'), datetime('now'))`,
       ).bind(otherEventId),
       env.DB.prepare(
         `INSERT INTO registration_day_attendance

@@ -12,6 +12,7 @@ import type { AuthAdmin } from "../functions/_lib/types";
 import { insertUser } from "./helpers/membership";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -46,8 +47,8 @@ async function setupProposalContext(): Promise<{
     slug: `proposal-context-event-${crypto.randomUUID()}`,
     name: "Proposal context event",
     timezone: "UTC",
-    startsAt: "2027-01-01T09:00:00.000Z",
-    endsAt: "2027-01-01T17:00:00.000Z",
+    startsAt: fixtureDate("2027-01-01T09:00:00.000Z"),
+    endsAt: fixtureDate("2027-01-01T17:00:00.000Z"),
     profileKey: "workshop",
     registrationPolicy: "no_registration",
     inviteLimitAttendee: 5,
@@ -57,8 +58,8 @@ async function setupProposalContext(): Promise<{
     slug: `proposal-context-other-event-${crypto.randomUUID()}`,
     name: "Unrelated proposal context event",
     timezone: "UTC",
-    startsAt: "2027-02-01T09:00:00.000Z",
-    endsAt: "2027-02-01T17:00:00.000Z",
+    startsAt: fixtureDate("2027-02-01T09:00:00.000Z"),
+    endsAt: fixtureDate("2027-02-01T17:00:00.000Z"),
     profileKey: "workshop",
     registrationPolicy: "no_registration",
     inviteLimitAttendee: 5,

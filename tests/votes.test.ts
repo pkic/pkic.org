@@ -66,6 +66,7 @@ import {
   resolveAuthMember,
   seedVotingAdmin,
 } from "./helpers/voting";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function call(token: string, path: string, init: RequestInit = {}): Promise<Response> {
   return app.fetch(authorizedRequest(token, path, init), env, createExecutionContext());
@@ -1425,7 +1426,7 @@ describe("canonical group voting", () => {
     const memberToken = await createMemberSession(env.DB, capacity.userId, `group-filter-${crypto.randomUUID()}`);
     const selected = await createCanonicalVote(env.DB, admin, {
       title: "Filtered current vote",
-      closesAt: "2027-01-15T12:00:00.000Z",
+      closesAt: fixtureDate("2027-01-15T12:00:00.000Z"),
     });
     await createCanonicalVote(env.DB, admin, {
       title: "Filtered future vote",
@@ -1434,7 +1435,7 @@ describe("canonical group voting", () => {
     const shared = await createCanonicalVote(env.DB, admin, {
       title: "Filtered shared vote",
       ownerGroupId: TEST_GROUPS.cm,
-      closesAt: "2027-01-15T12:00:00.000Z",
+      closesAt: fixtureDate("2027-01-15T12:00:00.000Z"),
     });
     await env.DB.prepare(
       "INSERT INTO vote_group_grants (vote_id, group_id, capability, created_at) VALUES (?, ?, 'view', datetime('now'))",
@@ -1447,7 +1448,7 @@ describe("canonical group voting", () => {
       type: "motion",
       status: "open",
       from: "2026-01-01",
-      to: "2028-01-01",
+      to: fixtureDate("2028-01-01"),
       q: "Filtered",
       sort: "title",
     });

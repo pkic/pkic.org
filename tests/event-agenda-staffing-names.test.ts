@@ -9,6 +9,7 @@ import { createAdminSession } from "./helpers/auth";
 import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let eventId: string, token: string, actorId: string;
 const catalogs = [
@@ -153,7 +154,12 @@ describe("Event staffing catalog name refusals", () => {
     await env.DB.prepare(
       "INSERT INTO events(id,slug,name,timezone,starts_at,ends_at,settings_json,created_at,updated_at) VALUES(?,?,'Other synthetic conference','Europe/Amsterdam',?,?, '{}',datetime('now'),datetime('now'))",
     )
-      .bind(crypto.randomUUID(), "other-catalog", "2026-12-01T08:00:00.000Z", "2026-12-03T18:00:00.000Z")
+      .bind(
+        crypto.randomUUID(),
+        "other-catalog",
+        fixtureDate("2026-12-01T08:00:00.000Z"),
+        fixtureDate("2026-12-03T18:00:00.000Z"),
+      )
       .run();
     const result = await request(input(), "other-catalog");
     expect(result.status).toBe(200);

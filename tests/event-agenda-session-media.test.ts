@@ -15,6 +15,7 @@ import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const base = "/api/v1/events/pqc-2026/agenda";
 const originalSettings = {
@@ -50,8 +51,8 @@ async function fixture() {
       expectedRevision: 0,
       title: "Public virtual room session",
       description: "A substantive session about reliable certificate operations and cryptographic interoperability.",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: null,
       ...(virtualRoomUrl === undefined ? {} : { virtualRoomUrl }),
     });
@@ -276,7 +277,7 @@ async function approvedVirtualRoom(
     )
       .bind(registrationId, f.eventId, f.adminId, crypto.randomUUID())
       .run();
-    await seedSessionAttendanceDays(env.DB, f.eventId, ["2026-12-01"], "virtual");
+    await seedSessionAttendanceDays(env.DB, f.eventId, [fixtureDate("2026-12-01")], "virtual");
   }
   return { ...f, id, snapshot, registrationId, register, path: `${base}/occurrences/${id}/virtual-room` };
 }
@@ -467,7 +468,7 @@ describe("sessions follow their location's virtual room unless they override it"
     )
       .bind(registrationId, f.eventId, f.adminId, crypto.randomUUID())
       .run();
-    await seedSessionAttendanceDays(env.DB, f.eventId, ["2026-12-01"], "virtual");
+    await seedSessionAttendanceDays(env.DB, f.eventId, [fixtureDate("2026-12-01")], "virtual");
     return { ...f, roomId, snapshot, id: occurrence.id, path: `${base}/occurrences/${occurrence.id}/virtual-room` };
   }
 

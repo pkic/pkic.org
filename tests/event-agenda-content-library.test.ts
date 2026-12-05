@@ -12,6 +12,7 @@ import {
 } from "../functions/_lib/services/event-agenda/content-library";
 import { importAgenda } from "../functions/_lib/services/event-agenda/import";
 import { patchAgendaOccurrence } from "../functions/_lib/services/event-agenda/mutations";
+import { fixtureDate } from "./helpers/fixture-calendar";
 const eventId = crypto.randomUUID(),
   actor = crypto.randomUUID(),
   speaker = crypto.randomUUID();
@@ -135,8 +136,8 @@ describe("Canonical session content and import review", () => {
       placed.occurrenceId,
       {
         expectedRevision: await revision(),
-        startAt: "2027-01-02T10:00:00.000Z",
-        endAt: "2027-01-02T11:00:00.000Z",
+        startAt: fixtureDate("2027-01-02T10:00:00.000Z"),
+        endAt: fixtureDate("2027-01-02T11:00:00.000Z"),
         capacity: 20,
         visibility: "public",
       },

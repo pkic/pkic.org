@@ -22,6 +22,7 @@ import {
 import { importAgenda } from "../functions/_lib/services/event-agenda/import";
 import { agendaConflicts, allocateAgendaRoles } from "../assets/shared/event-agenda-policy";
 import { agendaOccurrenceCreateSchema, agendaAssignmentSchema } from "../assets/shared/schemas/event-agenda";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("agenda platform", () => {
   beforeEach(async () => {
@@ -51,8 +52,8 @@ describe("agenda platform", () => {
       agendaOccurrenceCreateSchema.parse({
         expectedRevision: 2,
         title: "Multi-room talk",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: primary,
         additionalRoomIds: [overflow],
       }),
@@ -109,8 +110,8 @@ describe("agenda platform", () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     const [admin] = await queryAll<{ id: string }>(env.DB, "SELECT id FROM users WHERE email='admin@pkic.org'");
     await env.DB.prepare("UPDATE users SET preferred_name=? WHERE id=?").bind("Synthetic Host", admin.id).run();
-    const startAt = "2026-12-01T09:00:00.000Z",
-      endAt = "2026-12-01T10:00:00.000Z";
+    const startAt = fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt = fixtureDate("2026-12-01T10:00:00.000Z");
     await createAgendaOccurrence(
       env.DB,
       eventId,
@@ -159,8 +160,8 @@ describe("agenda platform", () => {
     const shifts = [9, 10, 11].map((hour) => ({
       id: crypto.randomUUID(),
       name: `Block ${hour}`,
-      startAt: `2026-12-01T${String(hour).padStart(2, "0")}:00:00.000Z`,
-      endAt: `2026-12-01T${String(hour + 1).padStart(2, "0")}:00:00.000Z`,
+      startAt: `${fixtureDate("2026-12-01")}T${String(hour).padStart(2, "0")}:00:00.000Z`,
+      endAt: `${fixtureDate("2026-12-01")}T${String(hour + 1).padStart(2, "0")}:00:00.000Z`,
       roomId: null,
       roles: ["mc"],
       roleRequirements: [],
@@ -323,8 +324,8 @@ describe("agenda platform", () => {
         agendaOccurrenceCreateSchema.parse({
           expectedRevision: snapshot.revision,
           title: `Talk ${index}`,
-          startAt: `2026-12-01T${index ? "10" : "09"}:00:00.000Z`,
-          endAt: `2026-12-01T${index ? "11" : "10"}:00:00.000Z`,
+          startAt: `${fixtureDate("2026-12-01")}T${index ? "10" : "09"}:00:00.000Z`,
+          endAt: `${fixtureDate("2026-12-01")}T${index ? "11" : "10"}:00:00.000Z`,
           roomId,
         }),
       );
@@ -370,8 +371,8 @@ describe("agenda platform", () => {
       agendaOccurrenceCreateSchema.parse({
         expectedRevision: 2,
         title: "Demo",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: equippedId,
         requiredEquipment: ["Projector"],
       }),
@@ -403,13 +404,15 @@ describe("agenda platform", () => {
       name: "Morning room",
       capacity: 20,
       setupMinutes: 15,
-      availablePeriods: [{ startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T11:00:00.000Z" }],
+      availablePeriods: [
+        { startAt: fixtureDate("2026-12-01T09:00:00.000Z"), endAt: fixtureDate("2026-12-01T11:00:00.000Z") },
+      ],
     });
     const body = agendaOccurrenceCreateSchema.parse({
       expectedRevision: 1,
       title: "Demo",
-      startAt: "2026-12-01T10:00:00.000Z",
-      endAt: "2026-12-01T11:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T11:00:00.000Z"),
       roomId: snapshot.rooms[0].id,
     });
     await expect(createAgendaOccurrence(env.DB, eventId, "pqc-2026", body)).rejects.toMatchObject({
@@ -417,13 +420,13 @@ describe("agenda platform", () => {
     });
     const saved = await createAgendaOccurrence(env.DB, eventId, "pqc-2026", {
       ...body,
-      endAt: "2026-12-01T10:45:00.000Z",
+      endAt: fixtureDate("2026-12-01T10:45:00.000Z"),
     });
     expect(saved.revision).toBe(2);
     await expect(
       patchAgendaOccurrence(env.DB, eventId, "pqc-2026", saved.occurrences[0].id, {
         expectedRevision: 2,
-        startAt: "2026-12-01T08:59:00.000Z",
+        startAt: fixtureDate("2026-12-01T08:59:00.000Z"),
       }),
     ).rejects.toMatchObject({ code: "AGENDA_SCHEDULE_CONFLICT" });
   });
@@ -447,8 +450,8 @@ describe("agenda platform", () => {
         expectedRevision: 1,
         title: "Approved talk",
         speakerUserIds: [admin.id],
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId,
       }),
     );
@@ -586,8 +589,8 @@ describe("agenda platform", () => {
     const base = {
       title: "Talk",
       description: "",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId,
       admissionPolicy: "preference",
       capacity: null,
@@ -622,8 +625,8 @@ describe("agenda platform", () => {
       agendaOccurrenceCreateSchema.parse({
         ...base,
         title: "Later",
-        startAt: "2026-12-01T10:00:00.000Z",
-        endAt: "2026-12-01T11:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T11:00:00.000Z"),
         expectedRevision: 2,
       }),
     );
@@ -658,7 +661,9 @@ describe("agenda platform", () => {
       { ...proposal, reviewHash: review.reviewHash },
       admin.id,
     );
-    expect(snapshot.occurrences.find((item) => item.id === first)?.startAt).toBe("2026-12-01T10:00:00.000Z");
+    expect(snapshot.occurrences.find((item) => item.id === first)?.startAt).toBe(
+      fixtureDate("2026-12-01T10:00:00.000Z"),
+    );
     expect(snapshot.revision).toBe(4);
   });
   it("preserves imported edits and freezes only public scheduled sessions", async () => {
@@ -668,8 +673,8 @@ describe("agenda platform", () => {
       title: "Historical talk",
       presentationUrl: "/events/slides.pdf",
       recordingUrl: "https://www.youtube.com/watch?v=abcdefghijk",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: null,
     });
     let imported = await importAgenda(env.DB, eventId, "pqc-2026", {
@@ -739,7 +744,11 @@ describe("agenda platform", () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     const [admin] = await queryAll<{ id: string }>(env.DB, "SELECT id FROM users WHERE email='admin@pkic.org'");
     await env.DB.prepare("UPDATE events SET visibility='public' WHERE id=?").bind(eventId).run();
-    const base = { startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T10:00:00.000Z", roomId: null };
+    const base = {
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+      roomId: null,
+    };
     await createAgendaOccurrence(
       env.DB,
       eventId,
@@ -787,15 +796,15 @@ describe("agenda platform", () => {
           "INSERT INTO registrations(id,event_id,user_id,status,source_type,manage_link_secret,created_at,updated_at) VALUES(?,?,?,'registered','synthetic',?,?,?)",
         ).bind(crypto.randomUUID(), eventId, userId, crypto.randomUUID(), now, now),
       ]);
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
     let snapshot = await createAgendaOccurrence(
       env.DB,
       eventId,
       "pqc-2026",
       agendaOccurrenceCreateSchema.parse({
         title: "Capacity race",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         admissionPolicy: "reservation",
         capacity: 2,
@@ -847,8 +856,8 @@ describe("agenda platform", () => {
           {
             id: "opening",
             name: "Opening",
-            startAt: "2026-12-01T09:00:00.000Z",
-            endAt: "2026-12-01T10:00:00.000Z",
+            startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+            endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
             roomId: null,
             roles: ["mc"],
             roleRequirements: [],
@@ -877,8 +886,8 @@ describe("agenda platform", () => {
         agendaOccurrenceCreateSchema.parse({
           expectedRevision: 1,
           title: "Conflicting talk",
-          startAt: "2026-12-01T09:30:00.000Z",
-          endAt: "2026-12-01T10:30:00.000Z",
+          startAt: fixtureDate("2026-12-01T09:30:00.000Z"),
+          endAt: fixtureDate("2026-12-01T10:30:00.000Z"),
           roomId: null,
           speakerUserIds: [admin.id],
         }),
@@ -893,16 +902,19 @@ describe("agenda platform", () => {
   });
   it("requires setup and travel time and senior on-site staffing", () => {
     const speaker = { userId: "person", displayName: "Person" };
-    const base = agendaOccurrenceCreateSchema
-      .omit({ expectedRevision: true })
-      .parse({ title: "A", startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T10:00:00.000Z", roomId: "room-a" });
+    const base = agendaOccurrenceCreateSchema.omit({ expectedRevision: true }).parse({
+      title: "A",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+      roomId: "room-a",
+    });
     const a = { ...base, id: "a", speakers: [speaker] };
     const b = {
       ...base,
       id: "b",
       title: "B",
-      startAt: "2026-12-01T10:05:00.000Z",
-      endAt: "2026-12-01T11:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T10:05:00.000Z"),
+      endAt: fixtureDate("2026-12-01T11:00:00.000Z"),
       speakers: [speaker],
       roomId: "room-b",
     };
@@ -948,8 +960,8 @@ describe("agenda platform", () => {
       {
         id: "a",
         name: "Opening",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         roles: ["mc"],
         roleRequirements: [],
@@ -957,8 +969,8 @@ describe("agenda platform", () => {
       {
         id: "b",
         name: "Lunch",
-        startAt: "2026-12-01T10:00:00.000Z",
-        endAt: "2026-12-01T11:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T11:00:00.000Z"),
         roomId: null,
         roles: ["mc"],
         roleRequirements: [],

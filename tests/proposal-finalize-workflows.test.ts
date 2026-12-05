@@ -9,6 +9,7 @@ import { createProposal, addProposalSpeaker, finalizeProposalDecision } from "..
 import { activateTemplateVersion, createTemplateVersion } from "../functions/_lib/email/templates";
 import { seedWorkflowEmailTemplates } from "./helpers/event-workflow";
 import { proposalFlagResponseSchema } from "../assets/shared/schemas/proposal-status";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 function decisionActor(id: string) {
   return { identityType: "user" as const, id, email: "admin@pkic.org", role: "user", grants: administratorGrants };
@@ -273,7 +274,7 @@ describe("proposal finalize workflows", () => {
     try {
       const response = await callApp(`/api/v1/proposals/${proposalId}/decisions`, adminToken, {
         finalStatus: "accepted",
-        presentationDeadline: "2027-03-01T00:00:00.000Z",
+        presentationDeadline: fixtureDate("2027-03-01T00:00:00.000Z"),
       });
       expect(response.status).toBe(500);
 
@@ -587,7 +588,7 @@ describe("proposal HTTP error responses (full router stack)", () => {
     expect(missingNote.status).toBe(400);
     const ignoredDeadline = await callApp(`/api/v1/proposals/${proposalId}/decisions`, adminToken, {
       finalStatus: "rejected",
-      presentationDeadline: "2027-03-01T00:00:00.000Z",
+      presentationDeadline: fixtureDate("2027-03-01T00:00:00.000Z"),
     });
     expect(ignoredDeadline.status).toBe(400);
     await expect(

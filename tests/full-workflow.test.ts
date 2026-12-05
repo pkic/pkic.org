@@ -12,6 +12,7 @@ import { queueEmail } from "../functions/_lib/email/outbox";
 import { issueDatabaseCapability } from "../functions/_lib/services/capability-links";
 import app from "./helpers/app";
 import { createGroup } from "../functions/_lib/services/groups";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 interface VerifyUserPayload {
   token: string;
@@ -106,7 +107,7 @@ async function callMountedApp(request: Request): Promise<Response> {
 describe("full workflow", () => {
   it("runs end-to-end attendee and speaker workflows", async () => {
     const { eventId } = await seedEventAndAdmin(env.DB, { visibility: "public" });
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
 
     const adminUser = (
       await queryAll<{ id: string; email: string }>(
@@ -312,7 +313,7 @@ describe("full workflow", () => {
           body: JSON.stringify({
             email: "attendee1@pkic.org",
             identityId: attendeeOne.identityId,
-            dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+            dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
             sourceType: "direct",
             consents: [
               { termKey: "privacy-policy", version: "v1" },
@@ -362,7 +363,7 @@ describe("full workflow", () => {
           body: JSON.stringify({
             email: "attendee2@pkic.org",
             identityId: attendeeTwo.identityId,
-            dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+            dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
             sourceType: "direct",
             consents: [
               { termKey: "privacy-policy", version: "v1" },

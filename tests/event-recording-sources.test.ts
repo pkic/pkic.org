@@ -25,6 +25,7 @@ import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
 import { seedRecordingMeeting } from "./helpers/event-recording-fixtures";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const configuration = {
   accountId: "0123456789abcdef0123456789abcdef",
@@ -36,7 +37,7 @@ const meetingLinkId = "40000000-0000-4000-8000-000000000001";
 const recordingId = "20000000-0000-4000-8000-000000000001";
 const sessionId = "30000000-0000-4000-8000-000000000001";
 const foreignKeyRefusal = /FOREIGN KEY constraint failed|internal error; reference = /;
-const instant = "2026-12-01T09:00:00.000Z";
+const instant = fixtureDate("2026-12-01T09:00:00.000Z");
 const request = eventRecordingSourceBindSchema.parse({ meetingLinkId, recordingId });
 function wire(id = recordingId) {
   return {
@@ -45,7 +46,7 @@ function wire(id = recordingId) {
     status: "UPLOADED",
     invoked_time: instant,
     started_time: instant,
-    stopped_time: "2026-12-01T10:00:00.000Z",
+    stopped_time: fixtureDate("2026-12-01T10:00:00.000Z"),
     file_size: 16,
     meeting: { id: meetingId },
     download_url: "https://untrusted.test/private-provider-artifact",
@@ -74,7 +75,7 @@ async function fixture(config: RealtimeKitRecordingConfiguration | null = config
   await env.DB.prepare(
     "INSERT INTO events(id,slug,name,timezone,starts_at,ends_at,settings_json,created_at,updated_at) VALUES(?,?,'Other private event','UTC',?,?, '{}',?,?)",
   )
-    .bind(otherEventId, "other-event", instant, "2026-12-01T18:00:00.000Z", nowIso(), nowIso())
+    .bind(otherEventId, "other-event", instant, fixtureDate("2026-12-01T18:00:00.000Z"), nowIso(), nowIso())
     .run();
   const link = async (
     event = eventId,
@@ -127,7 +128,7 @@ async function fixture(config: RealtimeKitRecordingConfiguration | null = config
       ).bind(series, event, instant, timestamp, timestamp),
       env.DB.prepare(
         "INSERT INTO event_occurrences(id,series_id,starts_at,ends_at,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-      ).bind(occurrence, series, instant, "2026-12-01T10:00:00.000Z", timestamp, timestamp),
+      ).bind(occurrence, series, instant, fixtureDate("2026-12-01T10:00:00.000Z"), timestamp, timestamp),
     ]);
     return { series, occurrence, meetingLinkId: await link(event, { series, occurrence }) };
   };
@@ -326,7 +327,12 @@ describe("canonical owned recording source binding", () => {
     // The stored native link structurally prevents occurrence reparenting.
     await expect(
       env.DB.prepare("UPDATE event_occurrences SET series_id=?, starts_at=?, ends_at=? WHERE id=?")
-        .bind(foreign.series, "2026-12-01T11:00:00.000Z", "2026-12-01T12:00:00.000Z", own.occurrence)
+        .bind(
+          foreign.series,
+          fixtureDate("2026-12-01T11:00:00.000Z"),
+          fixtureDate("2026-12-01T12:00:00.000Z"),
+          own.occurrence,
+        )
         .run(),
     ).rejects.toThrow("FOREIGN KEY constraint failed");
     const raced = mutateBeforeMatchingQuery(
@@ -538,7 +544,7 @@ describe("canonical owned recording source binding", () => {
     await env.DB.prepare("UPDATE event_recording_versions SET deleted_at=? WHERE id=?")
       .bind(deletedAt, own.version)
       .run();
-    for (const replacement of [null, "2026-12-02T10:00:00.000Z"])
+    for (const replacement of [null, fixtureDate("2026-12-02T10:00:00.000Z")])
       await expect(
         env.DB.prepare("UPDATE event_recording_versions SET deleted_at=? WHERE id=?")
           .bind(replacement, own.version)

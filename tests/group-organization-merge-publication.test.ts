@@ -20,6 +20,7 @@ import {
 import { insertGroupSeat } from "./helpers/person-profile";
 import { resetDb } from "./helpers/reset-db";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let token: string;
 let actor: UserBackedAuthAdmin;
@@ -190,7 +191,7 @@ describe("publication after group-only organization merges", () => {
     const raced = mutateBeforeNextBatch(env.DB, () =>
       race === "authority"
         ? env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?").bind(nowIso(), actor.id).run()
-        : env.DB.prepare("UPDATE organizations SET updated_at='2035-01-01T00:00:00.000Z' WHERE id=?")
+        : env.DB.prepare(`UPDATE organizations SET updated_at='${fixtureDate("2035-01-01T00:00:00.000Z")}' WHERE id=?`)
             .bind(f.organizationId)
             .run(),
     );

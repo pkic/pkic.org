@@ -18,6 +18,7 @@ vi.mock("../functions/_lib/services/og-badge-prerender", () => ({
 }));
 
 import * as ogBadgePrerender from "../functions/_lib/services/og-badge-prerender";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const mockedRenderBadgeSourcePng = vi.mocked(ogBadgePrerender.renderBadgeSourcePng);
 const mockedGenerateDonationBadgePng = vi.mocked(ogBadgePrerender.generateDonationBadgePng);
@@ -305,7 +306,7 @@ describe("OG share links", () => {
     await baseEnv.DB.prepare(
       "UPDATE events SET settings_json=?,updated_at=? WHERE id=(SELECT event_id FROM referral_codes WHERE code=?)",
     )
-      .bind(settings, "2027-01-01T00:00:00.000Z", code)
+      .bind(settings, fixtureDate("2027-01-01T00:00:00.000Z"), code)
       .run();
     mockedRenderBadgeSourcePng.mockResolvedValue(pngBytes());
     const environment = {

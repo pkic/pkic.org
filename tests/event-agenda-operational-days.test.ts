@@ -7,13 +7,14 @@ import { getAgenda } from "../functions/_lib/services/event-agenda/read";
 import { publishAgenda } from "../functions/_lib/services/event-agenda/mutations";
 import { individualAppearanceFixture, seedApprovedSessionAppearances } from "./helpers/agenda-appearances";
 import { operationalDays, operationalIntervalDays } from "../functions/_lib/services/event-agenda/operational-days";
+import { fixtureDate } from "./helpers/fixture-calendar";
 const eventId = crypto.randomUUID(),
   sessionId = crypto.randomUUID(),
   staffId = crypto.randomUUID(),
   attendeeId = crypto.randomUUID(),
   admin = crypto.randomUUID();
-const start = "2027-01-20T09:00:00.000Z",
-  end = "2027-01-20T10:00:00.000Z";
+const start = fixtureDate("2027-01-20T09:00:00.000Z"),
+  end = fixtureDate("2027-01-20T10:00:00.000Z");
 async function registration(user: string) {
   const now = new Date().toISOString();
   await env.DB.prepare(
@@ -62,7 +63,7 @@ describe("Private approved event-day operational capacity", () => {
     await env.DB.prepare(
       "INSERT INTO event_agenda_shifts(id,event_id,name,start_at,end_at,roles_json) VALUES('standalone',?,'Morning MC',?,?,'[\"mc\"]')",
     )
-      .bind(eventId, "2027-01-20T07:00:00.000Z", "2027-01-20T08:00:00.000Z")
+      .bind(eventId, fixtureDate("2027-01-20T07:00:00.000Z"), fixtureDate("2027-01-20T08:00:00.000Z"))
       .run();
     await env.DB.prepare(
       "INSERT INTO event_agenda_role_members(event_id,user_id,roles_json,attendance_mode) VALUES(?,?,'[\"mc\"]','physical')",
@@ -87,7 +88,7 @@ describe("Private approved event-day operational capacity", () => {
     ).toMatchObject({ count: 0 });
     const operationalCount = () =>
       env.DB.prepare(
-        "SELECT COUNT(*) AS count FROM event_agenda_operational_days WHERE event_id=? AND revision=1 AND day_date='2027-01-20'",
+        `SELECT COUNT(*) AS count FROM event_agenda_operational_days WHERE event_id=? AND revision=1 AND day_date='${fixtureDate("2027-01-20")}'`,
       )
         .bind(eventId)
         .first();
@@ -101,7 +102,7 @@ describe("Private approved event-day operational capacity", () => {
       await env.DB.prepare("SELECT day_date,user_id FROM event_agenda_operational_days WHERE event_id=? AND revision=1")
         .bind(eventId)
         .first(),
-    ).toMatchObject({ day_date: "2027-01-20", user_id: staffId });
+    ).toMatchObject({ day_date: fixtureDate("2027-01-20"), user_id: staffId });
   });
   it("approves a publication that adds a presenter beyond existing event-day capacity", async () => {
     await registration(attendeeId);
@@ -128,7 +129,7 @@ describe("Private approved event-day operational capacity", () => {
     ).toMatchObject({ published_revision: 1 });
     expect(
       await env.DB.prepare(
-        "SELECT user_id FROM event_agenda_operational_days WHERE event_id=? AND revision=1 AND day_date='2027-01-20'",
+        `SELECT user_id FROM event_agenda_operational_days WHERE event_id=? AND revision=1 AND day_date='${fixtureDate("2027-01-20")}'`,
       )
         .bind(eventId)
         .first(),
@@ -186,7 +187,11 @@ describe("Private approved event-day operational capacity", () => {
       }),
     );
     expect(operationalDays(snapshot)).toEqual([
-      { day_date: "2027-01-20", user_id: staffId, sources: [`credit:${sessionId}:speaker`, "shift:block:mc"] },
+      {
+        day_date: fixtureDate("2027-01-20"),
+        user_id: staffId,
+        sources: [`credit:${sessionId}:speaker`, "shift:block:mc"],
+      },
     ]);
   });
 });

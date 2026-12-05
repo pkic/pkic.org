@@ -21,6 +21,7 @@ import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("canonical person availability across event agendas", () => {
   beforeEach(resetDb);
@@ -32,7 +33,7 @@ describe("canonical person availability across event agendas", () => {
     await env.DB.prepare(
       `INSERT INTO events(id,slug,name,timezone,starts_at,ends_at,visibility,settings_json,created_at,updated_at)
       VALUES(?,'private-meeting','Private board meeting','Europe/Amsterdam',
-        '2026-12-01T08:00:00.000Z','2026-12-03T18:00:00.000Z','invitation_only','{}',?,?)`,
+        '${fixtureDate("2026-12-01T08:00:00.000Z")}','${fixtureDate("2026-12-03T18:00:00.000Z")}','invitation_only','{}',?,?)`,
     )
       .bind(otherId, now, now)
       .run();
@@ -48,8 +49,8 @@ describe("canonical person availability across event agendas", () => {
     async function talk(
       slug: string,
       revision: number,
-      startAt = "2026-12-01T09:00:00.000Z",
-      endAt = "2026-12-01T10:00:00.000Z",
+      startAt = fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt = fixtureDate("2026-12-01T10:00:00.000Z"),
     ) {
       return post(
         slug,
@@ -73,8 +74,8 @@ describe("canonical person availability across event agendas", () => {
     const block = {
       id: crypto.randomUUID(),
       name: "Public morning",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: null,
       roles: ["mc"],
       roleRequirements: [],
@@ -149,8 +150,8 @@ describe("canonical person availability across event agendas", () => {
     expect(details.proposal?.occurrences).toHaveLength(1);
     expect(details.proposal?.occurrences[0]).toMatchObject({
       title: failedIndex === 0 ? "Public talk" : "Confidential merger discussion",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: null,
     });
     // The attempted resource is readable by this event's editor; the other commitment stays private.
@@ -224,9 +225,23 @@ describe("canonical person availability across event agendas", () => {
     const { talk, post, eventId } = await fixture();
     expect((await talk("pqc-2026", 0)).status).toBe(200);
     expect((await post("pqc-2026", "settings", { expectedRevision: 1, travelMinutes: 10 })).status).toBe(200);
-    const insufficient = await talk("private-meeting", 0, "2026-12-01T10:05:00.000Z", "2026-12-01T11:00:00.000Z");
+    const insufficient = await talk(
+      "private-meeting",
+      0,
+      fixtureDate("2026-12-01T10:05:00.000Z"),
+      fixtureDate("2026-12-01T11:00:00.000Z"),
+    );
     expect(insufficient.status).toBe(409);
-    expect((await talk("private-meeting", 0, "2026-12-01T10:10:00.000Z", "2026-12-01T11:00:00.000Z")).status).toBe(200);
+    expect(
+      (
+        await talk(
+          "private-meeting",
+          0,
+          fixtureDate("2026-12-01T10:10:00.000Z"),
+          fixtureDate("2026-12-01T11:00:00.000Z"),
+        )
+      ).status,
+    ).toBe(200);
     const changed = await post("pqc-2026", "settings", { expectedRevision: 2, travelMinutes: 11 });
     expect(changed.status).toBe(409);
     expect(
@@ -246,8 +261,8 @@ describe("canonical person availability across event agendas", () => {
           {
             id: "private-opening",
             name: "Opening",
-            startAt: "2026-12-01T09:00:00.000Z",
-            endAt: "2026-12-01T10:00:00.000Z",
+            startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+            endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
             roomId: null,
             roles: ["mc"],
           },
@@ -281,8 +296,8 @@ describe("canonical person availability across event agendas", () => {
       agendaOccurrenceCreateSchema.parse({
         expectedRevision: 1,
         title: "Later session",
-        startAt: "2026-12-01T10:00:00.000Z",
-        endAt: "2026-12-01T11:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T11:00:00.000Z"),
         roomId: null,
       }),
     );
@@ -366,8 +381,8 @@ describe("canonical person availability across event agendas", () => {
         await post("pqc-2026", "occurrences", {
           expectedRevision: 2,
           title: "Projector demo",
-          startAt: "2026-12-01T09:00:00.000Z",
-          endAt: "2026-12-01T10:00:00.000Z",
+          startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+          endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
           roomId: equipped,
           requiredEquipment: ["projector"],
         })
@@ -406,8 +421,8 @@ describe("canonical person availability across event agendas", () => {
       changes: [
         {
           id: occurrence.id,
-          startAt: "2026-12-01T11:00:00.000Z",
-          endAt: "2026-12-01T12:00:00.000Z",
+          startAt: fixtureDate("2026-12-01T11:00:00.000Z"),
+          endAt: fixtureDate("2026-12-01T12:00:00.000Z"),
           roomId: null,
         },
       ],

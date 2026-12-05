@@ -10,6 +10,7 @@ import {
 } from "./helpers/proposal-speaker-capacity";
 import { getEventBySlug } from "../functions/_lib/services/events";
 import { createRegistration, confirmRegistrationByToken } from "../functions/_lib/services/registrations";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("proposal decision capacity for a registered panel", () => {
   beforeEach(async () => {
@@ -26,7 +27,7 @@ describe("proposal decision capacity for a registered panel", () => {
     )
       .bind(proposalId)
       .run();
-    const dayDates = ["2026-12-01", "2026-12-02", "2026-12-03"];
+    const dayDates = [fixtureDate("2026-12-01"), fixtureDate("2026-12-02"), fixtureDate("2026-12-03")];
     await env.DB.batch(
       dayDates.map((dayDate) =>
         env.DB.prepare(

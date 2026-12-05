@@ -21,6 +21,7 @@ import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { individualAppearanceFixture, seedApprovedSessionAppearances } from "./helpers/agenda-appearances";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const base = "/api/v1/events/pqc-2026/agenda";
 beforeEach(resetDb);
@@ -73,8 +74,8 @@ async function fixture(dayCapacity = 1, secondRegistered = false) {
         expectedRevision: snapshot?.revision ?? 0,
         title: `Planning allocation session ${index + 1}`,
         description: "An independent session about reliable certificate lifecycle operations and interoperability.",
-        startAt: index === 0 ? "2026-12-01T09:00:00.000Z" : null,
-        endAt: index === 0 ? "2026-12-01T10:00:00.000Z" : null,
+        startAt: index === 0 ? fixtureDate("2026-12-01T09:00:00.000Z") : null,
+        endAt: index === 0 ? fixtureDate("2026-12-01T10:00:00.000Z") : null,
         roomId: index === 0 ? roomId : null,
       }),
     );
@@ -82,7 +83,7 @@ async function fixture(dayCapacity = 1, secondRegistered = false) {
   }
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,in_person_capacity,created_at,updated_at) VALUES(?,?,'2026-12-01',?,datetime('now'),datetime('now'))",
+      `INSERT INTO event_days(id,event_id,day_date,in_person_capacity,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,datetime('now'),datetime('now'))`,
     ).bind(dayId, eventId, dayCapacity),
     ...ids.map((id, index) =>
       env.DB.prepare("INSERT INTO event_agenda_occurrence_speakers(occurrence_id,user_id) VALUES(?,?)").bind(
@@ -129,8 +130,8 @@ async function fixture(dayCapacity = 1, secondRegistered = false) {
           id,
           roomId: room,
           additionalRoomIds: [],
-          startAt: `2026-12-01T${hour}:00:00.000Z`,
-          endAt: `2026-12-01T${hour}:30:00.000Z`,
+          startAt: `${fixtureDate("2026-12-01")}T${hour}:00:00.000Z`,
+          endAt: `${fixtureDate("2026-12-01")}T${hour}:30:00.000Z`,
         },
       ],
     });
@@ -186,14 +187,19 @@ describe("agenda planning and approval never enforce attendance capacity", () =>
       agendaScheduleProposalSchema.parse({
         expectedRevision: snapshot.revision,
         changes: [
-          { id: f.ids[0], startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T10:00:00.000Z", roomId: f.roomId },
+          {
+            id: f.ids[0],
+            startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+            endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+            roomId: f.roomId,
+          },
         ],
       }),
     );
     snapshot = await f.apply(f.proposal(snapshot, f.ids[0], f.otherRoomId));
     expect(snapshot.occurrences.find((item) => item.id === f.ids[0])).toMatchObject({
       roomId: f.otherRoomId,
-      startAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
     });
     expect(await queryAll(env.DB, "SELECT * FROM registrations ORDER BY id")).toEqual(registrations);
     expect(await queryAll(env.DB, "SELECT * FROM registration_day_attendance ORDER BY id")).toEqual(dayAttendance);
@@ -208,14 +214,18 @@ describe("agenda planning and approval never enforce attendance capacity", () =>
   it("places an unscheduled presenter already registered for the day", async () => {
     const f = await fixture(1, true);
     const saved = await f.apply(f.proposal(await f.read(), f.ids[1], f.roomId, "11"));
-    expect(saved.occurrences.find((item) => item.id === f.ids[1])!.startAt).toBe("2026-12-01T11:00:00.000Z");
+    expect(saved.occurrences.find((item) => item.id === f.ids[1])!.startAt).toBe(
+      fixtureDate("2026-12-01T11:00:00.000Z"),
+    );
     expect(await queryAll(env.DB, "SELECT * FROM agenda_session_participations")).toEqual([]);
   });
 
   it("accepts a new unregistered presenter on the overfull day and approves the agenda", async () => {
     const f = await fixture();
     const saved = await f.apply(f.proposal(await f.read(), f.ids[1], f.roomId, "11"));
-    expect(saved.occurrences.find((item) => item.id === f.ids[1])!.startAt).toBe("2026-12-01T11:00:00.000Z");
+    expect(saved.occurrences.find((item) => item.id === f.ids[1])!.startAt).toBe(
+      fixtureDate("2026-12-01T11:00:00.000Z"),
+    );
     const published = await f.approved(saved);
     expect(
       await queryAll(
@@ -246,7 +256,7 @@ describe("agenda planning and approval never enforce attendance capacity", () =>
     const saved = await f.apply(f.proposal(await f.read()));
     expect(saved.occurrences.find((item) => item.id === f.ids[0])).toMatchObject({
       capacity: 0,
-      startAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
     });
     await f.approved(saved);
   });
@@ -356,7 +366,7 @@ describe("draft session and room edits ignore event-day and room capacity", () =
       title: "Corrected draft session title",
       capacity: null,
       remoteCapacity: null,
-      startAt: "2026-12-01T09:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
       roomId: f.roomId,
     });
     expect(saved.rooms.find((room) => room.id === f.roomId)!.capacity).toBeNull();

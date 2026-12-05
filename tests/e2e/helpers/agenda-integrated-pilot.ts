@@ -41,6 +41,7 @@ import { sessionEditor } from "./agenda-actions";
 import { runRowAction } from "./data-table";
 import { sponsorEventSlug } from "./sponsor-live-fixture";
 import { agendaWorkspacePath } from "./agenda-workspace";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 export const pilotAgendaApi = `/api/v1/events/${sponsorEventSlug}/agenda`;
 /**
@@ -200,8 +201,8 @@ export async function preparePilotConference(staff: Page, speaker: PilotAccepted
     if (!room) throw new Error("Canonical room creation omitted the requested room");
     rooms.push(room.id);
   }
-  const startAt = dateTimeLocalToIso("2026-12-01T09:00", snapshot.timeZone);
-  const endAt = dateTimeLocalToIso("2026-12-01T10:00", snapshot.timeZone);
+  const startAt = dateTimeLocalToIso(fixtureDate("2026-12-01T09:00"), snapshot.timeZone);
+  const endAt = dateTimeLocalToIso(fixtureDate("2026-12-01T10:00"), snapshot.timeZone);
   const request = agendaImportSchema.parse({
     expectedRevision: snapshot.revision,
     source: "accepted_proposals",
@@ -241,8 +242,8 @@ export async function preparePilotConference(staff: Page, speaker: PilotAccepted
   expect(changed.status()).toBe(200);
   snapshot = agendaSnapshotSchema.parse(await changed.json());
   for (const [title, day, roomId] of [
-    [`Pilot parallel ${randomUUID()}`, "2026-12-01", rooms[1]],
-    [`Pilot day two ${randomUUID()}`, "2026-12-02", rooms[0]],
+    [`Pilot parallel ${randomUUID()}`, fixtureDate("2026-12-01"), rooms[1]],
+    [`Pilot day two ${randomUUID()}`, fixtureDate("2026-12-02"), rooms[0]],
   ] as const) {
     const response = await staff.request.post(`${pilotAgendaApi}/occurrences`, {
       data: agendaOccurrenceCreateSchema.parse({
@@ -330,7 +331,7 @@ export async function staffPilot(staff: Page, seniorUserId: string, info: TestIn
     name,
     roomId: null,
   }));
-  const shifts = ["2026-12-01", "2026-12-02"].map((day, index) => ({
+  const shifts = [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")].map((day, index) => ({
     id: `${prefix}-block-${index}`,
     name: `Pilot day ${index + 1} opening`,
     startAt: dateTimeLocalToIso(`${day}T10:00`, snapshot.timeZone),

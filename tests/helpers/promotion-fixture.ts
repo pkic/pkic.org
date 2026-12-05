@@ -7,6 +7,7 @@ import { agendaOccurrenceCreateSchema, agendaSnapshotSchema } from "../../assets
 import { seedEventAndAdmin } from "./context";
 import { createAdminSession } from "./auth";
 import { callApi } from "./app";
+import { fixtureDate } from "./fixture-calendar";
 
 /** A published session with its speaker (the seeded admin), a registered attendee, and their sessions. */
 export const eventBase = "/api/v1/events/pqc-2026";
@@ -31,8 +32,8 @@ export async function promotionFixture(withSecondSpeaker = false) {
       expectedRevision: 0,
       title: "Planning a quantum-safe migration",
       description: "A practical session abstract about inventory, deployment and operational controls.",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T09:30:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T09:30:00.000Z"),
       roomId: null,
       speakerUserIds: secondSpeaker ? [admin.id, secondSpeaker.id] : [admin.id],
     }),

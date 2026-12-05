@@ -13,6 +13,7 @@ import { queryAll } from "./helpers/context";
 import { insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="60" height="60" fill="#175"/></svg>';
@@ -175,7 +176,7 @@ describe("publication of existing public sponsor branding", () => {
   it.each([false, true])("uses the latest active event row, not any older listed tier: %s", async (newerActive) => {
     const f = await fixture("event");
     await env.DB.prepare(
-      "INSERT INTO sponsorships(id,sponsor_type,organization_id,event_id,tier,pipeline_stage,created_at,updated_at) VALUES(?,'event',?,?,'Unlisted',?,'2035-01-01T00:00:00.000Z','2035-01-01T00:00:00.000Z')",
+      `INSERT INTO sponsorships(id,sponsor_type,organization_id,event_id,tier,pipeline_stage,created_at,updated_at) VALUES(?,'event',?,?,'Unlisted',?,'${fixtureDate("2035-01-01T00:00:00.000Z")}','${fixtureDate("2035-01-01T00:00:00.000Z")}')`,
     )
       .bind(crypto.randomUUID(), f.organizationId, f.eventId, newerActive ? "active" : "new_inquiry")
       .run();
@@ -188,7 +189,7 @@ describe("publication of existing public sponsor branding", () => {
   it("checks separate event views when the newest row hides a different event", async () => {
     const f = await fixture("event");
     await env.DB.prepare(
-      "UPDATE sponsorships SET tier='Unlisted',updated_at='2035-01-01T00:00:00.000Z' WHERE organization_id=?",
+      `UPDATE sponsorships SET tier='Unlisted',updated_at='${fixtureDate("2035-01-01T00:00:00.000Z")}' WHERE organization_id=?`,
     )
       .bind(f.organizationId)
       .run();

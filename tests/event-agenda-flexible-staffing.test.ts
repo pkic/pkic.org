@@ -5,6 +5,7 @@ import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId: string, token: string, admin: string;
 const roomId = crypto.randomUUID();
 const people: string[] = Array.from({ length: 5 }, () => crypto.randomUUID());
@@ -39,8 +40,8 @@ function body(expectedRevision = 0) {
       {
         id: "opening",
         name: "Doors and opening",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId,
         roles: ["scanner", "mc"],
       },
@@ -146,7 +147,7 @@ describe("Normalized staffing roles and multi-person posts", () => {
   it("keeps headcount shortfalls advisory while mode and availability remain assignment constraints", async () => {
     const input = body();
     input.roleMembers[4].attendanceMode = "remote";
-    input.roleMembers[3].availableUntil = "2026-12-01T09:00:00.000Z";
+    input.roleMembers[3].availableUntil = fixtureDate("2026-12-01T09:00:00.000Z");
     expect((await request("/staffing", input)).status).toBe(200);
     const response = await request("/allocations", { expectedRevision: 1, seed: "limited", strategy: "balanced" });
     expect(response.status).toBe(200);

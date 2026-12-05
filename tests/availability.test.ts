@@ -8,6 +8,7 @@ import { apiStatusSchema } from "../assets/shared/schemas/availability";
 import { processPendingOutbox } from "../functions/_lib/email/outbox";
 import { dispatchScheduledJobs } from "../functions/_lib/services/scheduled-jobs/dispatcher";
 import type { Env } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 function paused(mode = "maintenance"): Env {
   return {
@@ -121,7 +122,7 @@ describe("availability across Worker entry points", () => {
     expect(getAvailability(environment, Date.parse(environment.MAINTENANCE_STARTS_AT)).mode).toBe("maintenance");
     expect(getAvailability(environment, Date.parse(environment.MAINTENANCE_ENDS_AT)).mode).toBe("normal");
     environment.SERVICE_MODE = "emergency";
-    expect(getAvailability(environment, Date.parse("2027-01-01T00:00:00Z")).mode).toBe("emergency");
+    expect(getAvailability(environment, Date.parse(fixtureDate("2027-01-01T00:00:00Z"))).mode).toBe("emergency");
     environment.SERVICE_MODE = "mistake";
     expect(getAvailability(environment).mode).toBe("emergency");
   });

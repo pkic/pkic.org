@@ -28,6 +28,7 @@ import { auditLogListQuerySchema } from "../assets/shared/schemas/audit-log";
 import { buildGlobalAuditLogPageQuery } from "../functions/_lib/services/audit-log-read";
 import { buildOffsetPageSql } from "../functions/_lib/db/pagination";
 import { listFilterOptionsResponseSchema } from "../assets/shared/schemas/list-filter-options";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function callAppGet(path: string, token: string): Promise<Response> {
   return app.fetch(
@@ -432,7 +433,7 @@ it("rejects SQL audit selections in every JSON-only writer before writing", asyn
   await resetDb();
   const details = selectAuditDetails("SELECT ?", ["sensitive internal SQL binding"]);
   const args = [env.DB, "system", null, "user_updated", "user", null, details] as const;
-  const at = "2026-11-07T00:00:00.000Z";
+  const at = fixtureDate("2026-11-07T00:00:00.000Z");
   const scope = { type: "user", id: "synthetic" };
   const writers = [
     () => serializeAuditDetails(details),

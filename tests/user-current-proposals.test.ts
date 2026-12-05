@@ -11,6 +11,7 @@ import { callApi } from "./helpers/app";
 import { createMemberSession } from "./helpers/auth";
 import { insertIndividualMember, insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function insertEvent(slug?: string): Promise<string> {
   const id = crypto.randomUUID();
@@ -41,8 +42,8 @@ async function insertProposal(
       overrides.status ?? "submitted",
       overrides.title ?? "A great talk",
       crypto.randomUUID(),
-      overrides.updatedAt ?? "2027-01-01T00:00:00.000Z",
-      overrides.updatedAt ?? "2027-01-01T00:00:00.000Z",
+      overrides.updatedAt ?? fixtureDate("2027-01-01T00:00:00.000Z"),
+      overrides.updatedAt ?? fixtureDate("2027-01-01T00:00:00.000Z"),
     )
     .run();
   await addProposalSpeaker(id, proposerUserId, "proposer");
@@ -129,11 +130,11 @@ describe("GET /api/v1/users/current/proposals", () => {
 
     const submittedProposal = await insertProposal(eventId, submitterId, {
       title: "Submitted by me",
-      updatedAt: "2027-01-01T00:00:00.000Z",
+      updatedAt: fixtureDate("2027-01-01T00:00:00.000Z"),
     });
     const speakingProposal = await insertProposal(eventId, outsiderId, {
       title: "I am a listed speaker",
-      updatedAt: "2027-06-01T00:00:00.000Z",
+      updatedAt: fixtureDate("2027-06-01T00:00:00.000Z"),
     });
     await addProposalSpeaker(speakingProposal, speakerId, "co_speaker");
     // Unrelated to either caller — must never appear for them.
@@ -200,10 +201,13 @@ describe("GET /api/v1/users/current/proposals", () => {
       `current-proposals-page-${crypto.randomUUID()}@example.test`,
     );
     const eventId = await insertEvent();
-    const first = await insertProposal(eventId, submitterId, { title: "First", updatedAt: "2027-01-01T00:00:00.000Z" });
+    const first = await insertProposal(eventId, submitterId, {
+      title: "First",
+      updatedAt: fixtureDate("2027-01-01T00:00:00.000Z"),
+    });
     const second = await insertProposal(eventId, submitterId, {
       title: "Second",
-      updatedAt: "2027-02-01T00:00:00.000Z",
+      updatedAt: fixtureDate("2027-02-01T00:00:00.000Z"),
     });
     const token = await createMemberSession(env.DB, submitterId, `current-proposals-page-${crypto.randomUUID()}`);
 

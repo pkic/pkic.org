@@ -20,6 +20,7 @@ import { activeIdentityIdForMember, ensureGroupMembershipCapacity } from "./help
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 import { createGroup } from "../functions/_lib/services/groups";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const BOARD_SLUG = "board";
 const DAY = 24 * 60 * 60 * 1000;
@@ -576,7 +577,10 @@ describe("governance rosters on groups", () => {
 
     const backwards = await call(admin.token, path, {
       method: "PATCH",
-      body: JSON.stringify({ startsAt: "2030-01-01T00:00:00.000Z", endsAt: "2029-01-01T00:00:00.000Z" }),
+      body: JSON.stringify({
+        startsAt: fixtureDate("2030-01-01T00:00:00.000Z"),
+        endsAt: fixtureDate("2029-01-01T00:00:00.000Z"),
+      }),
     });
     expect(backwards.status).toBe(400);
     expect(

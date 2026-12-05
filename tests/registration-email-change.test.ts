@@ -24,6 +24,7 @@ import { first, run } from "../functions/_lib/db/queries";
 import { getRegistrationByManageToken } from "../functions/_lib/services/registrations/queries";
 import { queueRegistrationStatusEmail } from "../functions/_lib/services/registrations/status-notifications";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function createRegistration(
   db: Parameters<typeof createRegistrationRaw>[0],
@@ -35,7 +36,7 @@ async function createRegistration(
     .bind(payload.event.id)
     .all<{ day_date: string }>()
     .then((result) => result.results);
-  const dayDate = day?.day_date ?? "2026-12-01";
+  const dayDate = day?.day_date ?? fixtureDate("2026-12-01");
   if (!day)
     await db
       .prepare("INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,?,?,?)")
@@ -308,7 +309,7 @@ describe("Registration Email Change", () => {
     it("keeps self-service attendance edits pending until email confirmation", async () => {
       const signingSecret = "test-signing-secret";
       const eventId = await createTestEvent();
-      const dayDate = "2026-12-01";
+      const dayDate = fixtureDate("2026-12-01");
       await run(
         env.DB,
         `INSERT INTO event_days

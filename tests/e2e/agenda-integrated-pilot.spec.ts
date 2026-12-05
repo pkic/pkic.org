@@ -81,6 +81,7 @@ import {
   releasePilotArchive,
 } from "./helpers/agenda-integrated-pilot";
 import { preparePilotSpeaker } from "./helpers/agenda-integrated-pilot-speaker";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 test.use({ actionTimeout: 30_000 });
 
@@ -256,7 +257,11 @@ test("one recurring meeting and conference retain the same actors through organi
     const placement = eventFormsResponseSchema.parse(await placementResponse.json());
     expect(placement.event.id).toBe(event.id);
     expect(placement.form).not.toBeNull();
-    expect(placement.eventDays.map((day) => day.dayDate)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect(placement.eventDays.map((day) => day.dayDate)).toEqual([
+      fixtureDate("2026-12-01"),
+      fixtureDate("2026-12-02"),
+      fixtureDate("2026-12-03"),
+    ]);
     for (const day of placement.eventDays)
       expect(day.attendanceOptions.map((option) => option.value)).toEqual(
         expect.arrayContaining(["in_person", "on_demand"]),

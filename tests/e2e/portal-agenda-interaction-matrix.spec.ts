@@ -15,6 +15,7 @@ import { agendaScheduleApplySchema } from "../../assets/shared/schemas/event-age
 import { formatTimeRangeInZone } from "../../assets/shared/format-date";
 import { runAgendaAction } from "./helpers/agenda-actions";
 import { initialsFrom } from "../../assets/shared/initials";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 for (const mode of ["keyboard", "touch", "pointer"] as const) {
   test.describe(`agenda ${mode} interaction`, () => {
@@ -165,7 +166,7 @@ for (const mode of ["keyboard", "touch", "pointer"] as const) {
         await expect(page.locator(".pk-agenda-editor__pointer-preview")).toHaveCount(1);
       }
       if (mode === "pointer") {
-        await slideEdge("Workshop room", "2027-09-10T10:00:00.000Z");
+        await slideEdge("Workshop room", fixtureDate("2027-09-10T10:00:00.000Z"));
         await expect(page.locator(".pk-agenda-editor__pointer-preview:not([hidden])")).toHaveCount(0);
         await page.mouse.up();
       } else {
@@ -179,7 +180,7 @@ for (const mode of ["keyboard", "touch", "pointer"] as const) {
       const candidateName = `End selected session at ${formatTimeRangeInZone(desiredEnd, undefined, "UTC")} in Main auditorium`;
       if (mode !== "pointer") {
         await setStep("1");
-        await expect(endTarget("2027-09-10T09:57:00.000Z", "Main auditorium")).toBeEnabled();
+        await expect(endTarget(fixtureDate("2027-09-10T09:57:00.000Z"), "Main auditorium")).toBeEnabled();
         await setStep("15");
       }
       // A single-session resize is the guarded command itself: it is applied directly, with no review round trip.

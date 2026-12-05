@@ -42,6 +42,7 @@ import { outboxIdForOperation, prepareQueueEmailStatement } from "../functions/_
 import { emailPlainText, resolveEmailTemplateData } from "../functions/_lib/email/plain-text";
 import { registrationIdentityChangeSchema } from "../assets/shared/schemas/registration-identity";
 import { recordPersonalAddressAnswer } from "./helpers/account-organization";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let registrationEnvironment: Env;
 
@@ -346,7 +347,7 @@ describe("registration representation changes", () => {
   it("leaves the representation unchanged when registration details are invalid", async () => {
     const f = await setupChange();
     const response = await change(f, f.personalId, f.token, f.identityId, f.path, {
-      dayAttendance: [{ dayDate: "2026-11-30", attendanceType: "unavailable" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-11-30"), attendanceType: "unavailable" }],
     });
     expect(response.status).toBe(400);
     expect((await getRegistrationById(env.DB, f.registrationId)).registration_identity_id).toBe(f.identityId);
@@ -490,7 +491,7 @@ beforeEach(async () => {
 async function fixture(withMembership = true) {
   const { eventId } = await seedEventAndAdmin(env.DB);
   await env.DB.prepare(
-    "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-11-30',?,?)",
+    `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-11-30")}',?,?)`,
   )
     .bind(crypto.randomUUID(), eventId, new Date().toISOString(), new Date().toISOString())
     .run();
@@ -512,7 +513,7 @@ async function fixture(withMembership = true) {
   const body = registrationCreateSchema.parse({
     email,
     identityId,
-    dayAttendance: [{ dayDate: "2026-11-30", attendanceType: "virtual" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-11-30"), attendanceType: "virtual" }],
     sourceType: "direct",
     consents: [
       { termKey: "privacy-policy", version: "v1" },
@@ -618,7 +619,9 @@ async function expectNoRegistrationEffects(userId: string) {
 describe("explicit event identity selection", () => {
   it("refuses an unsupported stored event start before committing registration effects", async () => {
     const f = await fixture();
-    await env.DB.prepare("UPDATE events SET starts_at=? WHERE slug='pqc-2026'").bind("2026-12-01T09:00:00+01:00").run();
+    await env.DB.prepare("UPDATE events SET starts_at=? WHERE slug='pqc-2026'")
+      .bind(`${fixtureDate("2026-12-01T09:00:00")}+01:00`)
+      .run();
     const response = await register(f.body, f.token);
     expect(response.status).toBe(500);
     await expectNoRegistrationEffects(f.userId);
@@ -875,7 +878,7 @@ describe("explicit event identity selection", () => {
     await env.DB.prepare(
       `INSERT INTO event_days
       (id, event_id, day_date, in_person_capacity, sort_order, created_at, updated_at)
-      VALUES (?, ?, '2026-12-01', 1, 0, ?, ?)`,
+      VALUES (?, ?, '${fixtureDate("2026-12-01")}', 1, 0, ?, ?)`,
     )
       .bind(crypto.randomUUID(), event.id, nowIso(), nowIso())
       .run();
@@ -883,7 +886,7 @@ describe("explicit event identity selection", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: holderId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       signingSecret: env.INTERNAL_SIGNING_SECRET!,
       verifiedIdentity: { userId: holderId },
@@ -892,7 +895,7 @@ describe("explicit event identity selection", () => {
     const response = await register(
       registrationCreateSchema.parse({
         ...f.body,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       }),
       f.token,
     );

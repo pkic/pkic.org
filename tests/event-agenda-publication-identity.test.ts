@@ -12,6 +12,7 @@ import { addRepresentative, insertOrganization, seedOrganizationAggregate } from
 import { seedApprovedSessionAppearances } from "./helpers/agenda-appearances";
 import { createAgendaOccurrence } from "../functions/_lib/services/event-agenda/mutations";
 import { prepareRepresentationEligibility } from "../functions/_lib/services/event-agenda/representation-eligibility";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 async function fixture(historical = false) {
@@ -31,7 +32,7 @@ async function fixture(historical = false) {
     )
       .bind(eventId)
       .run();
-  const startAt = historical ? "2023-12-01T10:00:00.000Z" : "2026-12-01T10:00:00.000Z";
+  const startAt = historical ? "2023-12-01T10:00:00.000Z" : fixtureDate("2026-12-01T10:00:00.000Z");
   const agenda = await createAgendaOccurrence(
     env.DB,
     eventId,
@@ -42,7 +43,7 @@ async function fixture(historical = false) {
       visibility: "public",
       roomId: null,
       startAt,
-      endAt: historical ? "2023-12-01T11:00:00.000Z" : "2026-12-01T11:00:00.000Z",
+      endAt: historical ? "2023-12-01T11:00:00.000Z" : fixtureDate("2026-12-01T11:00:00.000Z"),
       speakerUserIds: [userId],
     }),
   );
@@ -97,8 +98,8 @@ describe("publication identity lifecycle", () => {
       await env.DB.prepare(`UPDATE identities SET ${change} WHERE id=?`)
         .bind(
           ...(column === "blocked_at"
-            ? ["2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z"]
-            : ["2026-11-01T00:00:00.000Z"]),
+            ? [fixtureDate("2026-11-01T00:00:00.000Z"), fixtureDate("2026-11-01T00:00:00.000Z")]
+            : [fixtureDate("2026-11-01T00:00:00.000Z")]),
           f.identityId,
         )
         .run();
@@ -167,7 +168,7 @@ describe("publication identity lifecycle", () => {
     ]);
     const before = await env.DB.prepare("SELECT first_name FROM users WHERE id=?").bind(f.userId).first("first_name");
     await env.DB.prepare(
-      "UPDATE identities SET ended_at='2026-11-01T00:00:00.000Z',blocked_at='2026-11-01T00:00:00.000Z' WHERE id=?",
+      `UPDATE identities SET ended_at='${fixtureDate("2026-11-01T00:00:00.000Z")}',blocked_at='${fixtureDate("2026-11-01T00:00:00.000Z")}' WHERE id=?`,
     )
       .bind(f.identityId)
       .run();

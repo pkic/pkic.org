@@ -4,6 +4,7 @@ import type { DatabaseLike, StatementLike } from "../functions/_lib/types";
 import { recoverInviteLinksByEmail } from "../functions/_lib/services/invite-link-recovery";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const recipientEmail = "bounded-recovery@example.test";
 
@@ -12,7 +13,7 @@ function eventInsert(eventId: string, index: number): StatementLike {
     `INSERT INTO events (
      id, slug, name, timezone, starts_at, ends_at, capacity_in_person,
        registration_mode, invite_limit_attendee, settings_json, created_at, updated_at
-     ) VALUES (?, ?, ?, 'UTC', '2027-12-01T08:00:00.000Z', '2027-12-01T18:00:00.000Z',
+     ) VALUES (?, ?, ?, 'UTC', '${fixtureDate("2027-12-01T08:00:00.000Z")}', '${fixtureDate("2027-12-01T18:00:00.000Z")}',
                NULL, 'invite_or_open', 5, '{}', datetime('now'), datetime('now'))`,
   ).bind(eventId, `recovery-event-${index}`, `Recovery Event ${index}`);
 }
@@ -34,7 +35,7 @@ function inviteInsert(
     recipientEmail,
     crypto.randomUUID(),
     status,
-    "2027-11-30T08:00:00.000Z",
+    fixtureDate("2027-11-30T08:00:00.000Z"),
     createdAt,
     createdAt,
   );
@@ -177,7 +178,7 @@ describe("invite link recovery service", () => {
       async batch(statements) {
         if (!changed) {
           changed = true;
-          await env.DB.prepare("UPDATE events SET ends_at = '2027-11-01T00:00:00.000Z' WHERE id = ?")
+          await env.DB.prepare(`UPDATE events SET ends_at = '${fixtureDate("2027-11-01T00:00:00.000Z")}' WHERE id = ?`)
             .bind(eventId)
             .run();
         }

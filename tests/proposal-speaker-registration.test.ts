@@ -15,6 +15,7 @@ import { finalizeProposalDecision } from "../functions/_lib/services/proposals";
 import { eventProposalsResponseSchema } from "../assets/shared/schemas/event-proposals";
 import { eventSpeakersResponseSchema } from "../assets/shared/schemas/event-speakers";
 import { proposalSpeakersResponseSchema } from "../assets/shared/schemas/proposal-speakers";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("accepted proposal speaker registration", () => {
   let eventId: string;
@@ -25,8 +26,8 @@ describe("accepted proposal speaker registration", () => {
     ({ eventId, adminUserId, adminSessionToken } = await setupProposalSpeakerCapacityWorkflow());
     await env.DB.prepare(
       `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-      VALUES ('speaker-day-one', ?, '2026-12-01', 'Conference', 1, 0, '2026-09-30T00:00:00.000Z', '2026-09-30T00:00:00.000Z'),
-             ('speaker-day-two', ?, '2026-12-02', 'Workshop', 1, 1, '2026-09-30T00:00:00.000Z', '2026-09-30T00:00:00.000Z')`,
+      VALUES ('speaker-day-one', ?, '${fixtureDate("2026-12-01")}', 'Conference', 1, 0, '2026-09-30T00:00:00.000Z', '2026-09-30T00:00:00.000Z'),
+             ('speaker-day-two', ?, '${fixtureDate("2026-12-02")}', 'Workshop', 1, 1, '2026-09-30T00:00:00.000Z', '2026-09-30T00:00:00.000Z')`,
     )
       .bind(eventId, eventId)
       .run();
@@ -59,7 +60,7 @@ describe("accepted proposal speaker registration", () => {
     const { registration } = await createRegistration(env.DB, {
       event: { id: eventId },
       userId: coSpeakerUserId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       signingSecret: "test-signing-secret",
     });
@@ -212,7 +213,7 @@ describe("accepted proposal speaker registration", () => {
     const { registration } = await createRegistration(env.DB, {
       event: { id: eventId },
       userId: coSpeakerUserId,
-      dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" }],
       sourceType: "public",
       customAnswersJson: '{"diet":"vegetarian"}',
     });
@@ -247,7 +248,7 @@ describe("accepted proposal speaker registration", () => {
       userId: coSpeakerUserId,
       sourceType: "public",
       customAnswersJson: '{"diet":"vegetarian"}',
-      dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" }],
     });
     await env.DB.prepare("UPDATE registrations SET status = 'cancelled' WHERE id = ?").bind(registration.id).run();
     await accept(proposalId);
@@ -285,7 +286,7 @@ describe("accepted proposal speaker registration", () => {
           event: { id: eventId },
           userId: coSpeakerUserId,
           sourceType: "public",
-          dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" }],
         }),
     );
     await expect(
@@ -318,7 +319,7 @@ describe("accepted proposal speaker registration", () => {
     const { registration } = await createRegistration(env.DB, {
       event: { id: eventId },
       userId: coSpeakerUserId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "public",
     });
     await env.DB.prepare("DELETE FROM registration_day_attendance WHERE registration_id = ?")
@@ -339,7 +340,7 @@ describe("accepted proposal speaker registration", () => {
     const { registration } = await createRegistration(env.DB, {
       event: { id: eventId },
       userId: coSpeakerUserId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "public",
     });
     await env.DB.prepare(

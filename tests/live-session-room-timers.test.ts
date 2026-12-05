@@ -9,6 +9,7 @@ import { LIVE_FIELD_THEME_DEFAULT } from "../assets/shared/live-graphic-theme";
 import { LiveRoomSql } from "../functions/_lib/services/live-session/room-sql";
 import { LiveRoomStore } from "../functions/_lib/services/live-session/room-store";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const f = createLiveRoomFixture();
 
@@ -309,7 +310,7 @@ describe("live room timers", () => {
         change: null,
       };
       upsert("timers", [
-        { ...stored, id: "session", kind: "session", running: true, anchorAt: "2026-12-01T10:00:00.000Z" },
+        { ...stored, id: "session", kind: "session", running: true, anchorAt: fixtureDate("2026-12-01T10:00:00.000Z") },
         {
           ...stored,
           id: "pitch",

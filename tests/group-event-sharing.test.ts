@@ -53,6 +53,7 @@ import { userRecordColumns, type UserRecord } from "../functions/_lib/services/u
 import { resetDb } from "./helpers/reset-db";
 import { seedPersona } from "./personas/seed";
 import { queryAll } from "./helpers/context";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 interface Fixture {
   admin: UserBackedAuthAdmin;
@@ -130,7 +131,7 @@ async function createFixture(): Promise<Fixture> {
       memberEligibility: "shared_groups",
       guestPolicy: "public_registration",
     },
-    startsAt: "2027-01-10T10:00:00.000Z",
+    startsAt: fixtureDate("2027-01-10T10:00:00.000Z"),
     recurrenceRule: "FREQ=WEEKLY;COUNT=2",
     timezone: "Europe/Amsterdam",
     durationMinutes: 60,
@@ -141,7 +142,7 @@ async function createFixture(): Promise<Fixture> {
     .bind(JSON.stringify(["https://example.test/workshop"]), series.eventId)
     .run();
   await env.DB.prepare(
-    "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2027-01-10',?,?)",
+    `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2027-01-10")}',?,?)`,
   )
     .bind(crypto.randomUUID(), series.eventId, new Date().toISOString(), new Date().toISOString())
     .run();
@@ -229,7 +230,7 @@ describe("group event sharing", () => {
           memberEligibility: "owner_group" as const,
           guestPolicy: "occurrence_invitation" as const,
         },
-        startsAt: "2027-01-10T10:00:00.000Z",
+        startsAt: fixtureDate("2027-01-10T10:00:00.000Z"),
         recurrenceRule: "FREQ=WEEKLY;COUNT=2",
         timezone: "UTC",
         durationMinutes: 60,
@@ -278,14 +279,22 @@ describe("group event sharing", () => {
           .all()
       ).results;
     }
-    expect(await rows("2027-01-10T10:30:00.000Z", "2027-01-10T10:45:00.000Z")).toHaveLength(1);
-    expect(await rows("2027-01-10T11:00:00.000Z", "2027-01-10T12:00:00.000Z")).toHaveLength(0);
-    expect(await rows("2027-01-10T09:00:00.000Z", "2027-01-10T10:00:00.000Z")).toHaveLength(0);
-    expect(eventOccurrencesListQuerySchema.safeParse({ overlapsFrom: "2027-01-10T09:00:00.000Z" }).success).toBe(false);
+    expect(await rows(fixtureDate("2027-01-10T10:30:00.000Z"), fixtureDate("2027-01-10T10:45:00.000Z"))).toHaveLength(
+      1,
+    );
+    expect(await rows(fixtureDate("2027-01-10T11:00:00.000Z"), fixtureDate("2027-01-10T12:00:00.000Z"))).toHaveLength(
+      0,
+    );
+    expect(await rows(fixtureDate("2027-01-10T09:00:00.000Z"), fixtureDate("2027-01-10T10:00:00.000Z"))).toHaveLength(
+      0,
+    );
+    expect(
+      eventOccurrencesListQuerySchema.safeParse({ overlapsFrom: fixtureDate("2027-01-10T09:00:00.000Z") }).success,
+    ).toBe(false);
     expect(
       eventOccurrencesListQuerySchema.safeParse({
-        overlapsFrom: "2027-01-10T10:00:00.000Z",
-        overlapsTo: "2027-01-10T09:00:00.000Z",
+        overlapsFrom: fixtureDate("2027-01-10T10:00:00.000Z"),
+        overlapsTo: fixtureDate("2027-01-10T09:00:00.000Z"),
       }).success,
     ).toBe(false);
   });
@@ -294,7 +303,7 @@ describe("group event sharing", () => {
     const fixture = await createFixture();
     const occurrenceId = crypto.randomUUID();
     await env.DB.prepare(
-      `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '2027-01-10T10:00:00.000Z'`,
+      `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '${fixtureDate("2027-01-10T10:00:00.000Z")}'`,
     )
       .bind(occurrenceId, fixture.seriesId)
       .run();
@@ -563,7 +572,7 @@ describe("group event sharing", () => {
     const confirmationId = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare(
-        `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '2027-01-10T10:00:00.000Z'`,
+        `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '${fixtureDate("2027-01-10T10:00:00.000Z")}'`,
       ).bind(occurrenceId, fixture.seriesId),
       env.DB.prepare(
         `INSERT INTO event_occurrence_join_confirmations
@@ -716,7 +725,7 @@ describe("group event sharing", () => {
     const fixture = await createFixture();
     const occurrenceId = crypto.randomUUID();
     await env.DB.prepare(
-      `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '2027-01-10T10:00:00.000Z'`,
+      `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '${fixtureDate("2027-01-10T10:00:00.000Z")}'`,
     )
       .bind(occurrenceId, fixture.seriesId)
       .run();
@@ -729,7 +738,7 @@ describe("group event sharing", () => {
       {
         email: `list-race-${crypto.randomUUID()}@example.test`,
         name: "List Race Guest",
-        expiresAt: "2027-01-10T10:30:00.000Z",
+        expiresAt: fixtureDate("2027-01-10T10:30:00.000Z"),
       },
       "https://app.test",
     );
@@ -798,7 +807,7 @@ describe("group event sharing", () => {
     const fixture = await createFixture();
     const occurrenceId = crypto.randomUUID();
     await env.DB.prepare(
-      `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '2027-01-10T10:00:00.000Z'`,
+      `UPDATE event_occurrences SET id = ? WHERE series_id = ? AND starts_at = '${fixtureDate("2027-01-10T10:00:00.000Z")}'`,
     )
       .bind(occurrenceId, fixture.seriesId)
       .run();
@@ -838,7 +847,7 @@ describe("group event sharing", () => {
     const managedSeries = (await managedUpdate.json<{ series: { updatedAt: string } }>()).series;
     const materialized = await authenticatedRequest(fixture.leaderToken, `${seriesPath}/materialize`, {
       method: "POST",
-      body: JSON.stringify({ through: "2027-01-24T10:00:00.000Z", maxOccurrences: 10 }),
+      body: JSON.stringify({ through: fixtureDate("2027-01-24T10:00:00.000Z"), maxOccurrences: 10 }),
     });
     expect(materialized.status, await materialized.clone().text()).toBe(200);
     expect(await materialized.json()).toMatchObject({ created: 0, existing: 2 });
@@ -967,7 +976,7 @@ describe("group event sharing", () => {
     );
     await expect(
       materializeSeriesOccurrences(racingMaterializeDb, fixture.leader, fixture.granteeId, fixture.seriesId, {
-        through: "2027-01-24T10:00:00.000Z",
+        through: fixtureDate("2027-01-24T10:00:00.000Z"),
         maxOccurrences: 10,
       }),
     ).rejects.toMatchObject({ code: "EVENT_MANAGEMENT_CONTEXT_CHANGED" });
@@ -1008,7 +1017,7 @@ describe("group event sharing", () => {
       method: "POST",
       body: JSON.stringify({
         email: "someone-else@example.test",
-        dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+        dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
         consents: [{ termKey: "meeting-terms", version: "1" }],
       }),
     });
@@ -1017,7 +1026,7 @@ describe("group event sharing", () => {
     const registered = await authenticatedRequest(fixture.memberToken, path, {
       method: "POST",
       body: JSON.stringify({
-        dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+        dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
         consents: [{ termKey: "meeting-terms", version: "1" }],
       }),
     });
@@ -1131,7 +1140,7 @@ describe("group event sharing", () => {
   it("rolls back the canonical group adapter when grant, membership, or ownership changes before commit", async () => {
     const fixture = await createFixture();
     const input = {
-      dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
       consents: [{ termKey: "meeting-terms", version: "1" }],
     };
     const viewer = { userId: fixture.memberId };
@@ -1226,7 +1235,7 @@ describe("group event sharing", () => {
     const fixture = await createFixture();
     const groupPath = `/api/v1/groups/${fixture.granteeId}/events/${fixture.eventId}/registrations`;
     const payload = {
-      dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
       consents: [{ termKey: "meeting-terms", version: "1" }],
     };
     const ungranted = await authenticatedRequest(fixture.memberToken, groupPath, {
@@ -1329,7 +1338,7 @@ describe("group event sharing", () => {
       {
         method: "POST",
         body: JSON.stringify({
-          dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
           consents: [{ termKey: "not-an-active-term", version: "1" }],
         }),
       },
@@ -1343,7 +1352,7 @@ describe("group event sharing", () => {
       {
         method: "POST",
         body: JSON.stringify({
-          dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
           customAnswers: { global_only: "must not be accepted" },
           consents: [{ termKey: "meeting-terms", version: "1" }],
         }),
@@ -1373,7 +1382,7 @@ describe("group event sharing", () => {
       {
         method: "POST",
         body: JSON.stringify({
-          dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
           customAnswers: { global_only: "exact placement" },
           consents: [{ termKey: "meeting-terms", version: "1" }],
         }),
@@ -1399,7 +1408,7 @@ describe("group event sharing", () => {
       {
         method: "POST",
         body: JSON.stringify({
-          dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
           customAnswers: { global_only: "Hugo compatibility" },
           consents: [{ termKey: "meeting-terms", version: "1" }],
         }),
@@ -1421,7 +1430,7 @@ describe("group event sharing", () => {
     });
     const payload = {
       email: fixture.memberEmail,
-      dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
       consents: [{ termKey: "meeting-terms", version: "1" }],
     };
     const buildOptions = async () => {
@@ -1519,7 +1528,7 @@ describe("group event sharing", () => {
       {
         method: "POST",
         body: JSON.stringify({
-          dayAttendance: [{ dayDate: "2027-01-10", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2027-01-10"), attendanceType: "virtual" }],
           consents: [{ termKey: "meeting-terms", version: "1" }],
         }),
       },

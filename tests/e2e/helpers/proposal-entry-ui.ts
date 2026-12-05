@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { eventFormsResponseSchema } from "../../../assets/shared/schemas/forms";
 import { PROPOSAL_EVENT_SLUG } from "./proposals";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 /** Field announces its canonical required suffix as part of the label. */
 export function fieldLabel(label: string): RegExp {
@@ -31,7 +32,7 @@ export async function answerRequiredProposalFields(page: Page): Promise<void> {
       await page.getByRole("checkbox", { name: option.label, exact: true }).check();
     else if (field.fieldType === "boolean") await control.check();
     else if (field.fieldType === "number") await control.fill("1");
-    else if (field.fieldType === "date") await control.fill("2026-12-01");
+    else if (field.fieldType === "date") await control.fill(fixtureDate("2026-12-01"));
     else if (field.fieldType === "email") await control.fill("fixture@example.test");
     else if (field.fieldType === "url") await control.fill("https://example.test/fixture");
     else await control.fill("Purpose-created browser fixture.");

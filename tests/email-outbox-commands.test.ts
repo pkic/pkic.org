@@ -12,6 +12,7 @@ import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
 import { seedPersona } from "./personas/seed";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const workerEnv = env as unknown as Env;
 
@@ -134,7 +135,7 @@ describe("canonical email-outbox commands", () => {
   });
 
   it("refuses an outbox id that is not a database id before writing the row", async () => {
-    const operationKey = `waitlist-offer:${eventId}:registration:day:2026-12-01T00:00:00.000Z`;
+    const operationKey = `waitlist-offer:${eventId}:registration:day:${fixtureDate("2026-12-01T00:00:00.000Z")}`;
     await expect(
       queueEmail(env.DB, {
         outboxId: operationKey,

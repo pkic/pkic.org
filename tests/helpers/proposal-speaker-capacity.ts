@@ -17,6 +17,7 @@ import {
 import { findOrCreateUser } from "../../functions/_lib/services/users";
 import { issueDatabaseCapability } from "../../functions/_lib/services/capability-links";
 import { createGroup } from "../../functions/_lib/services/groups";
+import { fixtureDate } from "./fixture-calendar";
 
 /** Keep mounted fixture effects inside the request lifetime before another test can reset its data. */
 export function requestProposalSpeakerCapacity(request: Request): Promise<Response> {
@@ -159,7 +160,7 @@ export async function seedAcceptedSpeakerRegistration(input: {
   const event = await getEventBySlug(env.DB, "pqc-2026");
   await env.DB.prepare(
     `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-     VALUES ('speaker-capacity-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+     VALUES ('speaker-capacity-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
   )
     .bind(input.eventId)
     .run();
@@ -171,7 +172,7 @@ export async function seedAcceptedSpeakerRegistration(input: {
   const holderRegistration = await createRegistrationService(env.DB, {
     event,
     userId: holder.id,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "direct",
     confirmationTtlHours: 48,
     signingSecret: env.INTERNAL_SIGNING_SECRET!,
@@ -187,7 +188,7 @@ export async function seedAcceptedSpeakerRegistration(input: {
   const speakerRegistration = await createRegistrationService(env.DB, {
     event,
     userId: input.speakerUserId,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "direct",
     confirmationTtlHours: 48,
     signingSecret: env.INTERNAL_SIGNING_SECRET!,
@@ -207,7 +208,7 @@ export async function seedPendingSpeakerRegistration(input: {
   const event = await getEventBySlug(env.DB, "pqc-2026");
   await env.DB.prepare(
     `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-     VALUES ('speaker-capacity-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+     VALUES ('speaker-capacity-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
   )
     .bind(input.eventId)
     .run();
@@ -219,7 +220,7 @@ export async function seedPendingSpeakerRegistration(input: {
   const holderRegistration = await createRegistrationService(env.DB, {
     event,
     userId: holder.id,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "direct",
     confirmationTtlHours: 48,
     signingSecret: env.INTERNAL_SIGNING_SECRET!,
@@ -232,7 +233,7 @@ export async function seedPendingSpeakerRegistration(input: {
   const speakerRegistration = await createRegistrationService(env.DB, {
     event,
     userId: input.speakerUserId,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "direct",
     confirmationTtlHours: 48,
     signingSecret: env.INTERNAL_SIGNING_SECRET!,

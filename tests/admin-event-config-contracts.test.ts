@@ -18,6 +18,7 @@ import {
 } from "../assets/shared/schemas/event-configuration";
 import { openapi } from "../functions/http-router";
 import type { DatabaseLike } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function setupAdmin(): Promise<string> {
   await seedEventAndAdmin(env.DB);
@@ -325,7 +326,7 @@ describe("admin event configuration OpenAPI boundaries", () => {
         configuration: {
           days: [
             {
-              date: "2026-12-01",
+              date: fixtureDate("2026-12-01"),
               label: "Conference day",
               startTime: "09:00",
               endTime: "17:00",
@@ -341,7 +342,7 @@ describe("admin event configuration OpenAPI boundaries", () => {
     const listed = await call(reader.token, "/api/v1/events/pqc-2026/days");
     expect(listed.status).toBe(200);
     expect(eventDaysManagementResponseSchema.parse(await listed.json()).days).toEqual([
-      expect.objectContaining({ date: "2026-12-01", label: "Conference day", attendanceCounts: {} }),
+      expect.objectContaining({ date: fixtureDate("2026-12-01"), label: "Conference day", attendanceCounts: {} }),
     ]);
 
     const stale = await call(writer.token, "/api/v1/events/pqc-2026/days", {
@@ -371,7 +372,7 @@ describe("admin event configuration OpenAPI boundaries", () => {
         configuration: {
           days: [
             {
-              date: "2026-12-02",
+              date: fixtureDate("2026-12-02"),
               label: "Must not persist",
               attendanceOptions: [],
             },
@@ -387,7 +388,7 @@ describe("admin event configuration OpenAPI boundaries", () => {
         "SELECT day_date, label FROM event_days WHERE event_id = ? ORDER BY day_date",
         [eventId],
       ),
-    ).toEqual([{ day_date: "2026-12-01", label: "Conference day" }]);
+    ).toEqual([{ day_date: fixtureDate("2026-12-01"), label: "Conference day" }]);
   });
 
   it("rolls back event sponsor tiers and audit when the scoped write grant is revoked before commit", async () => {

@@ -6,8 +6,9 @@ import { createAdminSession } from "./helpers/auth";
 import { seedEventAndAdmin } from "./helpers/context";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
-const at = "2026-12-01T12:00:00.000Z";
+const at = fixtureDate("2026-12-01T12:00:00.000Z");
 let eventId: string, adminId: string, token: string;
 let keynote: string, panel: string, workshop: string, silent: string, elsewhere: string;
 
@@ -66,15 +67,15 @@ describe("Session popularity report", () => {
          VALUES(?,'other-2026','Other event','UTC','content/events/other/_index.md','invite_or_open','{}',datetime('now'),datetime('now'))`,
       ).bind(otherEvent),
       ...[
-        [keynote, eventId, "Keynote: the road ahead", "2026-12-01T09:00:00.000Z"],
-        [panel, eventId, "Panel on agility", "2026-12-01T11:00:00.000Z"],
-        [workshop, eventId, "Hands-on workshop", "2026-12-01T14:00:00.000Z"],
-        [silent, eventId, "Silent session", "2026-12-01T16:00:00.000Z"],
-        [elsewhere, otherEvent, "Elsewhere", "2026-12-01T09:00:00.000Z"],
+        [keynote, eventId, "Keynote: the road ahead", fixtureDate("2026-12-01T09:00:00.000Z")],
+        [panel, eventId, "Panel on agility", fixtureDate("2026-12-01T11:00:00.000Z")],
+        [workshop, eventId, "Hands-on workshop", fixtureDate("2026-12-01T14:00:00.000Z")],
+        [silent, eventId, "Silent session", fixtureDate("2026-12-01T16:00:00.000Z")],
+        [elsewhere, otherEvent, "Elsewhere", fixtureDate("2026-12-01T09:00:00.000Z")],
       ].map(([id, owner, title, startAt]) =>
         env.DB.prepare(
           "INSERT INTO event_agenda_occurrences(id,event_id,title,start_at,end_at) VALUES(?,?,?,?,?)",
-        ).bind(id, owner, title, startAt, "2026-12-01T18:00:00.000Z"),
+        ).bind(id, owner, title, startAt, fixtureDate("2026-12-01T18:00:00.000Z")),
       ),
       ...reactions(eventId, keynote, { applause: 40, love: 5, thumbs_up: 10, retired_reaction: 99 }),
       ...reactions(eventId, panel, { applause: 12, laugh: 30, mind_blown: 2 }),
@@ -103,7 +104,7 @@ describe("Session popularity report", () => {
     expect(result.sessions[0]).toEqual({
       occurrenceId: keynote,
       title: "Keynote: the road ahead",
-      startAt: "2026-12-01T09:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
       reactions: [
         { reaction: "applause", total: 40 },
         { reaction: "love", total: 5 },

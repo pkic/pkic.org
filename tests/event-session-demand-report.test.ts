@@ -16,6 +16,7 @@ import { resetDb } from "./helpers/reset-db";
 import { mutateBeforeNextBatch, mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { profileD1Flow } from "./helpers/d1-flow-profile";
 import type { UserBackedAuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let eventId: string, actor: UserBackedAuthAdmin, token: string;
 let alpha: string, beta: string, unscheduled: string, draft: string, roomA: string, roomB: string;
@@ -97,8 +98,8 @@ describe("Published session favorites and capacity demand report", () => {
       {
         id: alpha,
         title: "=Planning favorites",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: roomA,
         additionalRoomIds: [roomB],
         admissionPolicy: "reservation",
@@ -110,8 +111,8 @@ describe("Published session favorites and capacity demand report", () => {
       {
         id: beta,
         title: "Night approval",
-        startAt: "2026-12-01T23:30:00.000Z",
-        endAt: "2026-12-02T00:30:00.000Z",
+        startAt: fixtureDate("2026-12-01T23:30:00.000Z"),
+        endAt: fixtureDate("2026-12-02T00:30:00.000Z"),
         roomId: roomA,
         additionalRoomIds: [],
         admissionPolicy: "approval",
@@ -226,7 +227,7 @@ describe("Published session favorites and capacity demand report", () => {
     expect(first.page).toEqual({ limit: 1, offset: 0, total: 6, hasMore: true });
     const second = await report("?sort=-preferences&limit=1&offset=1");
     expect(second.sessions[0]).toMatchObject({ occurrenceId: alpha, attendanceMode: "remote" });
-    const localDay = await report("?dayDate=2026-12-02&attendanceMode=physical");
+    const localDay = await report(`?dayDate=${fixtureDate("2026-12-02")}&attendanceMode=physical`);
     expect(localDay.sessions.map((row) => row.occurrenceId)).toEqual([beta]);
     const room = await report(`?roomId=${roomB}&admissionPolicy=reservation&accessPolicy=invitation&q=PLANNING`);
     expect(room.sessions).toHaveLength(1);

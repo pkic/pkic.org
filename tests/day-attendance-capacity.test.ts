@@ -29,6 +29,7 @@ import { projectAttendeeDayState } from "../functions/_lib/services/event-email-
 import { buildAttendanceEmailData } from "../functions/_lib/utils/attendance";
 import type { EventDayRecord } from "../functions/_lib/services/event-days";
 import { countRegisteredByEventDay, resolveAttendanceOptions } from "../functions/_lib/services/event-days";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("day attendance capacity", () => {
   beforeEach(async () => {
@@ -53,7 +54,7 @@ describe("day attendance capacity", () => {
     const day: EventDayRecord = {
       id: "tiny-remainder-day",
       event_id: "synthetic-event",
-      day_date: "2027-09-01",
+      day_date: fixtureDate("2027-09-01"),
       label: "Day one",
       starts_at: null,
       ends_at: null,
@@ -67,7 +68,7 @@ describe("day attendance capacity", () => {
   });
   it("enforces capacity separately for every configured attendance option", async () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
-    const date = "2026-12-01";
+    const date = fixtureDate("2026-12-01");
     const options = [
       { value: "moon_base", label: "Moon base", accessMode: "physical", capacity: 1 },
       { value: "satellite_hub", label: "Satellite hub", accessMode: "physical", capacity: 1 },
@@ -125,7 +126,7 @@ describe("day attendance capacity", () => {
       await env.DB.prepare(
         `SELECT ${registrationDaySessionAccessSql("r", "?")} AS access FROM registrations r WHERE r.id = ?`,
       )
-        .bind("2030-01-01", noDayRegistration)
+        .bind(fixtureDate("2030-01-01"), noDayRegistration)
         .first(),
     ).toEqual({ access: "none" });
     expect(await sessionAccess(moonFirst.registration.id)).toEqual({ access: "in_person" });
@@ -249,7 +250,7 @@ describe("day attendance capacity", () => {
     const secondUser = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO event_days (id,event_id,day_date,attendance_options_json,sort_order,created_at,updated_at)
-        VALUES ('custom-offer-race',?,'2026-12-01',?,1,datetime('now'),datetime('now'))`).bind(
+        VALUES ('custom-offer-race',?,'${fixtureDate("2026-12-01")}',?,1,datetime('now'),datetime('now'))`).bind(
         eventId,
         JSON.stringify([
           { value: "moon", label: "Moon", capacity: 1 },
@@ -268,7 +269,7 @@ describe("day attendance capacity", () => {
     const common = {
       event,
       attendanceType: "moon",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "moon" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "moon" }],
       sourceType: "direct",
       signingSecret: "test-signing-secret",
     };
@@ -305,7 +306,7 @@ describe("day attendance capacity", () => {
     const secondUser = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO event_days (id,event_id,day_date,attendance_options_json,sort_order,created_at,updated_at)
-        VALUES ('custom-race-day',?,'2026-12-01',?,1,datetime('now'),datetime('now'))`).bind(
+        VALUES ('custom-race-day',?,'${fixtureDate("2026-12-01")}',?,1,datetime('now'),datetime('now'))`).bind(
         eventId,
         JSON.stringify([{ value: "moon_base", label: "Moon base", accessMode: "remote", capacity: 1 }]),
       ),
@@ -321,7 +322,7 @@ describe("day attendance capacity", () => {
     const common = {
       event,
       attendanceType: "moon_base",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "moon_base" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "moon_base" }],
       sourceType: "direct",
       signingSecret: "test-signing-secret",
     };
@@ -345,7 +346,7 @@ describe("day attendance capacity", () => {
     const secondUser = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO event_days(id,event_id,day_date,attendance_options_json,sort_order,created_at,updated_at)
-        VALUES('independent-options-day',?,'2026-12-01',?,1,datetime('now'),datetime('now'))`).bind(
+        VALUES('independent-options-day',?,'${fixtureDate("2026-12-01")}',?,1,datetime('now'),datetime('now'))`).bind(
         eventId,
         JSON.stringify([
           { value: "moon", label: "Moon", capacity: 1 },
@@ -365,7 +366,7 @@ describe("day attendance capacity", () => {
       event,
       userId,
       attendanceType: value,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: value }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: value }],
       sourceType: "direct",
       signingSecret: "test-signing-secret",
     });
@@ -389,7 +390,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('${crypto.randomUUID()}', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('${crypto.randomUUID()}', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -411,7 +412,7 @@ describe("day attendance capacity", () => {
     await createRegistration(env.DB, {
       event,
       userId: firstUser.id,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -420,7 +421,7 @@ describe("day attendance capacity", () => {
     const second = await createRegistration(env.DB, {
       event,
       userId: secondUser.id,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -442,7 +443,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-         VALUES ('role-exempt-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+         VALUES ('role-exempt-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       env.DB.prepare(
         `INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -456,7 +457,7 @@ describe("day attendance capacity", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: "role-exempt-holder",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -470,7 +471,7 @@ describe("day attendance capacity", () => {
     const pending = await createRegistration(env.DB, {
       event,
       userId: "role-exempt-pending",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -514,7 +515,7 @@ describe("day attendance capacity", () => {
       decisions: {
         to: [
           {
-            dayDate: "2026-12-01",
+            dayDate: fixtureDate("2026-12-01"),
             outcome: "admitted",
             reason: "capacity_exempt",
             roleReason: "role:speaker",
@@ -553,7 +554,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-final-seat', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-final-seat', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -571,7 +572,7 @@ describe("day attendance capacity", () => {
     const common = {
       event,
       attendanceType: "in_person" as const,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       referredByCode: "SeatRef123",
       confirmationTtlHours: 48,
@@ -623,7 +624,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -638,7 +639,7 @@ describe("day attendance capacity", () => {
     const first = await createRegistration(env.DB, {
       event,
       userId: "user-1",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -652,7 +653,7 @@ describe("day attendance capacity", () => {
     const second = await createRegistration(env.DB, {
       event,
       userId: "user-2",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -686,7 +687,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -701,7 +702,7 @@ describe("day attendance capacity", () => {
     const first = await createRegistration(env.DB, {
       event,
       userId: "user-1",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -715,7 +716,7 @@ describe("day attendance capacity", () => {
     const second = await createRegistration(env.DB, {
       event,
       userId: "user-2",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -749,7 +750,7 @@ describe("day attendance capacity", () => {
     await updateRegistrationByManageToken(env.DB, {
       manageToken: confirmedSecond.manageToken,
       action: "update",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       waitlistClaimWindowHours: 24,
       signingSecret: "test-signing-secret",
     });
@@ -764,8 +765,8 @@ describe("day attendance capacity", () => {
     await updateRegistrationByManageToken(env.DB, {
       manageToken: confirmedSecond.manageToken,
       action: "update",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
-      claimDayWaitlistOffers: ["2026-12-01"],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
+      claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
       waitlistClaimWindowHours: 24,
       signingSecret: "test-signing-secret",
     });
@@ -783,7 +784,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-admin-return', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-admin-return', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -796,7 +797,7 @@ describe("day attendance capacity", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: "user-admin-holder",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -809,7 +810,7 @@ describe("day attendance capacity", () => {
     const attendee = await createRegistration(env.DB, {
       event,
       userId: "user-admin-return",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -823,7 +824,7 @@ describe("day attendance capacity", () => {
     await updateRegistrationDayAttendance(env.DB, {
       event,
       registrationId: attendee.registration.id,
-      change: { action: "in_person", dayDates: ["2026-12-01"] },
+      change: { action: "in_person", dayDates: [fixtureDate("2026-12-01")] },
       appBaseUrl: "https://example.test",
       actorUserId: admin.id,
     });
@@ -836,7 +837,7 @@ describe("day attendance capacity", () => {
     await admitRegistration(env.DB, {
       registrationId: attendee.registration.id,
       event,
-      dayDates: ["2026-12-01"],
+      dayDates: [fixtureDate("2026-12-01")],
       mode: "capacity_exempt",
       reason: "Approved exception",
       actorUserId: admin.id,
@@ -846,7 +847,7 @@ describe("day attendance capacity", () => {
     await updateRegistrationDayAttendance(env.DB, {
       event,
       registrationId: attendee.registration.id,
-      change: { action: "waitlist", dayDates: ["2026-12-01"] },
+      change: { action: "waitlist", dayDates: [fixtureDate("2026-12-01")] },
       appBaseUrl: "https://example.test",
       actorUserId: admin.id,
     });
@@ -865,8 +866,8 @@ describe("day attendance capacity", () => {
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
         VALUES
-          ('day-admin-a', '${eventId}', '2026-12-01', 'Day A', 1, 10, datetime('now'), datetime('now')),
-          ('day-admin-b', '${eventId}', '2026-12-02', 'Day B', 1, 20, datetime('now'), datetime('now'))
+          ('day-admin-a', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day A', 1, 10, datetime('now'), datetime('now')),
+          ('day-admin-b', '${eventId}', '${fixtureDate("2026-12-02")}', 'Day B', 1, 20, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -878,8 +879,8 @@ describe("day attendance capacity", () => {
     ]);
     const event = await getEventBySlug(env.DB, "pqc-2026");
     for (const [userId, dayDate] of [
-      ["user-holder-a", "2026-12-01"],
-      ["user-holder-b", "2026-12-02"],
+      ["user-holder-a", fixtureDate("2026-12-01")],
+      ["user-holder-b", fixtureDate("2026-12-02")],
     ] as const) {
       const holder = await createRegistration(env.DB, {
         event,
@@ -899,8 +900,8 @@ describe("day attendance capacity", () => {
       event,
       userId: "user-day-scoped",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "virtual" },
-        { dayDate: "2026-12-02", attendanceType: "virtual" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" },
       ],
       sourceType: "direct",
       confirmationTtlHours: 48,
@@ -915,8 +916,8 @@ describe("day attendance capacity", () => {
       manageToken: confirmed.manageToken,
       action: "update",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "virtual" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" },
       ],
       waitlistClaimWindowHours: 24,
       signingSecret: "test-signing-secret",
@@ -925,7 +926,7 @@ describe("day attendance capacity", () => {
     await admitRegistration(env.DB, {
       registrationId: attendee.registration.id,
       event,
-      dayDates: ["2026-12-01"],
+      dayDates: [fixtureDate("2026-12-01")],
       mode: "capacity_exempt",
       reason: "Day A only",
       actorUserId: admin.id,
@@ -936,8 +937,8 @@ describe("day attendance capacity", () => {
       manageToken: confirmed.manageToken,
       action: "update",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
       ],
       waitlistClaimWindowHours: 24,
       signingSecret: "test-signing-secret",
@@ -953,8 +954,8 @@ describe("day attendance capacity", () => {
       [attendee.registration.id],
     );
     expect(rows).toEqual([
-      { day_date: "2026-12-01", status: "accepted", reason_code: "admin_capacity_exempt" },
-      { day_date: "2026-12-02", status: "waiting", reason_code: null },
+      { day_date: fixtureDate("2026-12-01"), status: "accepted", reason_code: "admin_capacity_exempt" },
+      { day_date: fixtureDate("2026-12-02"), status: "waiting", reason_code: null },
     ]);
   });
 
@@ -963,7 +964,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-force-restore', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-force-restore', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -976,7 +977,7 @@ describe("day attendance capacity", () => {
     const target = await createRegistration(env.DB, {
       event,
       userId: "user-force-target",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -995,7 +996,7 @@ describe("day attendance capacity", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: "user-force-holder",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1011,7 +1012,7 @@ describe("day attendance capacity", () => {
         registrationId: target.registration.id,
         eventId,
         action: "update",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
         waitlistClaimWindowHours: 24,
       },
       "admin:test",
@@ -1032,9 +1033,9 @@ describe("day attendance capacity", () => {
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
         VALUES
-          ('day-tue', '${eventId}', '2026-12-01', 'Tuesday', 1, 10, datetime('now'), datetime('now')),
-          ('day-wed', '${eventId}', '2026-12-02', 'Wednesday', 1, 20, datetime('now'), datetime('now')),
-          ('day-thu', '${eventId}', '2026-12-03', 'Thursday', 1, 30, datetime('now'), datetime('now'))
+          ('day-tue', '${eventId}', '${fixtureDate("2026-12-01")}', 'Tuesday', 1, 10, datetime('now'), datetime('now')),
+          ('day-wed', '${eventId}', '${fixtureDate("2026-12-02")}', 'Wednesday', 1, 20, datetime('now'), datetime('now')),
+          ('day-thu', '${eventId}', '${fixtureDate("2026-12-03")}', 'Thursday', 1, 30, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1050,7 +1051,7 @@ describe("day attendance capacity", () => {
     const tueHolder = await createRegistration(env.DB, {
       event,
       userId: "user-tue-holder",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1065,9 +1066,9 @@ describe("day attendance capacity", () => {
       event,
       userId: "user-attendee",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
-        { dayDate: "2026-12-03", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-03"), attendanceType: "in_person" },
       ],
       sourceType: "direct",
       confirmationTtlHours: 48,
@@ -1085,7 +1086,7 @@ describe("day attendance capacity", () => {
     const thursdayOther = await createRegistration(env.DB, {
       event,
       userId: "user-thu-other",
-      dayAttendance: [{ dayDate: "2026-12-03", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-03"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1120,11 +1121,11 @@ describe("day attendance capacity", () => {
       manageToken: confirmedAttendee.manageToken,
       action: "update",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
-        { dayDate: "2026-12-03", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-03"), attendanceType: "in_person" },
       ],
-      claimDayWaitlistOffers: ["2026-12-01"],
+      claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
       waitlistClaimWindowHours: 24,
       signingSecret: "test-signing-secret",
     });
@@ -1139,8 +1140,8 @@ describe("day attendance capacity", () => {
       [attendee.registration.id],
     );
 
-    expect(waitlistRows.find((row) => row.day_date === "2026-12-01")?.status).toBe("accepted");
-    expect(waitlistRows.find((row) => row.day_date === "2026-12-03")?.status).toBeUndefined();
+    expect(waitlistRows.find((row) => row.day_date === fixtureDate("2026-12-01"))?.status).toBe("accepted");
+    expect(waitlistRows.find((row) => row.day_date === fixtureDate("2026-12-03"))?.status).toBeUndefined();
   });
 
   it("does not offer the same opened seat to multiple waitlisted attendees", async () => {
@@ -1149,7 +1150,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1166,7 +1167,7 @@ describe("day attendance capacity", () => {
       const registration = await createRegistration(env.DB, {
         event,
         userId,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
         sourceType: "direct",
         confirmationTtlHours: 48,
         signingSecret: "test-signing-secret",
@@ -1210,7 +1211,7 @@ describe("day attendance capacity", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1226,7 +1227,7 @@ describe("day attendance capacity", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: "user-1",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1240,7 +1241,7 @@ describe("day attendance capacity", () => {
     const waiting = await createRegistration(env.DB, {
       event,
       userId: "user-2",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1254,7 +1255,7 @@ describe("day attendance capacity", () => {
     const backup = await createRegistration(env.DB, {
       event,
       userId: "user-3",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1320,7 +1321,7 @@ describe("day attendance capacity", () => {
         eventId: event.id,
         registrationId: confirmedWaiting.registration.id,
         action: "update",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
         waitlistClaimWindowHours: 24,
       },
       "test",
@@ -1346,7 +1347,7 @@ describe("day attendance capacity", () => {
         eventId: event.id,
         registrationId: waiting.registration.id,
         action: "update",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
         waitlistClaimWindowHours: 24,
       },
       "test",
@@ -1364,8 +1365,8 @@ describe("day attendance capacity", () => {
         `INSERT INTO event_days
            (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
          VALUES
-           ('concurrent-day-a', ?, '2026-12-01', 'Day A', NULL, 10, datetime('now'), datetime('now')),
-           ('concurrent-day-b', ?, '2026-12-02', 'Day B', NULL, 20, datetime('now'), datetime('now'))`,
+           ('concurrent-day-a', ?, '${fixtureDate("2026-12-01")}', 'Day A', NULL, 10, datetime('now'), datetime('now')),
+           ('concurrent-day-b', ?, '${fixtureDate("2026-12-02")}', 'Day B', NULL, 20, datetime('now'), datetime('now'))`,
       ).bind(eventId, eventId),
       env.DB.prepare(
         `INSERT INTO users
@@ -1379,8 +1380,8 @@ describe("day attendance capacity", () => {
       event,
       userId: "concurrent-day-user",
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "virtual" },
-        { dayDate: "2026-12-02", attendanceType: "virtual" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" },
       ],
       sourceType: "direct",
       confirmationTtlHours: 48,
@@ -1391,7 +1392,7 @@ describe("day attendance capacity", () => {
     const stale = updateRegistrationDayAttendance(gate.db, {
       event,
       registrationId: created.registration.id,
-      change: { action: "in_person", dayDates: ["2026-12-01"] },
+      change: { action: "in_person", dayDates: [fixtureDate("2026-12-01")] },
       appBaseUrl: "https://example.test",
       actorUserId: admin.id,
     });
@@ -1400,7 +1401,7 @@ describe("day attendance capacity", () => {
     await updateRegistrationDayAttendance(env.DB, {
       event,
       registrationId: created.registration.id,
-      change: { action: "in_person", dayDates: ["2026-12-02"] },
+      change: { action: "in_person", dayDates: [fixtureDate("2026-12-02")] },
       appBaseUrl: "https://example.test",
       actorUserId: admin.id,
     });
@@ -1418,8 +1419,8 @@ describe("day attendance capacity", () => {
         [created.registration.id],
       ),
     ).toEqual([
-      { day_date: "2026-12-01", attendance_type: "virtual" },
-      { day_date: "2026-12-02", attendance_type: "in_person" },
+      { day_date: fixtureDate("2026-12-01"), attendance_type: "virtual" },
+      { day_date: fixtureDate("2026-12-02"), attendance_type: "in_person" },
     ]);
   });
 });

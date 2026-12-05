@@ -15,6 +15,7 @@ import { auditLogListQuerySchema, auditLogListResponseSchema } from "../../asset
 import { groupEventCreateSchema, groupEventDetailResponseSchema } from "../../assets/shared/schemas/group-events";
 import { dateTimeLocalToIso, instantToDateTimeLocal } from "../../assets/shared/timezone";
 import { formatTimeRangeInZone } from "../../assets/shared/format-date";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   for (const [label, width, height] of [
@@ -48,8 +49,8 @@ test("real room refusal preserves the session dialog draft and succeeds after ex
       visibility: "public",
       registrationPolicy: "no_registration",
       timezone: "Europe/Amsterdam",
-      startsAt: dateTimeLocalToIso("2026-12-01T09:00", "Europe/Amsterdam"),
-      endsAt: dateTimeLocalToIso("2026-12-01T17:00", "Europe/Amsterdam"),
+      startsAt: dateTimeLocalToIso(fixtureDate("2026-12-01T09:00"), "Europe/Amsterdam"),
+      endsAt: dateTimeLocalToIso(fixtureDate("2026-12-01T17:00"), "Europe/Amsterdam"),
       links: [],
     }),
   });

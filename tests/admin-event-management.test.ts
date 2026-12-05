@@ -24,6 +24,7 @@ import { createUserBackedAuthAdmin } from "../functions/_lib/auth/admin-identity
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { insertUser } from "./helpers/membership";
 import type { UserBackedAuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function createRegistration(
   db: Parameters<typeof createRegistrationRaw>[0],
@@ -35,7 +36,7 @@ async function createRegistration(
     "SELECT day_date FROM event_days WHERE event_id=? ORDER BY day_date LIMIT 1",
     payload.event.id,
   );
-  const dayDate = day?.day_date ?? "2026-12-01";
+  const dayDate = day?.day_date ?? fixtureDate("2026-12-01");
   if (!day)
     await db
       .prepare("INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,?,?,?)")
@@ -134,8 +135,8 @@ describe("admin event management endpoints", () => {
 
     const imported = await importEvent("pqc-2027", "PQC 2027", {
       timezone: "Europe/Amsterdam",
-      startsAt: "2027-04-12T08:00:00.000Z",
-      endsAt: "2027-04-14T17:00:00.000Z",
+      startsAt: fixtureDate("2027-04-12T08:00:00.000Z"),
+      endsAt: fixtureDate("2027-04-14T17:00:00.000Z"),
       registrationMode: "open",
       inviteLimitAttendee: 10,
     });
@@ -221,12 +222,12 @@ describe("admin event management endpoints", () => {
       env.DB.prepare(
         `INSERT INTO events
            (id, slug, name, timezone, starts_at, ends_at, registration_mode, invite_limit_attendee, settings_json, created_at, updated_at)
-         VALUES (?, 'a-page-event', 'A page event', 'UTC', '2027-01-01T09:00:00.000Z', '2027-01-01T17:00:00.000Z', 'open', 5, '{}', datetime('now'), datetime('now'))`,
+         VALUES (?, 'a-page-event', 'A page event', 'UTC', '${fixtureDate("2027-01-01T09:00:00.000Z")}', '${fixtureDate("2027-01-01T17:00:00.000Z")}', 'open', 5, '{}', datetime('now'), datetime('now'))`,
       ).bind(pageEventId),
       env.DB.prepare(
         `INSERT INTO events
            (id, slug, name, timezone, starts_at, ends_at, registration_mode, invite_limit_attendee, settings_json, created_at, updated_at)
-         VALUES (?, 'z-unrelated-event', 'Z unrelated event', 'UTC', '2027-01-01T09:00:00.000Z', '2027-01-01T17:00:00.000Z', 'open', 5, '{}', datetime('now'), datetime('now'))`,
+         VALUES (?, 'z-unrelated-event', 'Z unrelated event', 'UTC', '${fixtureDate("2027-01-01T09:00:00.000Z")}', '${fixtureDate("2027-01-01T17:00:00.000Z")}', 'open', 5, '{}', datetime('now'), datetime('now'))`,
       ).bind(unrelatedEventId),
       env.DB.prepare(
         `INSERT INTO users (id, email, normalized_email, active, created_at, updated_at)
@@ -1131,7 +1132,7 @@ describe("admin event management endpoints", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-         VALUES ('admin-scalar-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+         VALUES ('admin-scalar-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
       ).bind(baseEventId),
       env.DB.prepare(
         `INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1143,7 +1144,7 @@ describe("admin event management endpoints", () => {
     const created = await createRegistration(env.DB, {
       event,
       userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1181,7 +1182,7 @@ describe("admin event management endpoints", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('statistics-day-1', '${baseEventId}', '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))
+        VALUES ('statistics-day-1', '${baseEventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1196,7 +1197,7 @@ describe("admin event management endpoints", () => {
     const accepted = await createRegistration(env.DB, {
       event,
       userId: "statistics-accepted",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1210,7 +1211,7 @@ describe("admin event management endpoints", () => {
     const waitlisted = await createRegistration(env.DB, {
       event,
       userId: "statistics-waitlisted",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1224,7 +1225,7 @@ describe("admin event management endpoints", () => {
     const virtual = await createRegistration(env.DB, {
       event,
       userId: "statistics-virtual",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1281,7 +1282,7 @@ describe("admin event management endpoints", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('reactivation-day', '${baseEventId}', '2026-12-01', 'Day 1', 10, 0, datetime('now'), datetime('now'))
+        VALUES ('reactivation-day', '${baseEventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 10, 0, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1294,7 +1295,7 @@ describe("admin event management endpoints", () => {
     const original = await createRegistration(env.DB, {
       event,
       userId: "reactivation-attendee",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1306,7 +1307,7 @@ describe("admin event management endpoints", () => {
     const reactivated = await createRegistration(env.DB, {
       event,
       userId: "reactivation-attendee",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1337,7 +1338,7 @@ describe("admin event management endpoints", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('legacy-movement-day', '${baseEventId}', '2026-12-01', 'Day 1', 10, 0, datetime('now'), datetime('now'))
+        VALUES ('legacy-movement-day', '${baseEventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 10, 0, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1350,7 +1351,7 @@ describe("admin event management endpoints", () => {
     const created = await createRegistration(env.DB, {
       event,
       userId: "legacy-movement-attendee",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -1399,9 +1400,9 @@ describe("admin event management endpoints", () => {
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
         VALUES
-          ('movement-day-1', '${baseEventId}', '2026-12-01', 'Day 1', 10, 0, datetime('now'), datetime('now')),
-          ('movement-day-2', '${baseEventId}', '2026-12-02', 'Day 2', 10, 1, datetime('now'), datetime('now')),
-          ('movement-day-3', '${baseEventId}', '2026-12-03', 'Day 3', 10, 2, datetime('now'), datetime('now'))
+          ('movement-day-1', '${baseEventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 10, 0, datetime('now'), datetime('now')),
+          ('movement-day-2', '${baseEventId}', '${fixtureDate("2026-12-02")}', 'Day 2', 10, 1, datetime('now'), datetime('now')),
+          ('movement-day-3', '${baseEventId}', '${fixtureDate("2026-12-03")}', 'Day 3', 10, 2, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -1411,7 +1412,7 @@ describe("admin event management endpoints", () => {
 
     const event = await getEventBySlug(env.DB, "pqc-2026");
     const dayAttendance = ["01", "02", "03"].map((day) => ({
-      dayDate: `2026-12-${day}`,
+      dayDate: fixtureDate(`2026-12-${day}`),
       attendanceType: "in_person" as const,
     }));
     const created = await createRegistration(env.DB, {
@@ -1481,7 +1482,7 @@ describe("admin event management endpoints", () => {
     expect(stats.attendanceChanges.byDay).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          day_date: "2026-12-01",
+          day_date: fixtureDate("2026-12-01"),
           changed_attendees: 1,
           left_in_person_attendees: 1,
           day_changes: 1,
@@ -1565,7 +1566,7 @@ describe("admin event management endpoints", () => {
     );
     await env.DB.prepare(
       `UPDATE registration_attendance_history
-       SET changed_at = '2030-01-01T00:00:00.000Z'
+       SET changed_at = '${fixtureDate("2030-01-01T00:00:00.000Z")}'
        WHERE registration_id = ? AND from_type = 'virtual' AND to_type = 'on_demand'`,
     )
       .bind(created.registration.id)
@@ -1594,7 +1595,9 @@ describe("admin event management endpoints", () => {
         change.transitions.map((transition) => `${transition.fromType}->${transition.toType}`),
       ),
     ).toEqual([["in_person->virtual"], ["virtual->on_demand"]]);
-    expect(recentlyChanged.registrations[0].lastAttendanceChange.changedAt).toBe("2030-01-01T00:00:00.000Z");
+    expect(recentlyChanged.registrations[0].lastAttendanceChange.changedAt).toBe(
+      fixtureDate("2030-01-01T00:00:00.000Z"),
+    );
 
     const invalidFilterResponse = await callAdmin("/api/v1/events/pqc-2026/registrations?attendance_change=unexpected");
     expect(invalidFilterResponse.status).toBe(400);

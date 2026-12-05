@@ -14,6 +14,7 @@ import { resetDb } from "./helpers/reset-db";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function attendee() {
   const { eventId } = await seedEventAndAdmin(env.DB, { visibility: "public" });
@@ -25,7 +26,7 @@ async function attendee() {
       userId,
     ),
     env.DB.prepare(`INSERT INTO event_days(id,event_id,day_date,label,sort_order,attendance_options_json,created_at,updated_at)
-      VALUES(?,?,'2026-12-01','Conference day',0,?,?,?)`).bind(
+      VALUES(?,?,'${fixtureDate("2026-12-01")}','Conference day',0,?,?,?)`).bind(
       crypto.randomUUID(),
       eventId,
       JSON.stringify([
@@ -42,7 +43,7 @@ async function attendee() {
     userId,
     sourceType: "test",
     verifiedIdentity: { userId },
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     signingSecret: env.INTERNAL_SIGNING_SECRET!,
   });
   const token = await createMemberSession(env.DB, userId, crypto.randomUUID());
@@ -121,7 +122,7 @@ describe("attendee self-service invitations", () => {
       const startsAt = nowIso();
       await env.DB.prepare("UPDATE events SET starts_at=? WHERE id=?").bind(startsAt, f.eventId).run();
       const response = await invite(mode === "session" ? f.token : f.manageToken, env, {
-        expiresAt: "2026-12-02T09:00:00.000Z",
+        expiresAt: fixtureDate("2026-12-02T09:00:00.000Z"),
       });
       expect(response.status, await response.clone().text()).toBe(403);
       expect(await response.json()).toMatchObject({ error: { code: "PEER_INVITATIONS_CLOSED" } });

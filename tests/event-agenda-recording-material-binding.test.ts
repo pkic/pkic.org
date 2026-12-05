@@ -16,6 +16,7 @@ import { seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
 import { seedRecordingMeeting } from "./helpers/event-recording-fixtures";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function acquiredVersion(eventId: string, userId: string, mimeType = "video/mp4") {
   const sourceId = crypto.randomUUID(),
@@ -211,7 +212,7 @@ describe("Explicit owned recording material binding", () => {
       await env.DB.prepare(
         "INSERT INTO events(id,slug,name,timezone,starts_at,ends_at,settings_json,created_at,updated_at) VALUES(?,'foreign-recording','Other event','UTC',?,?, '{}',?,?)",
       )
-        .bind(eventId, "2026-12-01T09:00:00.000Z", "2026-12-03T17:00:00.000Z", f.now, f.now)
+        .bind(eventId, fixtureDate("2026-12-01T09:00:00.000Z"), fixtureDate("2026-12-03T17:00:00.000Z"), f.now, f.now)
         .run();
       const foreign = await acquiredVersion(eventId, f.userId);
       history = sessionHistoryMetadataSchema.parse({

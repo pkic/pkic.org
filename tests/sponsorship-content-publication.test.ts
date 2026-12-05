@@ -13,6 +13,7 @@ import { updateSponsorship } from "../functions/_lib/services/sponsorship/pipeli
 import { authorizedSponsorshipMutationDb } from "../functions/_lib/services/sponsorship/authorization";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import type { UserBackedAuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let token: string;
 let actor: UserBackedAuthAdmin;
@@ -36,7 +37,7 @@ async function fixture(type = "consortium", listed = true) {
   const key = null;
 
   await env.DB.prepare(`INSERT INTO sponsorships(id,sponsor_type,non_member_name,non_member_logo_r2_key,event_id,tier,pipeline_stage,renewal_date,created_at,updated_at)
-    VALUES(?,?,'Public non-member sponsor',?,?,?,?,'2035-12-31',?,?)`)
+    VALUES(?,?,'Public non-member sponsor',?,?,?,?,'${fixtureDate("2035-12-31")}',?,?)`)
     .bind(id, type, key, eventId, type === "event" ? "Leader" : "Gold", listed ? "active" : "new_inquiry", at, at)
     .run();
   const selections: Array<Record<string, string | undefined>> = eventId
@@ -102,7 +103,7 @@ it.each([
   { notes: "Private staff note" },
   { contactName: "Private contact" },
   { contactEmail: "private@example.test" },
-  { renewalDate: "2036-01-01" },
+  { renewalDate: fixtureDate("2036-01-01") },
   { nonMemberName: "Public non-member sponsor" },
   { nonMemberWebsite: null },
   { tier: "Gold" },
@@ -194,7 +195,7 @@ it("detects a ranking change caused by a private edit when sponsor id namespaces
     .bind(f.id, at, at)
     .run();
   await env.DB.prepare(
-    "INSERT INTO sponsorships(id,sponsor_type,organization_id,event_id,tier,pipeline_stage,renewal_date,created_at,updated_at) VALUES(?,'event',?,?,'Leader','active','2035-12-31',?,'2021-01-01T00:00:00.000Z')",
+    `INSERT INTO sponsorships(id,sponsor_type,organization_id,event_id,tier,pipeline_stage,renewal_date,created_at,updated_at) VALUES(?,'event',?,?,'Leader','active','${fixtureDate("2035-12-31")}',?,'2021-01-01T00:00:00.000Z')`,
   )
     .bind(crypto.randomUUID(), f.id, f.eventId, at)
     .run();

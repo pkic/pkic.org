@@ -73,8 +73,9 @@ import { getRegistrationByIdForEvent } from "../functions/_lib/services/registra
 import { buildRegistrationUpdate } from "../functions/_lib/services/registrations/update-plan";
 import { badgeAttendeeEligibilitySql } from "../functions/_lib/services/event-participation/badge-attendees";
 import type { Env, UserBackedAuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
-const DAY = "2026-12-01";
+const DAY = fixtureDate("2026-12-01");
 const inPerson = [{ dayDate: DAY, attendanceType: "in_person" }];
 const paymentEnv = { ...env, STRIPE_SECRET_KEY: "sk_test_synthetic" } as Env;
 

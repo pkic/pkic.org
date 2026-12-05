@@ -21,6 +21,7 @@ import {
   agendaSpeakerSchema,
 } from "../assets/shared/schemas/event-agenda";
 import { getAgenda } from "../functions/_lib/services/event-agenda/read";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId: string, person: string;
 async function staffPeople(count: number) {
   const ids = Array.from({ length: count }, () => crypto.randomUUID());
@@ -47,8 +48,8 @@ async function staffPeople(count: number) {
 const shift = agendaShiftSchema.parse({
   id: "staffing-shift",
   name: "Opening",
-  startAt: "2026-12-01T09:00:00.000Z",
-  endAt: "2026-12-01T10:00:00.000Z",
+  startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+  endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
   roomId: null,
   roles: ["mc", "questions"],
   compatibleRolePairs: [["mc", "questions"]],
@@ -178,8 +179,8 @@ describe("Staffing policy persistence and review", () => {
         expectedRevision: 0,
         title: "Coffee",
         kind: "break",
-        startAt: "2026-12-01T10:00:00.000Z",
-        endAt: "2026-12-01T10:15:00.000Z",
+        startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:15:00.000Z"),
         roomId: null,
       }),
       person,
@@ -193,7 +194,11 @@ describe("Staffing policy persistence and review", () => {
       eventId,
       "pqc-2026",
       agenda.occurrences[0].id,
-      { expectedRevision: 2, startAt: "2026-12-01T10:30:00.000Z", endAt: "2026-12-01T10:45:00.000Z" },
+      {
+        expectedRevision: 2,
+        startAt: fixtureDate("2026-12-01T10:30:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:45:00.000Z"),
+      },
       person,
     );
     expect(moved.staffingReport?.boundaryChanges).toEqual([
@@ -221,17 +226,23 @@ describe("Staffing policy persistence and review", () => {
         ...shift,
         id: "long-opening",
         roomId: main,
-        endAt: "2026-12-01T10:30:00.000Z",
+        endAt: fixtureDate("2026-12-01T10:30:00.000Z"),
         compatibleRolePairs: [],
         roleRequirements: [{ role: "mc", seniority: "senior" }],
       },
-      { ...shift, id: "parallel-short", roomId: parallel, endAt: "2026-12-01T09:45:00.000Z", compatibleRolePairs: [] },
+      {
+        ...shift,
+        id: "parallel-short",
+        roomId: parallel,
+        endAt: fixtureDate("2026-12-01T09:45:00.000Z"),
+        compatibleRolePairs: [],
+      },
       {
         ...shift,
         id: "second-day",
         roomId: main,
-        startAt: "2026-12-02T09:00:00.000Z",
-        endAt: "2026-12-02T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-02T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-02T10:00:00.000Z"),
         compatibleRolePairs: [],
       },
     ].map((item) => agendaShiftSchema.parse(item));

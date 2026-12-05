@@ -15,6 +15,7 @@ import { listDayWaitlistForRegistration } from "../functions/_lib/services/regis
 import { projectAttendeeDayState } from "../functions/_lib/services/event-email-campaign/attendance-projection";
 import { buildAttendanceEmailData } from "../functions/_lib/utils/attendance";
 import { emailPlainText } from "../functions/_lib/email/plain-text";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const lounge = {
   value: "livestream_lounge",
@@ -29,7 +30,7 @@ async function seedFullDay(options: unknown[]) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, attendance_options_json, sort_order, created_at, updated_at)
-       VALUES ('day-1', ?, '2026-12-01', 'Day 1', 1, ?, 10, datetime('now'), datetime('now'))`,
+       VALUES ('day-1', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, ?, 10, datetime('now'), datetime('now'))`,
     ).bind(eventId, JSON.stringify(options)),
     env.DB.prepare(`INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
       VALUES ('user-1', 'seated@example.test', 'seated@example.test', 'Seated', 'One', datetime('now'), datetime('now')),
@@ -39,7 +40,7 @@ async function seedFullDay(options: unknown[]) {
   const register = (userId: string) => ({
     event,
     userId,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "direct" as const,
     confirmationTtlHours: 48,
     signingSecret: "test-signing-secret",
@@ -67,7 +68,7 @@ describe("waitlist alternative email data", () => {
     ];
 
     const planned = await buildCreateRegistration(env.DB, register("user-2"));
-    expect(planned.plannedDayWaitlist).toMatchObject([{ dayDate: "2026-12-01", status: "waiting" }]);
+    expect(planned.plannedDayWaitlist).toMatchObject([{ dayDate: fixtureDate("2026-12-01"), status: "waiting" }]);
     expect(buildAttendanceEmailData(planned.dayAttendance, planned.plannedDayWaitlist).waitlistAlternatives).toEqual(
       expected,
     );
@@ -79,7 +80,7 @@ describe("waitlist alternative email data", () => {
 
     const update = await buildRegistrationUpdate(env.DB, registration, {
       action: "update",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     });
     expect(update.dayAttendance).toMatchObject([{ optionLabel: "In person" }]);
     expect(buildAttendanceEmailData(update.dayAttendance!, update.dayWaitlist).waitlistAlternatives).toEqual(expected);

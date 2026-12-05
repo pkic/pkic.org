@@ -9,6 +9,7 @@ import { seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { insertIndividualMember, insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 async function fixture() {
@@ -82,7 +83,7 @@ describe("group-owned badge print population", () => {
     const pending = await registration(f.eventId, "Ada-pending", "pending_email_confirmation");
     const dayId = crypto.randomUUID();
     await env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,sort_order,created_at,updated_at) VALUES(?,?,'2026-12-01',0,datetime('now'),datetime('now'))",
+      `INSERT INTO event_days(id,event_id,day_date,sort_order,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',0,datetime('now'),datetime('now'))`,
     )
       .bind(dayId, f.eventId)
       .run();
@@ -110,7 +111,7 @@ describe("group-owned badge print population", () => {
     const dayId = crypto.randomUUID();
     const at = new Date().toISOString();
     await env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?)",
+      `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?)`,
     )
       .bind(dayId, f.eventId, at, at)
       .run();

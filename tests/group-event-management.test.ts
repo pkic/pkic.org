@@ -39,6 +39,7 @@ import { mutateBeforeMatchingQuery, mutateBeforeNextBatch } from "./helpers/data
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 import { seedPersona } from "./personas/seed";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 interface Fixture {
   administrator: UserBackedAuthAdmin;
@@ -143,8 +144,8 @@ async function createGroupEvent(fixture: Fixture): Promise<{ id: string; updated
       slug: `group-workshop-${crypto.randomUUID()}`,
       name: "Group workshop",
       timezone: "Europe/Amsterdam",
-      startsAt: "2027-04-12T08:00:00.000Z",
-      endsAt: "2027-04-12T17:00:00.000Z",
+      startsAt: fixtureDate("2027-04-12T08:00:00.000Z"),
+      endsAt: fixtureDate("2027-04-12T17:00:00.000Z"),
       profileKey: "workshop",
       registrationPolicy: "no_registration",
       inviteLimitAttendee: 5,
@@ -181,7 +182,11 @@ beforeEach(resetDb);
 describe("group event management routes", () => {
   it("sorts and pages Next using the date shown for events without a series", async () => {
     const fixture = await createFixture();
-    const dates = ["2027-09-01T08:00:00.000Z", "2027-02-01T08:00:00.000Z", "2027-06-01T08:00:00.000Z"];
+    const dates = [
+      fixtureDate("2027-09-01T08:00:00.000Z"),
+      fixtureDate("2027-02-01T08:00:00.000Z"),
+      fixtureDate("2027-06-01T08:00:00.000Z"),
+    ];
     for (const startsAt of dates) {
       const event = await createGroupEvent(fixture);
       await env.DB.prepare("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?")
@@ -455,7 +460,10 @@ describe("group event management routes", () => {
       body: JSON.stringify({
         expectedUpdatedAt: revision,
         proposalFormKey: "synthetic-proposal-form",
-        proposalSubmissionWindow: { opensAt: "2027-01-01T00:00:00.000Z", closesAt: "2027-02-01T00:00:00.000Z" },
+        proposalSubmissionWindow: {
+          opensAt: fixtureDate("2027-01-01T00:00:00.000Z"),
+          closesAt: fixtureDate("2027-02-01T00:00:00.000Z"),
+        },
       }),
     });
     expect(saved.status, await saved.clone().text()).toBe(200);
@@ -465,7 +473,7 @@ describe("group event management routes", () => {
     });
     const configuration = await getEventRegistrationConfiguration(env.DB, event, "proposal_submission");
     expect(configuration.form?.key).toBe("synthetic-proposal-form");
-    expect(configuration.form?.placement?.opensAt).toBe("2027-01-01T00:00:00.000Z");
+    expect(configuration.form?.placement?.opensAt).toBe(fixtureDate("2027-01-01T00:00:00.000Z"));
     const stale = await request(fixture.ownerLeaderToken, base, {
       method: "PATCH",
       body: JSON.stringify({
@@ -500,7 +508,7 @@ describe("group event management routes", () => {
           configuration: {
             days: [
               {
-                date: "2027-04-12",
+                date: fixtureDate("2027-04-12"),
                 attendanceOptions: [{ value: "virtual", label: "Live online", capacity: 100, enabled }],
               },
             ],
@@ -515,14 +523,14 @@ describe("group event management routes", () => {
     const registrationId = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO registrations (id,event_id,user_id,status,source_type,manage_link_secret,created_at,updated_at)
-        VALUES (?,?,?,'registered','direct',?,'2027-04-01T00:00:00.000Z','2027-04-01T00:00:00.000Z')`).bind(
+        VALUES (?,?,?,'registered','direct',?,'${fixtureDate("2027-04-01T00:00:00.000Z")}','${fixtureDate("2027-04-01T00:00:00.000Z")}')`).bind(
         registrationId,
         created.id,
         fixture.ownerLeader.id,
         crypto.randomUUID(),
       ),
       env.DB.prepare(`INSERT INTO registration_day_attendance (id,registration_id,event_day_id,attendance_type,created_at,updated_at)
-        VALUES (?,?,?,'virtual','2027-04-01T00:00:00.000Z','2027-04-01T00:00:00.000Z')`).bind(
+        VALUES (?,?,?,'virtual','${fixtureDate("2027-04-01T00:00:00.000Z")}','${fixtureDate("2027-04-01T00:00:00.000Z")}')`).bind(
         crypto.randomUUID(),
         registrationId,
         day.id,
@@ -581,7 +589,7 @@ describe("group event management routes", () => {
     const base = `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations`;
     const day = crypto.randomUUID();
     await env.DB.prepare(`INSERT INTO event_days (id,event_id,day_date,sort_order,attendance_options_json,created_at,updated_at)
-      VALUES (?,?,'2027-04-12',1,?,'2026-10-01T00:00:00.000Z','2026-10-01T00:00:00.000Z')`)
+      VALUES (?,?,'${fixtureDate("2027-04-12")}',1,?,'2026-10-01T00:00:00.000Z','2026-10-01T00:00:00.000Z')`)
       .bind(
         day,
         event.id,
@@ -594,8 +602,8 @@ describe("group event management routes", () => {
     const ids: string[] = [];
     for (const [index, type, date] of [
       [1, "in_person", "2026-10-01T09:00:00.000Z"],
-      [2, "in_person", "2026-11-01T09:00:00.000Z"],
-      [3, "virtual", "2026-11-01T09:00:00.000Z"],
+      [2, "in_person", fixtureDate("2026-11-01T09:00:00.000Z")],
+      [3, "virtual", fixtureDate("2026-11-01T09:00:00.000Z")],
     ] as const) {
       const user = await insertUser(env.DB, `batch-export-${index}@example.test`);
       const id = crypto.randomUUID();
@@ -613,7 +621,7 @@ describe("group event management routes", () => {
     const filters = new URLSearchParams({
       q: "batch-export",
       attendance_type: "in_person",
-      created_since: "2026-11-01T00:00:00.000Z",
+      created_since: fixtureDate("2026-11-01T00:00:00.000Z"),
     });
     const roster = await request(fixture.ownerLeaderToken, `${base}?${filters}`);
     expect(roster.status).toBe(200);
@@ -729,7 +737,7 @@ describe("group event management routes", () => {
           configuration: {
             days: [
               {
-                date: "2027-04-12",
+                date: fixtureDate("2027-04-12"),
                 label: "Workshop day",
                 startTime: "10:00",
                 endTime: "17:00",
@@ -762,7 +770,7 @@ describe("group event management routes", () => {
     expect(await configuredDays.json()).toMatchObject({
       days: [
         {
-          date: "2027-04-12",
+          date: fixtureDate("2027-04-12"),
           label: "Workshop day",
           sortOrder: 10,
           attendanceOptions: [
@@ -874,7 +882,7 @@ describe("group event management routes", () => {
         method: "PUT",
         body: JSON.stringify({
           expectedUpdatedAt: created.updatedAt,
-          configuration: { days: [{ date: "2027-04-12", attendanceOptions: [] }] },
+          configuration: { days: [{ date: fixtureDate("2027-04-12"), attendanceOptions: [] }] },
         }),
       },
     );
@@ -919,14 +927,14 @@ describe("group event management routes", () => {
                (id, event_id, starts_at, recurrence_rule, timezone, duration_minutes, active, created_at, updated_at)
              VALUES (?, ?, ?, 'FREQ=WEEKLY', 'UTC', 60, 1, datetime('now'), datetime('now'))`,
           )
-            .bind(crypto.randomUUID(), created.id, "2027-04-12T08:00:00.000Z")
+            .bind(crypto.randomUUID(), created.id, fixtureDate("2027-04-12T08:00:00.000Z"))
             .run();
         }),
         fixture.ownerLeader,
         fixture.ownerGroupId,
         created.id,
         created.updatedAt,
-        { days: [{ date: "2027-04-12", attendanceOptions: [] }] },
+        { days: [{ date: fixtureDate("2027-04-12"), attendanceOptions: [] }] },
       ),
     ).rejects.toMatchObject({ code: "EVENT_MANAGED_BY_MEETING_SERIES" });
     expect(
@@ -1012,7 +1020,7 @@ describe("group event management routes", () => {
          (id, event_id, starts_at, recurrence_rule, timezone, duration_minutes, active, created_at, updated_at)
        VALUES (?, ?, ?, 'FREQ=WEEKLY', 'UTC', 60, 1, datetime('now'), datetime('now'))`,
     )
-      .bind(crypto.randomUUID(), seriesManaged.id, "2027-04-12T08:00:00.000Z")
+      .bind(crypto.randomUUID(), seriesManaged.id, fixtureDate("2027-04-12T08:00:00.000Z"))
       .run();
 
     const seriesUpdate = await request(
@@ -1164,7 +1172,7 @@ describe("group event management routes", () => {
                (id, event_id, starts_at, recurrence_rule, timezone, duration_minutes, active, created_at, updated_at)
              VALUES (?, ?, ?, 'FREQ=WEEKLY', 'UTC', 60, 1, datetime('now'), datetime('now'))`,
             )
-              .bind(crypto.randomUUID(), created.id, "2027-04-12T08:00:00.000Z")
+              .bind(crypto.randomUUID(), created.id, fixtureDate("2027-04-12T08:00:00.000Z"))
               .run();
           },
         ),
@@ -1796,8 +1804,8 @@ describe("group event management routes", () => {
       method: "PATCH",
       body: JSON.stringify({
         expectedUpdatedAt: reopenedBody.eventUpdatedAt,
-        opensAt: "2030-06-01T12:00:00.000Z",
-        closesAt: "2030-06-01T09:00:00.000Z",
+        opensAt: fixtureDate("2030-06-01T12:00:00.000Z"),
+        closesAt: fixtureDate("2030-06-01T09:00:00.000Z"),
       }),
     });
     expect([400, 422]).toContain(impossible.status);
@@ -1809,7 +1817,7 @@ describe("group event management routes", () => {
     // concurrent change — the same optimistic check the selection uses.
     const stale = await request(fixture.ownerLeaderToken, base, {
       method: "PATCH",
-      body: JSON.stringify({ expectedUpdatedAt: created.updatedAt, closesAt: "2031-01-01T00:00:00.000Z" }),
+      body: JSON.stringify({ expectedUpdatedAt: created.updatedAt, closesAt: fixtureDate("2031-01-01T00:00:00.000Z") }),
     });
     expect(stale.status).toBe(409);
   });

@@ -15,6 +15,7 @@ import { agendaRoomsListSchema } from "../assets/shared/schemas/event-agenda-roo
 import { agendaShiftsListSchema } from "../assets/shared/schemas/event-agenda-shift-list";
 import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId: string, operatorId: string, occurrenceId: string, rooms: string[], users: string[], badges: string[];
 async function foreignAgendaEvent() {
   const foreign = crypto.randomUUID();
@@ -170,14 +171,14 @@ describe("Multi-room registration and advisory scan reporting", () => {
           shiftIds[index],
           eventId,
           name,
-          `2026-12-01T${String(9 + index).padStart(2, "0")}:00:00.000Z`,
-          `2026-12-01T${String(10 + index).padStart(2, "0")}:00:00.000Z`,
+          `${fixtureDate("2026-12-01")}T${String(9 + index).padStart(2, "0")}:00:00.000Z`,
+          `${fixtureDate("2026-12-01")}T${String(10 + index).padStart(2, "0")}:00:00.000Z`,
           index === 0 ? rooms[0] : rooms[1],
         )
         .run();
     const foreign = await foreignAgendaEvent();
     await env.DB.prepare(
-      "INSERT INTO event_agenda_shifts(id,event_id,name,start_at,end_at,roles_json) VALUES(?,?,'Foreign staffing','2026-12-01T09:00:00.000Z','2026-12-01T10:00:00.000Z','[]')",
+      `INSERT INTO event_agenda_shifts(id,event_id,name,start_at,end_at,roles_json) VALUES(?,?,'Foreign staffing','${fixtureDate("2026-12-01T09:00:00.000Z")}','${fixtureDate("2026-12-01T10:00:00.000Z")}','[]')`,
     )
       .bind(crypto.randomUUID(), foreign)
       .run();

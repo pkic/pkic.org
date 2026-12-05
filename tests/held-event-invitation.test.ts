@@ -16,6 +16,7 @@ import { insertOrganization, insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 import type { Env } from "../functions/_lib/types";
 import { nowIso } from "../functions/_lib/utils/time";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let environment: Env;
 const EVENT_PATH = "/api/v1/events/pqc-2026";
@@ -384,7 +385,7 @@ describe("registration links", () => {
   const event = {
     slug: "pqc-2026",
     base_path: "/events/2026/pqc/",
-    starts_at: "2026-12-01T08:00:00.000Z",
+    starts_at: fixtureDate("2026-12-01T08:00:00.000Z"),
     settings_json: "{}",
     source_mode: "portal",
   } as const;

@@ -33,6 +33,7 @@ import type { DatabaseLike, StatementLike } from "../functions/_lib/types";
 import { insertUser } from "./helpers/membership";
 import { createGroup } from "../functions/_lib/services/groups";
 import { createGroupManagedEvent } from "../functions/_lib/services/events/group-management";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 function attendeeEnrichmentQueryCounts(profile: ReturnType<typeof profileD1Flow>) {
   const queries = profile.summary().queries;
@@ -123,7 +124,7 @@ describe("event email campaign recipients", () => {
     const [admin] = await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL);
     await seedCampaignTemplates(admin.id);
     await env.DB.prepare(
-      "UPDATE events SET starts_at = '2029-01-01T09:00:00.000Z', ends_at = '2029-01-01T17:00:00.000Z' WHERE id = ?",
+      `UPDATE events SET starts_at = '${fixtureDate("2029-01-01T09:00:00.000Z")}', ends_at = '${fixtureDate("2029-01-01T17:00:00.000Z")}' WHERE id = ?`,
     )
       .bind(eventId)
       .run();
@@ -493,12 +494,12 @@ describe("event email campaign recipients", () => {
     await env.DB.prepare(`INSERT INTO event_terms
       (id,event_id,audience_type,term_key,version,required,display_text,active,created_at)
       VALUES (?,?,'attendee','code-of-conduct','v2',1,'Replacement agreement',1,?)`)
-      .bind(crypto.randomUUID(), eventId, "2026-11-01T00:00:00.000Z")
+      .bind(crypto.randomUUID(), eventId, fixtureDate("2026-11-01T00:00:00.000Z"))
       .run();
     await env.DB.prepare(`INSERT INTO event_terms
       (id,event_id,audience_type,term_key,version,required,display_text,active,created_at)
       VALUES (?,?,'speaker','code-of-conduct','v1',1,'Speaker-only agreement',1,?)`)
-      .bind(crypto.randomUUID(), eventId, "2026-11-01T00:00:00.000Z")
+      .bind(crypto.randomUUID(), eventId, fixtureDate("2026-11-01T00:00:00.000Z"))
       .run();
     await env.DB.prepare(
       "UPDATE event_terms SET display_text='Privacy agreement' WHERE event_id=? AND term_key='privacy-policy'",
@@ -516,20 +517,20 @@ describe("event email campaign recipients", () => {
           eventId,
           userId,
           crypto.randomUUID(),
-          "2026-11-01T00:00:00.000Z",
-          "2026-11-01T00:00:00.000Z",
+          fixtureDate("2026-11-01T00:00:00.000Z"),
+          fixtureDate("2026-11-01T00:00:00.000Z"),
         )
         .run();
       if (index === 0) {
         await env.DB.prepare(`INSERT INTO consent_acceptances
           (id,registration_id,event_id,user_id,audience_type,term_key,term_version,accepted_at)
           VALUES (?,?,?,?,'attendee','code-of-conduct','v1',?)`)
-          .bind(crypto.randomUUID(), registrationId, eventId, userId, "2026-11-01T00:00:00.000Z")
+          .bind(crypto.randomUUID(), registrationId, eventId, userId, fixtureDate("2026-11-01T00:00:00.000Z"))
           .run();
         await env.DB.prepare(`INSERT INTO consent_acceptances
           (id,registration_id,event_id,user_id,audience_type,term_key,term_version,accepted_at)
           VALUES (?,?,?,?,'attendee','privacy-policy','v1',?)`)
-          .bind(crypto.randomUUID(), registrationId, eventId, userId, "2026-11-01T00:00:00.000Z")
+          .bind(crypto.randomUUID(), registrationId, eventId, userId, fixtureDate("2026-11-01T00:00:00.000Z"))
           .run();
       }
     }
@@ -582,10 +583,17 @@ describe("event email campaign recipients", () => {
   it("matches the registration population for mixed attendance and waitlist days", async () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     const event = await getEventBySlug(env.DB, "pqc-2026");
-    for (const [index, date] of ["2026-12-01", "2026-12-02"].entries()) {
+    for (const [index, date] of [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")].entries()) {
       await env.DB.prepare(`INSERT INTO event_days
         (id,event_id,day_date,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?)`)
-        .bind(`filter-day-${index}`, eventId, date, index, "2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z")
+        .bind(
+          `filter-day-${index}`,
+          eventId,
+          date,
+          index,
+          fixtureDate("2026-11-01T00:00:00.000Z"),
+          fixtureDate("2026-11-01T00:00:00.000Z"),
+        )
         .run();
     }
     for (const [name, secondType, waitlist] of [
@@ -600,7 +608,7 @@ describe("event email campaign recipients", () => {
       await env.DB.prepare(`INSERT INTO registrations
         (id,event_id,user_id,status,source_type,manage_link_secret,created_at,updated_at)
         VALUES (?,?,?,'registered','direct',?,?,?)`)
-        .bind(id, eventId, userId, id, "2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z")
+        .bind(id, eventId, userId, id, fixtureDate("2026-11-01T00:00:00.000Z"), fixtureDate("2026-11-01T00:00:00.000Z"))
         .run();
       for (const [day, type] of [
         [0, "in_person"],
@@ -608,7 +616,14 @@ describe("event email campaign recipients", () => {
       ] as const) {
         await env.DB.prepare(`INSERT INTO registration_day_attendance
           (id,registration_id,event_day_id,attendance_type,created_at,updated_at) VALUES (?,?,?,?,?,?)`)
-          .bind(`${id}-${day}`, id, `filter-day-${day}`, type, "2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z")
+          .bind(
+            `${id}-${day}`,
+            id,
+            `filter-day-${day}`,
+            type,
+            fixtureDate("2026-11-01T00:00:00.000Z"),
+            fixtureDate("2026-11-01T00:00:00.000Z"),
+          )
           .run();
         if (waitlist && (day === 1 || name === "fully-waitlisted")) {
           await env.DB.prepare(`INSERT INTO event_day_waitlist_entries
@@ -621,14 +636,14 @@ describe("event email campaign recipients", () => {
               id,
               userId,
               waitlist,
-              "2026-11-01T00:00:00.000Z",
-              "2026-11-01T00:00:00.000Z",
+              fixtureDate("2026-11-01T00:00:00.000Z"),
+              fixtureDate("2026-11-01T00:00:00.000Z"),
             )
             .run();
         }
       }
     }
-    for (const dayDate of [undefined, "2026-12-01", "2026-12-02"]) {
+    for (const dayDate of [undefined, fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]) {
       for (const [dayWaitlistStatus, waitlisted] of [
         ["none", "false"],
         ["active", "true"],
@@ -725,7 +740,7 @@ describe("event email campaign recipients", () => {
       ).bind(
         "campaign-day-101",
         eventId,
-        "2026-12-02",
+        fixtureDate("2026-12-02"),
         "Day 2",
         10,
         JSON.stringify([{ value: "moon_base", label: "Moon base", capacity: 1, accessMode: "physical" }]),
@@ -768,7 +783,9 @@ describe("event email campaign recipients", () => {
         isWaitlistOffer: false,
       },
     ]);
-    expect(enrichedRecipient?.templateData.dayWaitlist).toEqual([{ dayDate: "2026-12-02", status: "waiting" }]);
+    expect(enrichedRecipient?.templateData.dayWaitlist).toEqual([
+      { dayDate: fixtureDate("2026-12-02"), status: "waiting" },
+    ]);
     expect(attendeeEnrichmentQueryCounts(profile).dayAttendance).toBe(1);
     expect(attendeeEnrichmentQueryCounts(profile).dayWaitlist).toBe(1);
   });
@@ -1087,8 +1104,8 @@ describe("event email campaign recipients", () => {
       name: "Campaign group event",
       slug: `campaign-group-event-${crypto.randomUUID()}`,
       timezone: "Europe/Amsterdam",
-      startsAt: "2027-04-12T08:00:00.000Z",
-      endsAt: "2027-04-12T17:00:00.000Z",
+      startsAt: fixtureDate("2027-04-12T08:00:00.000Z"),
+      endsAt: fixtureDate("2027-04-12T17:00:00.000Z"),
       profileKey: "workshop",
       registrationPolicy: "no_registration",
       inviteLimitAttendee: 5,

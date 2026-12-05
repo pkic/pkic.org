@@ -18,6 +18,7 @@ import { emailOutboxResponseSchema } from "../assets/shared/schemas/email-outbox
 import { ADMINISTRATOR_FIXTURE_USER_SQL } from "./helpers/administrator";
 import app from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const baseEnv = workerEnv as unknown as Env;
 
@@ -42,7 +43,7 @@ describe("scheduled due work waitlist promotions", () => {
     await baseEnv.DB.batch([
       baseEnv.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       baseEnv.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -57,7 +58,7 @@ describe("scheduled due work waitlist promotions", () => {
     const holder = await createRegistration(baseEnv.DB, {
       event,
       userId: "user-1",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -71,7 +72,7 @@ describe("scheduled due work waitlist promotions", () => {
     const waiting = await createRegistration(baseEnv.DB, {
       event,
       userId: "user-2",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -151,7 +152,7 @@ describe("scheduled due work waitlist promotions", () => {
     await baseEnv.DB.batch([
       baseEnv.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-lapsed', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-lapsed', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       baseEnv.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -167,7 +168,7 @@ describe("scheduled due work waitlist promotions", () => {
       createRegistration(baseEnv.DB, {
         event,
         userId,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
         sourceType: "direct",
         confirmationTtlHours: 48,
         signingSecret: "test-signing-secret",
@@ -320,7 +321,7 @@ describe("scheduled due work waitlist promotions", () => {
       baseEnv.DB.prepare(
         `INSERT INTO event_days (
            id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at
-         ) VALUES ('promotable-day', ?, '2026-12-01', 'Promotable day', 1, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
+         ) VALUES ('promotable-day', ?, '${fixtureDate("2026-12-01")}', 'Promotable day', 1, 0, strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
       ).bind(eventId),
       baseEnv.DB.prepare(
         `INSERT INTO users (

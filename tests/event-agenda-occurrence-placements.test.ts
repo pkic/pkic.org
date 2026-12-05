@@ -8,6 +8,7 @@ import {
   agendaContentPlacementSchema,
   agendaContentPlacementResponseSchema,
 } from "../assets/shared/schemas/event-agenda-content";
+import { fixtureDate } from "./helpers/fixture-calendar";
 const eventId = crypto.randomUUID(),
   actor = crypto.randomUUID(),
   sourceId = crypto.randomUUID();
@@ -33,7 +34,7 @@ beforeEach(async () => {
     .bind(eventId, now, now)
     .run();
   await env.DB.prepare(
-    "INSERT INTO event_agenda_occurrences(id,event_id,title,description,kind,source_key,start_at,end_at,admission_policy,access_policy,capacity,remote_capacity,visibility,presentation_url,recording_url) VALUES(?,?,'Legacy panel','Original abstract','session','historical:panel','2027-01-01T10:00:00.000Z','2027-01-01T11:00:00.000Z','reservation','invitation',20,50,'public','https://example.test/slides','https://example.test/recording')",
+    `INSERT INTO event_agenda_occurrences(id,event_id,title,description,kind,source_key,start_at,end_at,admission_policy,access_policy,capacity,remote_capacity,visibility,presentation_url,recording_url) VALUES(?,?,'Legacy panel','Original abstract','session','historical:panel','${fixtureDate("2027-01-01T10:00:00.000Z")}','${fixtureDate("2027-01-01T11:00:00.000Z")}','reservation','invitation',20,50,'public','https://example.test/slides','https://example.test/recording')`,
   )
     .bind(sourceId, eventId)
     .run();
@@ -55,7 +56,7 @@ describe("mounted session occurrence placements", () => {
       const repeated = result.agenda.occurrences.find((row) => row.id === result.occurrenceId)!;
       expect(original).toMatchObject({
         contentId: copyAsNew ? null : result.contentId,
-        startAt: "2027-01-01T10:00:00.000Z",
+        startAt: fixtureDate("2027-01-01T10:00:00.000Z"),
         admissionPolicy: "reservation",
         accessPolicy: "invitation",
         capacity: 20,

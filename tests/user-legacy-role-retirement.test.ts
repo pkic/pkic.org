@@ -11,6 +11,7 @@ import { createAdminSession } from "./helpers/auth";
 import { grantAdministrator } from "./helpers/administrator";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -40,7 +41,13 @@ describe("access-control authority", () => {
       .run();
     const staff = await findEligibleStaffUserById(env.DB, id);
     expect(staff).not.toBeNull();
-    const actor = await createStaffSessionActor(env.DB, staff!, "session", "2027-01-01T00:00:00.000Z", null);
+    const actor = await createStaffSessionActor(
+      env.DB,
+      staff!,
+      "session",
+      fixtureDate("2027-01-01T00:00:00.000Z"),
+      null,
+    );
     expect(actor).not.toHaveProperty("role");
     expect(hasPermission(actor, "users:read")).toBe(true);
     expect(hasPermission(actor, "users:write")).toBe(false);

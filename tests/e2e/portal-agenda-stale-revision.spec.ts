@@ -18,6 +18,7 @@ import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInToPortal } from "./helpers/portal-auth";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
 import { createRegistrationEvent, registerStateAttendee } from "./helpers/participation-state-fixture";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 /** The session dialog's live participation action bar, opened over the event app's agenda. */
 function participationPanel(page: Page) {
@@ -87,8 +88,8 @@ test("a stale My agenda reservation refreshes the approved session and requires 
       title,
       description:
         "A substantive synthetic workshop whose approved time and location change while its participant page remains open.",
-      startAt: "2027-09-10T10:00:00.000Z",
-      endAt: "2027-09-10T11:00:00.000Z",
+      startAt: fixtureDate("2027-09-10T10:00:00.000Z"),
+      endAt: fixtureDate("2027-09-10T11:00:00.000Z"),
       roomId: rooms[0],
       admissionPolicy: "reservation",
       capacity: 10,
@@ -141,8 +142,8 @@ test("a stale My agenda reservation refreshes the approved session and requires 
       data: agendaOccurrencePatchSchema.parse({
         expectedRevision: snapshot.revision,
         title: revisedTitle,
-        startAt: "2027-09-10T11:00:00.000Z",
-        endAt: "2027-09-10T12:00:00.000Z",
+        startAt: fixtureDate("2027-09-10T11:00:00.000Z"),
+        endAt: fixtureDate("2027-09-10T12:00:00.000Z"),
         roomId: rooms[1],
       }),
     });
@@ -187,7 +188,7 @@ test("a stale My agenda reservation refreshes the approved session and requires 
       title: revisedTitle,
       publishedRevision: revisedRevision,
       rooms: [{ id: rooms[1], name: `Revised hall ${suffix}` }],
-      startAt: "2027-09-10T11:00:00.000Z",
+      startAt: fixtureDate("2027-09-10T11:00:00.000Z"),
       status: null,
       saved: false,
     });

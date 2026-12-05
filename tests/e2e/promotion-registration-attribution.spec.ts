@@ -21,6 +21,7 @@ import { userUpdateSchema } from "../../assets/shared/schemas/user-management";
 import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInToPortal } from "./helpers/portal-auth";
 import { registerInBrowser } from "./helpers/registration";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const slug = "pqc-conference-amsterdam-nl";
 const eventApi = `/api/v1/events/${slug}`;
@@ -123,8 +124,8 @@ test("a rendered promotion QR preserves its referral through email sign-in and c
       expectedRevision: draft.revision,
       title,
       description: "A synthetic session for the real promotion referral journey.",
-      startAt: "2026-12-01T08:00:00.000Z",
-      endAt: "2026-12-01T09:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T08:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T09:00:00.000Z"),
       roomId: null,
       speakerUserIds: [],
     }),
@@ -324,8 +325,8 @@ test("attendees can recover promotion materials after a selected session is with
       expectedRevision: agenda.revision,
       title,
       description: "A synthetic session used to verify promotion draft recovery.",
-      startAt: "2026-12-01T08:00:00.000Z",
-      endAt: "2026-12-01T09:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T08:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T09:00:00.000Z"),
       roomId: null,
       speakerUserIds: [],
     }),

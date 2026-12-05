@@ -16,6 +16,7 @@ import {
   registrationManageReadResponseSchema,
   registrationManageUpdateResponseSchema,
 } from "../assets/shared/schemas/registration";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const signingSecret = "test-signing-secret";
 const absentUserId = "00000000000000000000000000000000";
@@ -79,22 +80,24 @@ describe("manage read endpoints", () => {
     }
   });
 
-  it.each(["2026-12-01T08:00:00.000Z", "2026-12-01T08:00:00Z", "2026-12-01 08:00:00"])(
-    "returns registration state with a canonical start for stored %s",
-    async (startsAt) => {
-      const { eventId } = await seedEventAndAdmin(env.DB);
-      await env.DB.prepare("UPDATE events SET starts_at=? WHERE id=?").bind(startsAt, eventId).run();
+  it.each([
+    fixtureDate("2026-12-01T08:00:00.000Z"),
+    fixtureDate("2026-12-01T08:00:00Z"),
+    `${fixtureDate("2026-12-01")} 08:00:00`,
+  ])("returns registration state with a canonical start for stored %s", async (startsAt) => {
+    const { eventId } = await seedEventAndAdmin(env.DB);
+    await env.DB.prepare("UPDATE events SET starts_at=? WHERE id=?").bind(startsAt, eventId).run();
 
-      const userId = crypto.randomUUID();
-      const registrationId = crypto.randomUUID();
-      const linkSecret = "registration-link-secret";
+    const userId = crypto.randomUUID();
+    const registrationId = crypto.randomUUID();
+    const linkSecret = "registration-link-secret";
 
-      await env.DB.batch([
-        env.DB.prepare(`
+    await env.DB.batch([
+      env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
         VALUES ('${userId}', 'person@example.test', 'person@example.test', 'Pat', 'Lee', datetime('now'), datetime('now'))
       `),
-        env.DB.prepare(`
+      env.DB.prepare(`
         INSERT INTO registrations (
           id, event_id, user_id, status, source_type,
           manage_link_secret, created_at, updated_at
@@ -103,34 +106,33 @@ describe("manage read endpoints", () => {
           '${linkSecret}', datetime('now'), datetime('now')
         )
       `),
-      ]);
-      const token = await issueDatabaseCapability({
-        db: env.DB,
-        signingSecret,
-        purpose: "registration_manage",
-        resourceId: registrationId,
-      });
+    ]);
+    const token = await issueDatabaseCapability({
+      db: env.DB,
+      signingSecret,
+      purpose: "registration_manage",
+      resourceId: registrationId,
+    });
 
-      const response = await callApp(new Request(`https://app.test/api/v1/registrations/access/${token}`));
+    const response = await callApp(new Request(`https://app.test/api/v1/registrations/access/${token}`));
 
-      expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toBe("no-store, max-age=0");
-      const payload = registrationManageReadResponseSchema.parse(await response.json());
-      expect(payload.registration.id).toBe(registrationId);
-      expect(payload.registration).not.toHaveProperty("manage_link_secret");
-      expect(payload.registration).not.toHaveProperty("confirmation_link_secret");
-      expect(payload.registration).not.toHaveProperty("transition_revision");
-      expect(payload.registration).not.toHaveProperty("source_ref");
-      expect(payload.event).toEqual({
-        id: eventId,
-        slug: "pqc-2026",
-        name: "PQC Conference 2026",
-        startsAt: "2026-12-01T08:00:00.000Z",
-      });
-      expect(payload.user).not.toHaveProperty("id");
-      expect(payload).not.toHaveProperty("manageToken");
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store, max-age=0");
+    const payload = registrationManageReadResponseSchema.parse(await response.json());
+    expect(payload.registration.id).toBe(registrationId);
+    expect(payload.registration).not.toHaveProperty("manage_link_secret");
+    expect(payload.registration).not.toHaveProperty("confirmation_link_secret");
+    expect(payload.registration).not.toHaveProperty("transition_revision");
+    expect(payload.registration).not.toHaveProperty("source_ref");
+    expect(payload.event).toEqual({
+      id: eventId,
+      slug: "pqc-2026",
+      name: "PQC Conference 2026",
+      startsAt: fixtureDate("2026-12-01T08:00:00.000Z"),
+    });
+    expect(payload.user).not.toHaveProperty("id");
+    expect(payload).not.toHaveProperty("manageToken");
+  });
 
   it("rejects the stored token hash when it is used as a manage token", async () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
@@ -208,7 +210,7 @@ describe("manage read endpoints", () => {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-        VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))
+        VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))
       `),
       env.DB.prepare(`
         INSERT INTO users (id, email, normalized_email, first_name, last_name, created_at, updated_at)
@@ -223,7 +225,7 @@ describe("manage read endpoints", () => {
     const first = await createScheduledRegistration(env.DB, {
       event,
       userId: "user-1",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -237,7 +239,7 @@ describe("manage read endpoints", () => {
     const second = await createScheduledRegistration(env.DB, {
       event,
       userId: "user-2",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -266,7 +268,7 @@ describe("manage read endpoints", () => {
     expect(payload.registration.status).toBe("registered");
     expect(payload.dayWaitlist).toEqual([
       {
-        dayDate: "2026-12-01",
+        dayDate: fixtureDate("2026-12-01"),
         status: "waiting",
         priorityLane: "general",
         offerExpiresAt: null,

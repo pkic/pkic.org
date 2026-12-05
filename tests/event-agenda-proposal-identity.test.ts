@@ -11,13 +11,14 @@ import {
   sessionAppearanceChoicesSchema,
   sessionHistoryMetadataSchema,
 } from "../assets/shared/schemas/event-session-history";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let eventId = "",
   actor = "",
   token = "",
   roomId = "";
-const startAt = "2026-12-01T10:00:00.000Z",
-  endAt = "2026-12-01T11:00:00.000Z";
+const startAt = fixtureDate("2026-12-01T10:00:00.000Z"),
+  endAt = fixtureDate("2026-12-01T11:00:00.000Z");
 const selectedAt = "2026-10-03T10:00:00.000Z";
 const affiliation = {
   organizationName: "Selected organization",
@@ -203,7 +204,7 @@ describe("accepted proposal representation import", () => {
   it("validates placement at the actual occurrence start rather than the event start", async () => {
     const source = await fixture();
     const revision = await ensureRoom(0);
-    await env.DB.prepare("UPDATE identities SET started_at='2026-12-01T09:00:00.000Z' WHERE id=?")
+    await env.DB.prepare(`UPDATE identities SET started_at='${fixtureDate("2026-12-01T09:00:00.000Z")}' WHERE id=?`)
       .bind(source.identityId)
       .run();
     const early = await request("/imports", {
@@ -213,8 +214,8 @@ describe("accepted proposal representation import", () => {
       dryRun: true,
       proposalPlacement: {
         proposalId: source.proposalId,
-        startAt: "2026-12-01T08:30:00.000Z",
-        endAt: "2026-12-01T09:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T08:30:00.000Z"),
+        endAt: fixtureDate("2026-12-01T09:00:00.000Z"),
         roomId,
       },
     });
@@ -273,7 +274,7 @@ describe("accepted proposal representation import", () => {
 
   it("defers unscheduled date validation and checks both direct placement and schedule review", async () => {
     const source = await fixture();
-    await env.DB.prepare("UPDATE identities SET started_at='2026-12-01T12:00:00.000Z' WHERE id=?")
+    await env.DB.prepare(`UPDATE identities SET started_at='${fixtureDate("2026-12-01T12:00:00.000Z")}' WHERE id=?`)
       .bind(source.identityId)
       .run();
     const result = await imported(source.proposalId),

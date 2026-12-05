@@ -43,6 +43,7 @@ import { resetDb } from "./helpers/reset-db";
 import { insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { config, buildId } from "./helpers/site-publication-coordinator";
 import { seedPersona } from "./personas/seed";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const at = "2026-10-05T12:00:00.000Z";
 async function storeApproval(eventId: string, actor: AuthAdmin, source: AgendaSnapshot) {
@@ -75,8 +76,8 @@ async function fixture(count = 1) {
     agendaOccurrenceCreateSchema.parse({
       expectedRevision: 0,
       title: "Repair calendar session",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: null,
     }),
   );

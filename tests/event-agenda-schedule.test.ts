@@ -14,6 +14,7 @@ import {
   agendaScheduleProposalSchema,
   agendaScheduleReviewSchema,
 } from "../assets/shared/schemas/event-agenda-schedule";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId: string, adminId: string, headers: Record<string, string>;
 let proposal: ReturnType<typeof agendaScheduleProposalSchema.parse>;
 const path = "/api/v1/events/pqc-2026/agenda/schedule";
@@ -42,8 +43,8 @@ beforeEach(async () => {
         expectedRevision: snapshot.revision,
         title: `Talk ${hour}`,
         roomId,
-        startAt: `2026-12-01T${hour}:00:00.000Z`,
-        endAt: `2026-12-01T${hour}:30:00.000Z`,
+        startAt: `${fixtureDate("2026-12-01")}T${hour}:00:00.000Z`,
+        endAt: `${fixtureDate("2026-12-01")}T${hour}:30:00.000Z`,
       }),
     );
   proposal = agendaScheduleProposalSchema.parse({
@@ -52,8 +53,8 @@ beforeEach(async () => {
       id: item.id,
       roomId,
       additionalRoomIds: [],
-      startAt: `2026-12-01T${index === 0 ? 11 : 10}:00:00.000Z`,
-      endAt: `2026-12-01T${index === 0 ? 11 : 10}:30:00.000Z`,
+      startAt: `${fixtureDate("2026-12-01")}T${index === 0 ? 11 : 10}:00:00.000Z`,
+      endAt: `${fixtureDate("2026-12-01")}T${index === 0 ? 11 : 10}:30:00.000Z`,
     })),
   });
 });
@@ -125,8 +126,8 @@ describe("reviewed atomic agenda scheduling", () => {
       ...proposal,
       changes: proposal.changes.map((item) => ({
         ...item,
-        startAt: "2026-12-01T10:00:00.000Z",
-        endAt: "2026-12-01T10:30:00.000Z",
+        startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:30:00.000Z"),
       })),
     };
     expect((await post("/reviews", conflicting)).status).toBe(409);
@@ -336,8 +337,8 @@ it("uses actual speaker rooms for travel and refuses the superseded swap route",
         id: second.id,
         roomId: second.roomId,
         additionalRoomIds: [],
-        startAt: "2026-12-01T10:35:00.000Z",
-        endAt: "2026-12-01T11:05:00.000Z",
+        startAt: fixtureDate("2026-12-01T10:35:00.000Z"),
+        endAt: fixtureDate("2026-12-01T11:05:00.000Z"),
       },
     ],
   };
@@ -400,7 +401,7 @@ it("does not invent physical travel for a remote shift duty and still refuses ov
     .run();
   const shiftId = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO event_agenda_shifts(id,event_id,name,start_at,end_at,room_id,roles_json) VALUES(?,?,'Remote questions','2026-12-01T09:25:00.000Z','2026-12-01T09:55:00.000Z',?,'[\"questions\"]')",
+    `INSERT INTO event_agenda_shifts(id,event_id,name,start_at,end_at,room_id,roles_json) VALUES(?,?,'Remote questions','${fixtureDate("2026-12-01T09:25:00.000Z")}','${fixtureDate("2026-12-01T09:55:00.000Z")}',?,'["questions"]')`,
   )
     .bind(shiftId, eventId, otherRoom)
     .run();
@@ -430,7 +431,13 @@ it("does not invent physical travel for a remote shift duty and still refuses ov
   const current = agendaSnapshotSchema.parse(await applied.json());
   const overlap = await post("/reviews", {
     expectedRevision: current.revision,
-    changes: [{ ...move.changes[0], startAt: "2026-12-01T09:50:00.000Z", endAt: "2026-12-01T10:20:00.000Z" }],
+    changes: [
+      {
+        ...move.changes[0],
+        startAt: fixtureDate("2026-12-01T09:50:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:20:00.000Z"),
+      },
+    ],
   });
   expect(overlap.status).toBe(409);
 });

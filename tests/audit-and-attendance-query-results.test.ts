@@ -6,6 +6,7 @@ import { getEventRegistrationStats } from "../functions/_lib/services/registrati
 import { seedEventAndAdmin } from "./helpers/context";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -77,8 +78,8 @@ describe("indexed audit and attendance query results", () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     const timestamp = "2026-10-21T00:00:00.000Z";
     for (const [id, date] of [
-      ["day-1", "2026-12-01"],
-      ["day-2", "2026-12-02"],
+      ["day-1", fixtureDate("2026-12-01")],
+      ["day-2", fixtureDate("2026-12-02")],
     ]) {
       await env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, sort_order, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)`,

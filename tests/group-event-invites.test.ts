@@ -19,6 +19,7 @@ import {
   revokeGroupEventAttendeeInvite,
 } from "../functions/_lib/services/events/group-invite-management";
 import type { UserBackedAuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function actor(label: string, role = "user"): Promise<UserBackedAuthAdmin> {
   const email = `${label}-${crypto.randomUUID()}@example.test`;
@@ -58,8 +59,8 @@ function createInviteEvent(actor: UserBackedAuthAdmin, groupId: string, label: s
     name: label,
     slug: `invite-event-${crypto.randomUUID()}`,
     timezone: "UTC",
-    startsAt: "2027-01-10T10:00:00.000Z",
-    endsAt: "2027-01-10T18:00:00.000Z",
+    startsAt: fixtureDate("2027-01-10T10:00:00.000Z"),
+    endsAt: fixtureDate("2027-01-10T18:00:00.000Z"),
     profileKey: "workshop",
     registrationPolicy: "no_registration",
     inviteLimitAttendee: 5,

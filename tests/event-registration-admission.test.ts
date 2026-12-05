@@ -12,6 +12,7 @@ import {
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import app, { callApi } from "./helpers/app";
 import { eventRegistrationAdmissionResponseSchema } from "../assets/shared/schemas/route-contracts-event-registration-management";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function seedInvite(
   _db: DatabaseLike,
@@ -46,7 +47,7 @@ async function seedWaitlistedVipScenario(): Promise<{
   const { eventId } = await seedEventAndAdmin(env.DB);
   await env.DB.prepare(
     `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-     VALUES ('day-1', ?, '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))`,
+     VALUES ('day-1', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))`,
   )
     .bind(eventId)
     .run();
@@ -60,7 +61,7 @@ async function seedWaitlistedVipScenario(): Promise<{
   await createRegistration(env.DB, {
     event,
     userId: holderSeed.userId,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "invite",
     inviteId: holderSeed.inviteId,
     confirmationTtlHours: 48,
@@ -69,7 +70,7 @@ async function seedWaitlistedVipScenario(): Promise<{
   const vipRegistration = await createRegistration(env.DB, {
     event,
     userId: vipSeed.userId,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
     sourceType: "invite",
     inviteId: vipSeed.inviteId,
     confirmationTtlHours: 48,
@@ -82,7 +83,7 @@ function admit(adminToken: string, registrationId: string, mode: string): Promis
   return callApi(env as any, `/api/v1/events/pqc-2026/registrations/${registrationId}/admissions`, {
     method: "POST",
     headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" },
-    body: JSON.stringify({ mode, reason: "Admitted from the waitlist", dayDates: ["2026-12-01"] }),
+    body: JSON.stringify({ mode, reason: "Admitted from the waitlist", dayDates: [fixtureDate("2026-12-01")] }),
   });
 }
 
@@ -112,7 +113,7 @@ describe("event-registration admission", () => {
         body: JSON.stringify({
           mode: "vip",
           reason: "Key sponsor guest",
-          dayDates: ["2026-12-01"],
+          dayDates: [fixtureDate("2026-12-01")],
         }),
       }),
       env as any,
@@ -126,7 +127,7 @@ describe("event-registration admission", () => {
     expect(admitPayload.registration).toMatchObject({ id: registrationId, status: "registered" });
     expect(admitPayload.registration).not.toHaveProperty("confirmation_link_secret");
     expect(admitPayload.registration).not.toHaveProperty("manage_link_secret");
-    expect(admitPayload.admittedDayDates).toEqual(["2026-12-01"]);
+    expect(admitPayload.admittedDayDates).toEqual([fixtureDate("2026-12-01")]);
 
     const [registration] = await queryAll<{ id: string }>(env.DB, "SELECT id FROM registrations WHERE id = ?", [
       registrationId,
@@ -155,7 +156,7 @@ describe("event-registration admission", () => {
     )[0];
     expect(JSON.parse(audit.details_json)).toMatchObject({
       capacityDecisions: {
-        to: [{ dayDate: "2026-12-01", outcome: "admitted", reason: "admin:vip", limit: 1 }],
+        to: [{ dayDate: fixtureDate("2026-12-01"), outcome: "admitted", reason: "admin:vip", limit: 1 }],
       },
     });
 
@@ -212,7 +213,7 @@ describe("event-registration admission", () => {
 
     expect(response.status).toBe(200);
     expect(eventRegistrationAdmissionResponseSchema.parse(await response.json()).admittedDayDates).toEqual([
-      "2026-12-01",
+      fixtureDate("2026-12-01"),
     ]);
     await expect(
       queryAll(env.DB, "SELECT status, reason_code FROM event_day_waitlist_entries WHERE registration_id = ?", [
@@ -278,7 +279,7 @@ describe("event-registration admission", () => {
         new Request(`https://app.test/api/v1/events/pqc-2026/registrations/${registrationId}/admissions`, {
           method: "POST",
           headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ mode: "vip", reason: "Rollback proof", dayDates: ["2026-12-01"] }),
+          body: JSON.stringify({ mode: "vip", reason: "Rollback proof", dayDates: [fixtureDate("2026-12-01")] }),
         }),
         env as any,
         { passThroughOnException() {}, waitUntil() {} } as unknown as ExecutionContext,
@@ -315,7 +316,7 @@ describe("event-registration admission", () => {
         new Request(`https://app.test/api/v1/events/pqc-2026/registrations/${registrationId}/admissions`, {
           method: "POST",
           headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ mode: "vip", reason: "Retry proof", dayDates: ["2026-12-01"] }),
+          body: JSON.stringify({ mode: "vip", reason: "Retry proof", dayDates: [fixtureDate("2026-12-01")] }),
         }),
         env as any,
         { passThroughOnException() {}, waitUntil() {} } as unknown as ExecutionContext,
@@ -366,7 +367,7 @@ describe("event-registration admission", () => {
         const competing = await createRegistration(env.DB, {
           event,
           userId: contender.userId,
-          dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
           sourceType: "invite",
           inviteId: contender.inviteId,
           signingSecret: "test-signing-secret",
@@ -374,7 +375,7 @@ describe("event-registration admission", () => {
         await admitRegistrationService(env.DB, {
           registrationId: competing.registration.id,
           event,
-          dayDates: ["2026-12-01"],
+          dayDates: [fixtureDate("2026-12-01")],
           mode: "within_capacity",
           reason: "Competing admission",
           actorUserId: admin.id,
@@ -386,7 +387,7 @@ describe("event-registration admission", () => {
       admitRegistrationService(racingDb, {
         registrationId,
         event,
-        dayDates: ["2026-12-01"],
+        dayDates: [fixtureDate("2026-12-01")],
         mode: "within_capacity",
         reason: "Capacity race proof",
         actorUserId: admin.id,
@@ -430,7 +431,7 @@ describe("event-registration admission", () => {
     const staleAdmission = admitRegistrationService(racingDb, {
       registrationId,
       event,
-      dayDates: ["2026-12-01"],
+      dayDates: [fixtureDate("2026-12-01")],
       mode: "vip",
       reason: "Stale snapshot proof",
       actorUserId: admin.id,

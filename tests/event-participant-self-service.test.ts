@@ -19,6 +19,7 @@ import { loadSpeakerParticipationView } from "../functions/_lib/services/proposa
 import { registrationManageReadResponseSchema } from "../assets/shared/schemas/registration";
 import { proposalAccessReadResponseSchema } from "../assets/shared/schemas/proposal-management";
 import { speakerSelfServiceReadResponseSchema } from "../assets/shared/schemas/speaker-self-service";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -126,7 +127,7 @@ describe("session-owned event participation", () => {
 
   it("preserves registration verification, cancellation and restore rules", async () => {
     const f = await fixture();
-    await seedSessionAttendanceDays(env.DB, f.eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, f.eventId, [fixtureDate("2026-12-01")]);
     const path = `/api/v1/registrations/${f.registrationId}`;
     const update = await request(path, f.tokens[0], { action: "update", firstName: "Updated attendee" });
     expect(update.status, await update.clone().text()).toBe(200);
@@ -167,7 +168,7 @@ describe("session-owned event participation", () => {
   it("keeps day capacity and waitlist claims authoritative for owner edits", async () => {
     const f = await fixture();
     await env.DB.prepare(
-      "INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at) VALUES (?, ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))",
+      `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at) VALUES (?, ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
     )
       .bind(crypto.randomUUID(), f.eventId)
       .run();
@@ -179,7 +180,7 @@ describe("session-owned event participation", () => {
       .bind(holderRegistration, f.eventId, holder, crypto.randomUUID())
       .run();
     const holderToken = await createMemberSession(env.DB, holder, crypto.randomUUID());
-    const dayAttendance = [{ dayDate: "2026-12-01", attendanceType: "in_person" }];
+    const dayAttendance = [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }];
     expect(
       (await request(`/api/v1/registrations/${holderRegistration}`, holderToken, { action: "update", dayAttendance }))
         .status,
@@ -189,17 +190,22 @@ describe("session-owned event participation", () => {
     expect(changed.status, await changed.clone().text()).toBe(200);
     const view = registrationManageReadResponseSchema.parse(await (await request(path, f.tokens[0])).json());
     expect(view.dayWaitlist).toEqual(
-      expect.arrayContaining([expect.objectContaining({ dayDate: "2026-12-01", status: "waiting" })]),
+      expect.arrayContaining([expect.objectContaining({ dayDate: fixtureDate("2026-12-01"), status: "waiting" })]),
     );
     expect(
-      (await request(path, f.tokens[0], { action: "update", dayAttendance, claimDayWaitlistOffers: ["2026-12-01"] }))
-        .status,
+      (
+        await request(path, f.tokens[0], {
+          action: "update",
+          dayAttendance,
+          claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
+        })
+      ).status,
     ).toBe(409);
     expect(
       (
         await request(path, f.tokens[0], {
           action: "update",
-          dayAttendance: [{ dayDate: "2026-12-09", attendanceType: "in_person" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-09"), attendanceType: "in_person" }],
         })
       ).status,
     ).toBe(400);
@@ -210,7 +216,7 @@ describe("session-owned event participation", () => {
     expect((await request(path, f.tokens[0], { action: "update" })).status).toBe(200);
     const restored = registrationManageReadResponseSchema.parse(await (await request(path, f.tokens[0])).json());
     expect(restored.dayWaitlist).toEqual(
-      expect.arrayContaining([expect.objectContaining({ dayDate: "2026-12-01", status: "waiting" })]),
+      expect.arrayContaining([expect.objectContaining({ dayDate: fixtureDate("2026-12-01"), status: "waiting" })]),
     );
   });
 

@@ -12,6 +12,7 @@ import { registrationCreateSchema, registrationSubmissionResponseSchema } from "
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { createPendingRegistration } from "./helpers/registration-confirmation";
 import { createInvite } from "../functions/_lib/services/invites";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const API = "/api/v1/events/pqc-2026/registrations";
 const consents = [
@@ -25,7 +26,7 @@ function registration(email: string, extra: Record<string, unknown> = {}) {
   return registrationCreateSchema.parse({
     email,
     unaffiliatedAttestation: false,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
     consents,
     ...extra,
   });
@@ -49,7 +50,7 @@ describe("registration continues with the signed-in session", () => {
     stubSuccessfulMxLookup();
     await seedEventAndAdmin(env.DB);
     await env.DB.prepare(`INSERT INTO event_days(id,event_id,day_date,created_at,updated_at)
-      SELECT 'session-day',id,'2026-12-01','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z' FROM events WHERE slug='pqc-2026'`).run();
+      SELECT 'session-day',id,'${fixtureDate("2026-12-01")}','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z' FROM events WHERE slug='pqc-2026'`).run();
   });
   afterEach(() => vi.unstubAllGlobals());
 

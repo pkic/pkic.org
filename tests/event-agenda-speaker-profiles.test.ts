@@ -11,6 +11,7 @@ import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { getAgenda } from "../functions/_lib/services/event-agenda/read";
 import { resetDb } from "./helpers/reset-db";
 import { insertOrganization } from "./helpers/membership";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 async function fixture() {
@@ -38,8 +39,8 @@ async function fixture() {
   const agenda = await f.create({
     expectedRevision: 0,
     title: "Manual linked person",
-    startAt: "2026-12-01T09:00:00.000Z",
-    endAt: "2026-12-01T10:00:00.000Z",
+    startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+    endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
     roomId: null,
     speakerUserIds: [f.adminId],
   });

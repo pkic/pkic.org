@@ -7,11 +7,12 @@ import { publicAgendaProjection } from "../functions/_lib/services/event-agenda/
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { agendaAuthoringFixture, agendaAuthoringEffects } from "./helpers/agenda-authoring";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 const intervals = [
-  { startAt: "2026-12-01T11:00:00.000Z", endAt: "2026-12-01T11:30:00.000Z" },
-  { startAt: "2026-12-02T11:00:00.000Z", endAt: "2026-12-02T11:30:00.000Z" },
+  { startAt: fixtureDate("2026-12-01T11:00:00.000Z"), endAt: fixtureDate("2026-12-01T11:30:00.000Z") },
+  { startAt: fixtureDate("2026-12-02T11:00:00.000Z"), endAt: fixtureDate("2026-12-02T11:30:00.000Z") },
 ];
 async function sponsor(eventId: string) {
   const id = crypto.randomUUID(),

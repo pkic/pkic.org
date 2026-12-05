@@ -10,6 +10,7 @@ import { resetDb } from "./helpers/reset-db";
 import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { insertUser } from "./helpers/membership";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function call(token: string, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
@@ -59,7 +60,7 @@ describe("Event organizers and event sponsors", () => {
     eventB = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO events (id, slug, name, timezone, starts_at, ends_at, source_path, capacity_in_person, registration_mode, invite_limit_attendee, settings_json, created_at, updated_at)
-       VALUES (?, 'other-2026', 'Other Event 2026', 'Europe/Amsterdam', '2026-12-01T08:00:00.000Z', '2026-12-03T18:00:00.000Z',
+       VALUES (?, 'other-2026', 'Other Event 2026', 'Europe/Amsterdam', '${fixtureDate("2026-12-01T08:00:00.000Z")}', '${fixtureDate("2026-12-03T18:00:00.000Z")}',
        'content/events/2026/other/_index.md', 1, 'invite_or_open', 5, '{}', datetime('now'), datetime('now'))`,
     )
       .bind(eventB)

@@ -35,6 +35,7 @@ import {
   organizationCreateResponseSchema,
 } from "../../assets/shared/schemas/organization-management";
 import { eventDetailResponseSchema } from "../../assets/shared/schemas/event-management";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const slug = "pqc-conference-amsterdam-nl";
 const agendaApi = `/api/v1/events/${slug}/agenda`;
@@ -107,7 +108,7 @@ test("every delivered long-panel promotion export has complete evidence and refu
           sponsorType: "consortium",
           organizationId: organization.id,
           tier: "Diamond",
-          renewalDate: "2027-12-31",
+          renewalDate: fixtureDate("2027-12-31"),
         }),
       });
       expect(created.status(), await created.text()).toBe(201);
@@ -135,8 +136,8 @@ test("every delivered long-panel promotion export has complete evidence and refu
       expectedRevision: snapshot.revision,
       title,
       description: "A reviewed synthetic panel that tests full exported promotion content through canonical services.",
-      startAt: "2026-12-02T15:00:00.000Z",
-      endAt: "2026-12-02T16:00:00.000Z",
+      startAt: fixtureDate("2026-12-02T15:00:00.000Z"),
+      endAt: fixtureDate("2026-12-02T16:00:00.000Z"),
       roomId,
       speakerUserIds: people.map((person) => person.id),
       speakerPlacements: Object.fromEntries(
