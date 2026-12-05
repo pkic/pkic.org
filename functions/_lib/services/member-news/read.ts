@@ -3,17 +3,21 @@ import { buildPageInfo } from "../../../../assets/shared/schemas/pagination";
 import { queryPage } from "../../db/pagination";
 import { buildD1TextSearchFilter } from "../../db/search";
 import { resolveMappedOrderBy } from "../../db/sort";
+import { MAX_URL_LENGTH } from "../../../../assets/shared/schemas/urls";
 import type { DatabaseLike } from "../../types";
 import { nowIso } from "../../utils/time";
 
-/** A changed feed or ended membership hides cached articles immediately. */
+/**
+ * A changed feed or ended membership hides cached articles immediately. Links cached before the
+ * parser enforced the article contract stay hidden until the next refresh replaces them.
+ */
 const ARTICLE_SOURCE = `FROM member_news_articles article
   JOIN organizations organization ON organization.id = article.organization_id
     AND organization.blog_feed_url = article.feed_url
   JOIN members member ON member.organization_id = organization.id AND member.status = 'active'
   LEFT JOIN sponsorship_tier_catalog tier ON tier.sponsor_type = 'consortium'
     AND tier.tier = organization.sponsor_tier AND tier.active = 1
-  WHERE article.published_at <= ?`;
+  WHERE article.published_at <= ? AND LENGTH(article.url) <= ${String(MAX_URL_LENGTH)}`;
 const ARTICLE_COLUMNS = `article.organization_id AS organizationId, article.url, article.title, article.summary, article.published_at AS publishedAt,
   organization.name AS organizationName, tier.tier AS sponsorTier`;
 

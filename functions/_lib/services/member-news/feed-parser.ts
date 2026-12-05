@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 
 import type { MemberNewsArticle } from "../../../../assets/shared/schemas/member-news";
+import { httpUrlSchema } from "../../../../assets/shared/schemas/urls";
 
 export type FeedArticle = Pick<MemberNewsArticle, "url" | "title" | "summary" | "publishedAt">;
 
@@ -34,16 +35,10 @@ function plain(value: unknown): string {
 }
 function articleUrl(value: unknown, baseUrl: string): string | null {
   try {
-    const url = new URL(text(value), baseUrl);
-    if (
-      !text(value) ||
-      !["https:", "http:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.href.length > 2048
-    )
-      return null;
-    return url.href;
+    if (!text(value)) return null;
+    // Stored articles must satisfy the article contract the site publication parses.
+    const parsed = httpUrlSchema.safeParse(new URL(text(value), baseUrl).href);
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
