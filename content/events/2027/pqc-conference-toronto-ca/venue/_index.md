@@ -38,7 +38,7 @@ Photos: Metro Toronto Convention Centre.
 ::::cards count=3 variant=plain
 :::card
 ### Sessions
-Both tracks run in the North Building: the John Bassett Theatre, Constitution Hall, and Rooms 104A to 104D.
+Both tracks and the breakout sessions run in the North Building: the John Bassett Theatre, Constitution Hall, and Rooms 104A to 104D.
 :::
 :::card variant=accent
 ### Exhibition

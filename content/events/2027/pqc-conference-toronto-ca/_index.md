@@ -69,7 +69,7 @@ A strategic track for executives and program leads, a technical track for archit
 :::
 :::card icon=globe
 ### Free online
-Follow live or on demand at no cost. A seat in the room is free too for attendees who register early.
+Follow both tracks live or on demand at no cost. Breakout sessions are recorded, not streamed live. A seat in the room is free too for attendees who register early.
 :::
 ::::
 
@@ -301,7 +301,7 @@ tickets:
         price: $695
   - name: Online
     kicker: Live and on demand
-    text: "For everyone, anywhere. Follow both tracks live, and watch every recording afterward, breakout sessions included."
+    text: "For everyone, anywhere. Follow both tracks live and watch every recording afterward. Breakout sessions are recorded, not streamed live."
     price: Free
     terms: always
 {{< /tickets >}}
