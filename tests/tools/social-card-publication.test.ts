@@ -26,6 +26,27 @@ it("uses the member logo as the uncropped primary social asset", async () => {
   });
   expect(person.visualRound).toBe(true);
 });
+it("gives an event its page's first three facts and its call to action without the arrow", async () => {
+  const publication = sitePublicationSnapshotSchema.parse(
+    JSON.parse(await readFile("tests/fixtures/site-publication.json", "utf8")),
+  );
+  const stats = ["1", "2", "3", "4"].map((number) => ({ number, label: `Fact ${number}` }));
+  const hero = {
+    title: "Example Conference",
+    tone: "green" as const,
+    stats,
+    button: { href: "register/", label: "Secure your seat →" },
+  };
+  const event = socialCardDescriptor({
+    route: "/events/2027/example/",
+    title: "Example Conference",
+    content: { hero },
+    publication,
+  });
+  expect([event.kind, event.action, event.stats]).toEqual(["event", "Secure your seat", stats.slice(0, 3)]);
+  const page = socialCardDescriptor({ route: "/about/", title: "About", content: { hero }, publication });
+  expect([page.kind, page.action, page.stats]).toEqual(["page", undefined, []]);
+});
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
@@ -116,6 +137,42 @@ it("publishes supported JPEG metadata atomically, caches identical cards, and tr
   } finally {
     original.window.close();
     duplicate.window.close();
+  }
+}, 15_000);
+
+it("names the card on a Preview's own host, where its file is published", async () => {
+  const output = await release();
+  const publisher = await publicSocialCardPublisher(output, "https://example-branch.preview.pkic.org");
+  const document = page();
+  try {
+    await publisher.publish(document.window.document);
+    const expected = `https://example-branch.preview.pkic.org${publisher.manifest[0].url}`;
+    for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]'])
+      expect(document.window.document.querySelector(selector)?.getAttribute("content")).toBe(expected);
+  } finally {
+    document.window.close();
+  }
+}, 15_000);
+
+it("publishes an event card with its facts and call to action inside the image budget", async () => {
+  const output = await release();
+  const publisher = await publicSocialCardPublisher(output);
+  const event = page({
+    kind: "event",
+    label: "6th edition",
+    title: "Example Conference",
+    description: "November 16 - 18, 2027 - Toronto, Canada",
+    hero: "/img/photo.png",
+    stats: [{ number: "100+", label: "Countries expected" }],
+    action: "Secure your seat",
+  });
+  try {
+    await publisher.publish(event.window.document);
+    const metadata = await sharp(await readFile(resolve(output, `.${publisher.manifest[0].url}`))).metadata();
+    expect([metadata.format, metadata.width, metadata.height]).toEqual(["jpeg", 1200, 630]);
+    expect(publisher.manifest[0].truncated).toBe(false);
+  } finally {
+    event.window.close();
   }
 }, 15_000);
 

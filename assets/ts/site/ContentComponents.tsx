@@ -151,11 +151,16 @@ export function ContentVideo({ id, title }: { id?: string; title?: string }) {
 export function ContentGallery({ images }: { images: string[] }) {
   if (!images.length) return null;
   return (
-    <div class="pk-content-gallery" role="group" aria-label="Photos">
+    <div class="pk-content-gallery" role="group" aria-label="Photos" data-module="site/photo-viewer">
       {images.map((src) => {
         const filename = decodeURIComponent(src.split("/").at(-1) ?? "Photo");
         const alt = filename.replace(/\.[^.]+$/, "").replaceAll(/[-_]+/g, " ");
-        return <SiteImage src={safeHref(src)} alt={alt} loading="lazy" key={src} />;
+        // The link is the fallback: with the viewer loaded, a photo opens in a dialog instead.
+        return (
+          <a class="pk-content-gallery__photo" href={safeHref(src)} aria-label={`Enlarge photo: ${alt}`} key={src}>
+            <SiteImage src={safeHref(src)} alt={alt} loading="lazy" />
+          </a>
+        );
       })}
     </div>
   );

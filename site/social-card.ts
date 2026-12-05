@@ -100,5 +100,8 @@ export function socialCardDescriptor({
       .slice(0, 4)
       .map((entry) => ({ name: entry.name, src: entry.logoUrl })),
     date: content?.blog ? content.meta?.date : undefined,
+    // An event's card carries the page's own facts and call to action; an arrow is button decoration.
+    stats: kind === "event" ? (content?.hero.stats?.slice(0, 3) ?? []) : [],
+    action: kind === "event" ? content?.hero.button?.label.replace(/[\s→›»]+$/u, "") : undefined,
   };
 }

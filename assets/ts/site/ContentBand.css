@@ -1,0 +1,117 @@
+/*
+ * Bands run the full width of the page from inside the content column; the
+ * page's `main` clips the overhang. Colored grounds repoint the tokens their
+ * contents read instead of restyling each block.
+ */
+@layer components {
+  .pk-content-band {
+    margin-inline: calc(50% - 50vw);
+    padding-block: var(--pk-8);
+    color: var(--pk-ink);
+  }
+  .pk-content-band + .pk-content-band[data-style="plain"] {
+    padding-block-start: var(--pk-8);
+  }
+  .pk-content-band[data-style="plain"] + .pk-content-band[data-style="plain"] {
+    padding-block-start: 0;
+  }
+  .pk-content-band:first-child {
+    padding-block-start: var(--pk-5);
+  }
+  .pk-content-band[data-style="brand"] {
+    background: linear-gradient(
+      135deg,
+      var(--pk-accent-deep) 0%,
+      var(--pk-accent-strong) 40%,
+      color-mix(in oklab, var(--pk-info) 62%, var(--pk-chrome)) 100%
+    );
+  }
+  /* A deep blue, not the footer's black: a dark section must not read as the end of the page. */
+  .pk-content-band[data-style="dark"] {
+    background: color-mix(in oklab, var(--pk-info) 42%, var(--pk-chrome));
+  }
+  .pk-content-band:is([data-style="brand"], [data-style="dark"]) {
+    --pk-ink: var(--pk-on-solid);
+    --pk-ink-muted: color-mix(in oklab, var(--pk-on-solid) 82%, transparent);
+    --pk-line-soft: color-mix(in oklab, var(--pk-on-solid) 30%, transparent);
+    --pk-line-strong: color-mix(in oklab, var(--pk-on-solid) 55%, transparent);
+    --pk-surface: color-mix(in oklab, var(--pk-on-solid) 6%, transparent);
+    --pk-surface-sunk: color-mix(in oklab, var(--pk-on-solid) 10%, transparent);
+    --pk-accent-ink: var(--pk-on-solid);
+    --pk-info: var(--pk-palette-blue);
+  }
+  .pk-content-band:is([data-style="brand"], [data-style="dark"]) :is(h2, h3, h4, p, li, strong, a:not(.pk-btn)) {
+    color: inherit;
+  }
+
+  .pk-content-band__label {
+    margin: 0 0 var(--pk-3);
+    color: var(--pk-accent-ink);
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-xs);
+    font-weight: 600;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+  }
+  .pk-content-band__body > :first-child {
+    margin-block-start: 0;
+  }
+  .pk-content-band__body > :last-child {
+    margin-block-end: 0;
+  }
+  .pk-content-band__body > h2 {
+    max-inline-size: 52rem;
+    margin-block: 0 var(--pk-6);
+    color: var(--pk-ink);
+    font-size: var(--pk-text-display);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+  }
+  .pk-content-band__body > h2::after {
+    content: "";
+    display: block;
+    inline-size: 7.5rem;
+    block-size: 0.375rem;
+    margin-block-start: var(--pk-5);
+    background: var(--pk-stripe);
+  }
+  .pk-content-band__body > h2 .header-link {
+    display: none;
+  }
+  .pk-content-band__body > p {
+    max-inline-size: 60rem;
+    font-size: var(--pk-text-lg);
+  }
+  .pk-content-band__body > h2 + p {
+    font-size: var(--pk-text-xl);
+    line-height: 1.5;
+  }
+
+  /* A numbered list of points: plain cards become ruled entries. */
+  .pk-content-band .pk-content-cards[data-variant="plain"] {
+    gap: 0 var(--pk-6);
+  }
+  .pk-content-band .pk-content-cards[data-variant="plain"] > .pk-content-card {
+    padding-block: var(--pk-5);
+    border-block-start: 1px solid var(--pk-line-soft);
+    border-radius: 0;
+  }
+  .pk-content-band .pk-content-cards[data-variant="plain"] > .pk-content-card[data-variant="accent"] {
+    padding-inline: 0;
+    border: 0;
+    border-block-start: 3px solid var(--pk-palette-orange);
+    background: transparent;
+  }
+  .pk-content-band .pk-content-card :is(h2, h3, h4) {
+    margin-block-start: 0;
+  }
+  .pk-content-band .pk-content-chart {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .pk-content-band__body > .pk-content-columns p {
+    font-size: var(--pk-text-lg);
+  }
+}

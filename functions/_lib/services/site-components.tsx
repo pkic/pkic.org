@@ -19,6 +19,13 @@ import { buttonVariant, renderContentCards } from "./site-content-cards";
 import { renderContentItemTable, renderContentRequirements } from "./site-content-identified-items";
 import { renderModelContent } from "./site-content-model";
 import { renderContentFaq } from "./site-content-faq";
+import { ContentBand, contentBandStyles } from "../../../assets/ts/site/ContentBand";
+import {
+  renderContentBarChart,
+  renderContentPriceTable,
+  renderContentTickets,
+  renderContentTimeline,
+} from "./site-content-figures";
 import { renderToStringAsync as render } from "preact-render-to-string";
 import { renderSiteMarkdown } from "./site-markdown-processor";
 import {
@@ -318,6 +325,20 @@ const renderers: Readonly<Record<string, ContentRenderer>> = {
   "event-registration": async () => component(await render(<EventRegistrationForm />)),
   "event-registration-confirm": async (call) =>
     component(await render(<EventRegistrationConfirmation options={call.props} />)),
+  band: async (call, context) => {
+    const style = contentBandStyles.find((name) => name === (call.props.style ?? "plain"));
+    if (!style) throw new Error(`A band is ${contentBandStyles.join(", ")}; "${call.props.style}" is not one of them.`);
+    return component(
+      await render(
+        <ContentBand
+          html={await renderContentMarkdown(call.inner ?? "", context)}
+          label={call.props.label}
+          style={style}
+        />,
+      ),
+    );
+  },
+  "bar-chart": async (call) => component(await renderContentBarChart(call)),
   "event-registration-manage": async () => component(await render(<EventRegistrationManagement />)),
   "event-speaker-manage": async () => component(await render(<EventSpeakerManagement />)),
   "event-speaker-presentation": async () => component(await render(<EventSpeakerPresentation />)),
@@ -395,6 +416,9 @@ const renderers: Readonly<Record<string, ContentRenderer>> = {
         </div>,
       ),
     ),
+  "price-table": async (call) => component(await renderContentPriceTable(call)),
+  tickets: async (call) => component(await renderContentTickets(call, inlineMarkdownHtml)),
+  timeline: async (call) => component(await renderContentTimeline(call, inlineMarkdownHtml)),
   "recent-posts": (call, context) => collection("recent-posts", call, context),
   requirements: async (call) => component(await renderContentRequirements(call, inlineMarkdownHtml)),
   row: async (call, context) =>
@@ -506,6 +530,10 @@ async function renderCall(
 
 export async function renderContentMarkdown(markdown: string, context: ContentComponentContext): Promise<string> {
   const calls: Array<RenderedCall & { token: string }> = [];
+  // Placeholders are unique to this pass: a shortcode body is rendered by a
+  // nested pass and may still carry placeholders this pass resolves afterwards.
+  const scope = crypto.randomUUID().replaceAll("-", "").toUpperCase();
+  const nextToken = () => `PKICCONTENTCOMPONENT${scope}N${calls.length}TOKEN`;
   let source = "";
   for (const part of splitMarkdownContainers(markdown)) {
     if (typeof part === "string") {
@@ -515,21 +543,21 @@ export async function renderContentMarkdown(markdown: string, context: ContentCo
     const html = await render(
       <ContentLayout block={part} html={await renderContentMarkdown(part.markdown, context)} />,
     );
-    const token = `PKICCONTENTCOMPONENT${calls.length}TOKEN`;
+    const token = nextToken();
     calls.push({ html, block: true, token });
     source += `\n\n${token}\n\n`;
   }
   source = normalizeDirectives(source);
   for (let match = SHORTCODE_BLOCK.exec(source); match; match = SHORTCODE_BLOCK.exec(source)) {
     const rendered = await renderCall(match[1], match[2], match[3], context);
-    const token = `PKICCONTENTCOMPONENT${calls.length}TOKEN`;
+    const token = nextToken();
     calls.push({ ...rendered, token });
     const replacement = rendered.block ? `\n\n${token}\n\n` : token;
     source = `${source.slice(0, match.index)}${replacement}${source.slice(match.index + match[0].length)}`;
   }
   for (let match = SHORTCODE_LEAF.exec(source); match; match = SHORTCODE_LEAF.exec(source)) {
     const rendered = await renderCall(match[1], match[2], undefined, context);
-    const token = `PKICCONTENTCOMPONENT${calls.length}TOKEN`;
+    const token = nextToken();
     calls.push({ ...rendered, token });
     const replacement = rendered.block ? `\n\n${token}\n\n` : token;
     source = `${source.slice(0, match.index)}${replacement}${source.slice(match.index + match[0].length)}`;
@@ -538,7 +566,8 @@ export async function renderContentMarkdown(markdown: string, context: ContentCo
     await prepareSiteImage(src);
     return render(<SiteImage src={src} alt={alt} title={title} loading="lazy" />);
   });
-  for (const call of calls) {
+  // Newest first: a shortcode that wraps earlier blocks is placed before the blocks inside it.
+  for (const call of [...calls].reverse()) {
     if (call.block) html = html.replace(new RegExp(`<p>\\s*${call.token}\\s*</p>`, "g"), () => call.html);
     html = html.replaceAll(call.token, () => call.html);
   }

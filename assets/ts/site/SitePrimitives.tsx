@@ -1,7 +1,9 @@
 import { SiteImage } from "./SiteImage";
+import { SiteHeroFeature } from "./SiteHeroFeature";
 import type { ComponentChildren } from "preact";
 import type { SiteHero, SiteListing, SiteListingItem } from "../../shared/site-content";
 import { ButtonLink } from "../ui/Button";
+import { ExternalLink } from "../ui/ExternalLink";
 import { SponsorStripView } from "./SponsorDisplays";
 import { BlogCard } from "./BlogCard";
 import { EventCard } from "./EventCard";
@@ -33,6 +35,31 @@ function heroTitleClass(title: string): string {
  * white with the wavy underline instead of taking the page's accent ink.
  */
 export function SiteHero({ children, hero }: { children?: ComponentChildren; hero: SiteHero }) {
+  const credit = hero.imageCredit ? (
+    <p class="pkic-hero-media__credit">
+      Image: {hero.imageCredit.name}
+      {hero.imageCredit.license ? (
+        <>
+          {", "}
+          {hero.imageCredit.licenseUrl ? (
+            <ExternalLink href={hero.imageCredit.licenseUrl}>{hero.imageCredit.license}</ExternalLink>
+          ) : (
+            hero.imageCredit.license
+          )}
+        </>
+      ) : null}
+    </p>
+  ) : null;
+  if (hero.imageSrc && hero.layout === "feature")
+    return (
+      <SiteHeroFeature
+        credit={credit}
+        hero={hero}
+        sponsors={hero.sponsor ? <HeroSponsors sponsor={hero.sponsor} /> : null}
+      >
+        {children}
+      </SiteHeroFeature>
+    );
   if (hero.imageSrc) {
     return (
       <div
@@ -58,6 +85,7 @@ export function SiteHero({ children, hero }: { children?: ComponentChildren; her
             {children}
           </div>
         </div>
+        {credit}
         {hero.sponsor ? <HeroSponsors sponsor={hero.sponsor} /> : null}
       </div>
     );

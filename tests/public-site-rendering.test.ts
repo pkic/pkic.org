@@ -704,7 +704,7 @@ describe("Vite public-site rendering", () => {
     const relativeAlias = await SELF.fetch("https://app.test/call", { redirect: "manual" });
     expect(relativeAlias.status).toBe(301);
     expect(new URL(relativeAlias.headers.get("location")!, "https://app.test").toString()).toBe(
-      "https://app.test/events/2026/pqc-conference-amsterdam-nl/propose/",
+      "https://app.test/events/2027/pqc-conference-toronto-ca/propose/",
     );
 
     expect(siteRedirectEntries().some((entry) => entry.from === "/call/")).toBe(true);
@@ -760,5 +760,48 @@ describe("Vite public-site rendering", () => {
     const response = await SELF.fetch("https://app.test/not-a-real-page/");
     expect(response.status).toBe(404);
     expect(await response.text()).toContain("Page not found");
+  });
+});
+
+/** The band element's own markup, from its opening tag to the closing tag that matches it. */
+function bandMarkup(html: string): string {
+  const start = html.lastIndexOf("<section", html.indexOf("pk-content-band"));
+  let depth = 0;
+  for (const tag of html.slice(start).matchAll(/<section\b|<\/section>/g)) {
+    depth += tag[0] === "</section>" ? -1 : 1;
+    if (depth === 0) return html.slice(start, start + tag.index + tag[0].length);
+  }
+  throw new Error("The band has no closing tag.");
+}
+
+describe("full-width content bands", () => {
+  it("publishes the blocks a band wraps inside it, each exactly once", async () => {
+    const html = await renderContentMarkdown(
+      [
+        '{{< band style="dark" label="Editions" >}}',
+        "## Growth",
+        "",
+        "::::cards count=2",
+        ":::card",
+        "### First card",
+        ":::",
+        "::::",
+        "",
+        "{{< stat-grid >}}",
+        "stats:",
+        '  - number: "12"',
+        '    label: "Sessions"',
+        "{{< /stat-grid >}}",
+        "{{< /band >}}",
+      ].join("\n"),
+      { publication: sitePublicationSnapshotSchema.parse(fixturePublication) } as never,
+    );
+    expect(html).not.toContain("PKICCONTENTCOMPONENT");
+    const band = bandMarkup(html);
+    const outside = html.replace(band, "");
+    expect(outside).not.toMatch(/First card|stat-grid-number|pk-content-cards/);
+    expect(band).toContain("First card");
+    expect(band.split("stat-grid-number").length - 1).toBe(1);
+    expect(band.split("pk-content-cards").length - 1).toBe(1);
   });
 });

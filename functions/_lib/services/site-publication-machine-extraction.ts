@@ -1,6 +1,7 @@
 import { prepareAuthorizationGuard } from "../db/authorization-guard";
 import { first } from "../db/queries";
 import type { DatabaseLike } from "../types";
+import { PUBLICATION_HIGHWATER_SQL } from "./site-publication-snapshot";
 import { readPublicationAttempt } from "./site-publication-coordinator";
 import {
   sitePublicationMachineContextSchema,
@@ -41,13 +42,39 @@ export async function assertPublicationMachineExtraction(db: DatabaseLike, env: 
   return { ...context, sourceSequence: attempt.sourceSequence };
 }
 
-/** Recheck the same native build owner inside each extraction transaction. */
-export function preparePublicationMachineExtractionGuard(
+/**
+ * The build a manifest belongs to: the attested coordinator build, or an ordinary deploy
+ * build's own identifier. Local builds publish nothing remote and record no manifest.
+ */
+export function publicationManifestBuildId(
+  machine: Awaited<ReturnType<typeof assertPublicationMachineExtraction>>,
+  env: Record<string, string | undefined>,
+): string | null {
+  if (machine) return machine.buildId;
+  if (env.CLOUDFLARE_ENV !== "preview" && env.CLOUDFLARE_ENV !== "production") return null;
+  const buildId = env.WORKERS_CI_BUILD_UUID ?? env.PKIC_PUBLICATION_BUILD_ID;
+  if (!buildId || !/^[a-f0-9-]{36}$/iu.test(buildId)) throw new Error("PUBLICATION_BUILD_IDENTIFIER_MISSING");
+  return buildId;
+}
+
+/**
+ * Recheck inside the recording transaction that nothing changed since the snapshot was read:
+ * the coordinator's build still owns its attempt, or no newer publication request arrived
+ * during an ordinary deploy build. A withdrawal in between then fails the build instead of publishing.
+ */
+export function preparePublicationExtractionGuard(
   db: DatabaseLike,
-  machine: NonNullable<Awaited<ReturnType<typeof assertPublicationMachineExtraction>>>,
+  machine: Awaited<ReturnType<typeof assertPublicationMachineExtraction>>,
+  sourceSequence: number | null,
 ) {
+  if (machine)
+    return prepareAuthorizationGuard(db, {
+      sql: `SELECT 1 FROM site_publication_pipeline_fence fence JOIN site_publication_provider_attempts attempt ON attempt.id=fence.attempt_id JOIN site_publication_delivery_state state ON state.id=1 WHERE fence.id=1 AND attempt.id=? AND attempt.build_id=? AND attempt.phase='build_attested' AND fence.lease_token=attempt.lease_token AND state.desired_sequence=?`,
+      bindings: [machine.attemptId, machine.buildId, machine.sourceSequence],
+    });
+  if (sourceSequence === null) throw new Error("PUBLICATION_EXTRACTION_SOURCE_UNTRACKED");
   return prepareAuthorizationGuard(db, {
-    sql: `SELECT 1 FROM site_publication_pipeline_fence fence JOIN site_publication_provider_attempts attempt ON attempt.id=fence.attempt_id JOIN site_publication_delivery_state state ON state.id=1 WHERE fence.id=1 AND attempt.id=? AND attempt.build_id=? AND attempt.phase='build_attested' AND fence.lease_token=attempt.lease_token AND state.desired_sequence=?`,
-    bindings: [machine.attemptId, machine.buildId, machine.sourceSequence],
+    sql: `SELECT 1 WHERE ${PUBLICATION_HIGHWATER_SQL}=?`,
+    bindings: [sourceSequence],
   });
 }

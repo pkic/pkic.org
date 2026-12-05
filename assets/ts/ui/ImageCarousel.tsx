@@ -9,11 +9,17 @@ import "./ImageCarousel.css";
 export function ImageCarousel({
   sources,
   label,
+  alts,
+  lazy = false,
   viewportRef,
   onIndexChange,
 }: {
   sources: readonly string[];
   label: string;
+  /** Each picture's own description, where the slides are distinct pictures and not pages of one. */
+  alts?: readonly string[];
+  /** Loads a picture only as its slide nears the viewport, for a set of large separate photos. */
+  lazy?: boolean;
   viewportRef: RefObject<HTMLDivElement>;
   onIndexChange: (index: number) => void;
 }) {
@@ -47,7 +53,12 @@ export function ImageCarousel({
           aria-label={`${formatNumber(index + 1)} of ${formatNumber(sources.length)}`}
           key={src}
         >
-          <img src={src} alt={`${label}, slide ${formatNumber(index + 1)}`} draggable={false} />
+          <img
+            src={src}
+            alt={alts?.[index] ?? `${label}, slide ${formatNumber(index + 1)}`}
+            draggable={false}
+            loading={lazy ? "lazy" : undefined}
+          />
         </div>
       ))}
     </div>

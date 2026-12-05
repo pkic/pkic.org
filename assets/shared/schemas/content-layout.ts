@@ -15,7 +15,7 @@ export const contentContainerNames = [
 ] as const;
 export const contentLayoutSchema = z.enum(["auto", "1", "2", "3", "4"]);
 export const contentColumnWidthSchema = z.enum(["auto", "16rem", "18rem", "20rem", "24rem", "32rem"]);
-export const contentCardVariantSchema = z.enum(["default", "muted", "accent", "plain"]);
+export const contentCardVariantSchema = z.enum(["default", "muted", "accent", "plain", "solid", "solid-alt"]);
 export const contentButtonVariantSchema = buttonVariantSchema.extract(["primary", "secondary", "ghost", "link"]);
 export const contentGridLayoutSchema = z.enum(["grid", "bento"]);
 export const contentSpanSchema = z.enum(["1", "2"]);

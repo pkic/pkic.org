@@ -5,8 +5,6 @@ linkTitle: Overview
 summary: |
   The PKI Consortium will host the next Post-Quantum Cryptography (PQC) Conference in Amsterdam. Over three days, we will bring together public- and private-sector leaders, standards bodies, and implementers to share practical migration experience and to accelerate real-world post-quantum readiness.
 
-aliases:
- - /pqcc
 
 
 cascade:

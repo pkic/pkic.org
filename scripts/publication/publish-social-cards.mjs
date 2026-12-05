@@ -1,4 +1,5 @@
-import { publicationCacheDirectory } from "./build-context.mjs";
+import { publicationCacheDirectory, publicationEnvironment } from "./build-context.mjs";
+import { previewOriginVars } from "../lib/workers-preview-url.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -78,7 +79,12 @@ export function omittedSocialCardPublisher() {
   };
 }
 
-export async function publicSocialCardPublisher(output) {
+/** Link previews fetch the card by absolute URL, so a Preview names its own host: its cards are not on production. */
+function socialCardOrigin() {
+  return publicationEnvironment() === "preview" ? previewOriginVars().APP_BASE_URL : "https://pkic.org";
+}
+
+export async function publicSocialCardPublisher(output, origin = socialCardOrigin()) {
   const fonts = await Promise.all(
     [400, 700].map(async (weight) => ({
       name: "Roboto",
@@ -92,6 +98,8 @@ export async function publicSocialCardPublisher(output) {
   const revision = digest(
     Buffer.concat([
       await readFile(new URL("./social-card-layout.mjs", import.meta.url)),
+      await readFile(new URL("./social-card-event-layout.mjs", import.meta.url)),
+      await readFile(new URL("./social-card-elements.mjs", import.meta.url)),
       await readFile(new URL("./publish-social-cards.mjs", import.meta.url)),
       ...fonts.map((font) => font.data),
       await readFile(new URL("../../pnpm-lock.yaml", import.meta.url)),
@@ -211,7 +219,7 @@ export async function publicSocialCardPublisher(output) {
       for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
         const meta = document.querySelector(selector);
         if (!meta) throw new Error(`Social metadata is missing: ${card.route}`);
-        meta.setAttribute("content", new URL(url, "https://pkic.org").href);
+        meta.setAttribute("content", new URL(url, origin).href);
         meta.removeAttribute("data-pagefind-default-meta");
       }
       const searchImage = document.createElement("meta");
