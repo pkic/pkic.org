@@ -1,0 +1,76 @@
+/* The public price grid: large centered figures, one tinted cell wherever a ticket is free. */
+@layer components {
+  .pk-content-prices {
+    inline-size: 100%;
+    min-inline-size: 40rem;
+    border-collapse: collapse;
+    background: var(--pk-surface);
+    color: var(--pk-ink);
+  }
+  .pk-content-prices :is(th, td) {
+    padding: var(--pk-4);
+    border: 1px solid var(--pk-line-soft);
+    text-align: center;
+    vertical-align: middle;
+  }
+  .pk-content-prices thead th {
+    background: var(--pk-surface-sunk);
+    font-size: var(--pk-text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .pk-content-prices tbody th {
+    background: var(--pk-accent-strong);
+    color: var(--pk-accent-on);
+    font-size: var(--pk-text-lg);
+    font-weight: 700;
+    text-align: start;
+  }
+  .pk-content-prices tbody tr:nth-child(3n + 2) th { background: color-mix(in oklab, var(--pk-info) 62%, var(--pk-chrome)); }
+  .pk-content-prices tbody tr:nth-child(3n + 3) th { background: var(--pk-ink-muted); }
+  .pk-content-prices__note {
+    display: block;
+    font-size: var(--pk-text-xs);
+    font-weight: 400;
+    opacity: 0.85;
+  }
+  .pk-content-prices td {
+    font-size: var(--pk-text-2xl);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .pk-content-prices td[data-free] {
+    background: var(--pk-accent-soft);
+    color: var(--pk-accent-ink);
+  }
+
+  /* A narrow page cannot hold the grid: each ticket becomes a block listing its price per period. */
+  .pk-content-prices__frame { container: content-prices / inline-size; }
+  @container content-prices (max-width: 40rem) {
+    .pk-content-prices { display: block; min-inline-size: 0; background: transparent; }
+    .pk-content-prices thead { display: none; }
+    .pk-content-prices tbody,
+    .pk-content-prices tr,
+    .pk-content-prices tbody th { display: block; }
+    .pk-content-prices tr + tr { margin-block-start: var(--pk-4); }
+    .pk-content-prices td {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--pk-4);
+      padding-block: var(--pk-3);
+      border-block-start: 0;
+      background: var(--pk-surface);
+      font-size: var(--pk-text-xl);
+    }
+    .pk-content-prices td::before {
+      content: attr(data-period);
+      color: var(--pk-ink-muted);
+      font-size: var(--pk-text-sm);
+      font-weight: 400;
+      white-space: normal;
+      text-align: start;
+    }
+  }
+}

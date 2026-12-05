@@ -1,0 +1,94 @@
+@layer components {
+  .pkic-hero-feature {
+    position: relative;
+    overflow: hidden;
+    background: var(--pk-chrome);
+    color: var(--pk-on-solid);
+  }
+  .pkic-hero-feature__image,
+  .pkic-hero-feature__image img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .pkic-hero-feature__scrim {
+    position: relative;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--pk-accent-deep) 82%, transparent) 0%,
+      color-mix(in oklab, var(--pk-chrome) 30%, transparent) 45%,
+      color-mix(in oklab, var(--pk-chrome) 90%, transparent) 100%
+    );
+  }
+  .pkic-hero-feature__content {
+    padding-block: var(--pk-8) var(--pk-6);
+  }
+  .pkic-hero-feature__label {
+    margin: 0 0 var(--pk-4);
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-xs);
+    font-weight: 600;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+  }
+  .pkic-hero-feature__title {
+    max-inline-size: 56rem;
+    margin: 0;
+    color: inherit;
+    font-size: calc(var(--pk-text-display-lg) * 1.45);
+    font-weight: 700;
+    line-height: 0.98;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .pkic-hero-feature__title::after {
+    content: "";
+    display: block;
+    inline-size: min(17.5rem, 60%);
+    block-size: 0.625rem;
+    margin-block: var(--pk-5) var(--pk-5);
+    background: var(--pk-stripe);
+  }
+  .pkic-hero-feature__lead {
+    margin: 0 0 var(--pk-6);
+    font-size: var(--pk-text-2xl);
+    line-height: 1.3;
+  }
+  .pkic-hero-feature__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--pk-4) var(--pk-5);
+    margin: var(--pk-8) 0 0;
+    padding-block-start: var(--pk-5);
+    border-block-start: 2px solid;
+    border-image: var(--pk-stripe) 1;
+  }
+  .pkic-hero-feature__stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .pkic-hero-feature__stats dt {
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-xs);
+    font-weight: 600;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+    opacity: 0.85;
+  }
+  .pkic-hero-feature__stats dd {
+    margin: 0;
+    font-size: var(--pk-text-display);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+  /* In this hero the sponsors follow the figures in the flow instead of overlaying the photograph. */
+  .pkic-hero-feature .pkic-hero-sponsor-band { position: static; background: none; }
+  .pkic-hero-feature > .pkic-hero-media__credit { top: var(--pk-1); bottom: auto; }
+  @media (max-width: 40rem) {
+    .pkic-hero-feature__content { padding-block-start: var(--pk-7); }
+    .pkic-hero-feature__title { font-size: var(--pk-text-display-mobile); }
+    .pkic-hero-feature__lead { font-size: var(--pk-text-xl); }
+    .pkic-hero-feature__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: var(--pk-7); }
+    .pkic-hero-feature__stats dd { font-size: var(--pk-text-3xl); }
+  }
+}

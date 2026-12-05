@@ -58,6 +58,12 @@
   .pk-content-card[data-variant="accent"] { border-block-start: 3px solid var(--pk-accent); }
   .pk-content-cards[data-variant="plain"] > .pk-content-card:not([data-variant]),
   .pk-content-card[data-variant="plain"] { --pk-content-card-padding: 0rem; padding: 0; border: 0; background: transparent; }
+  .pk-content-cards:is([data-variant="solid"], [data-variant="solid-alt"]) > .pk-content-card:not([data-variant]),
+  .pk-content-card:is([data-variant="solid"], [data-variant="solid-alt"]) { border-color: transparent; background: var(--pk-accent-strong); color: var(--pk-accent-on); }
+  .pk-content-cards[data-variant="solid-alt"] > .pk-content-card:not([data-variant]),
+  .pk-content-card[data-variant="solid-alt"] { background: color-mix(in oklab, var(--pk-info) 62%, var(--pk-chrome)); }
+  .pk-content-cards:is([data-variant="solid"], [data-variant="solid-alt"]) > .pk-content-card:not([data-variant]) :is(h2, h3, h4, p, li, a, .pk-content-card__icon),
+  .pk-content-card:is([data-variant="solid"], [data-variant="solid-alt"]) :is(h2, h3, h4, p, li, a, .pk-content-card__icon) { color: inherit; }
   .pk-content-item > :first-child,
   .pk-content-card__content > :first-child { margin-block-start: 0; }
   .pk-content-item > :last-child,
@@ -124,6 +130,10 @@
     border-start-start-radius: var(--pk-radius-card);
     border-start-end-radius: var(--pk-radius-card);
   }
+  /* A photo across two columns is cropped wider, so the card stays in proportion with its neighbors. */
+  .pk-content-card[data-media="image"][data-span="2"] .pk-content-card__content > p:first-child img { aspect-ratio: 21 / 9; }
+  /* A filled card ends at its photo: no ring of the fill color around the picture. */
+  .pk-content-card[data-media="image"]:is([data-variant="solid"], [data-variant="solid-alt"]) { border: 0; }
   .pk-content-card[data-media="image"] .pk-content-card__content > p:first-child img {
     display: block;
     inline-size: 100%;

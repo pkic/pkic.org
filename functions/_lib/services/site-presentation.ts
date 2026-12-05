@@ -135,6 +135,18 @@ export function createSitePresentation<TDocument extends SitePresentationDocumen
       declaredButton && typeof declaredButton === "object" && !Array.isArray(declaredButton)
         ? (declaredButton as Record<string, unknown>)
         : undefined;
+    const secondaryButton =
+      params.heroSecondaryButton && typeof params.heroSecondaryButton === "object"
+        ? (params.heroSecondaryButton as Record<string, unknown>)
+        : undefined;
+    const heroStats = Array.isArray(params.heroStats)
+      ? params.heroStats.flatMap((value) => {
+          const stat = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+          return stat.label == null || stat.number == null
+            ? []
+            : [{ label: String(stat.label), number: String(stat.number) }];
+        })
+      : undefined;
     const sponsorWeight = Number(params.heroSponsorLevel);
     const heroHeight = Math.max(
       50,
@@ -148,12 +160,26 @@ export function createSitePresentation<TDocument extends SitePresentationDocumen
           ? { href: heroButton.link, label: heroButton.label }
           : undefined,
       description: descriptionFor(document),
+      layout: params.heroLayout === "feature" && heroImage ? "feature" : undefined,
+      secondaryButton:
+        typeof secondaryButton?.label === "string" && typeof secondaryButton.link === "string"
+          ? { href: secondaryButton.link, label: secondaryButton.label }
+          : undefined,
+      stats: heroStats,
       eyebrow: document.data.wgID
         ? `Working Group — ${String(document.data.wgID).toUpperCase()}`
         : document.data.layout === "webinar" && typeof params.sponsorName === "string"
           ? `Sponsored Webinar by ${params.sponsorName}`
           : (document.data.heroHeader ?? (typeof params.heroKicker === "string" ? params.heroKicker : undefined)),
       imageAlt: titleFor(document),
+      imageCredit:
+        typeof params.heroImageCredit === "string"
+          ? {
+              name: params.heroImageCredit,
+              license: typeof params.heroImageLicense === "string" ? params.heroImageLicense : undefined,
+              licenseUrl: typeof params.heroImageLicenseURL === "string" ? params.heroImageLicenseURL : undefined,
+            }
+          : undefined,
       imageSrc: contentAssetUrl(parameterSource(document, "heroImage"), heroImage),
       imageSize: heroHeight > 75 ? "full" : heroHeight > 55 ? "tall" : "default",
       sponsor:

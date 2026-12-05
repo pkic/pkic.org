@@ -762,3 +762,33 @@ describe("Vite public-site rendering", () => {
     expect(await response.text()).toContain("Page not found");
   });
 });
+
+describe("full-width content bands", () => {
+  it("publishes the blocks a band wraps inside it, each exactly once", async () => {
+    const html = await renderContentMarkdown(
+      [
+        '{{< band style="dark" label="Editions" >}}',
+        "## Growth",
+        "",
+        "::::cards count=2",
+        ":::card",
+        "### First card",
+        ":::",
+        "::::",
+        "",
+        "{{< stat-grid >}}",
+        "stats:",
+        '  - number: "12"',
+        '    label: "Sessions"',
+        "{{< /stat-grid >}}",
+        "{{< /band >}}",
+      ].join("\n"),
+      { publication: sitePublicationSnapshotSchema.parse(fixturePublication) } as never,
+    );
+    expect(html).not.toContain("PKICCONTENTCOMPONENT");
+    const band = html.slice(html.indexOf("pk-content-band"));
+    expect(band).toContain("First card");
+    expect(band.split("stat-grid-number").length - 1).toBe(1);
+    expect(band.split("pk-content-cards").length - 1).toBe(1);
+  });
+});
