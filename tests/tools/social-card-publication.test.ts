@@ -119,6 +119,20 @@ it("publishes supported JPEG metadata atomically, caches identical cards, and tr
   }
 }, 15_000);
 
+it("names the card on a Preview's own host, where its file is published", async () => {
+  const output = await release();
+  const publisher = await publicSocialCardPublisher(output, "https://example-branch.preview.pkic.org");
+  const document = page();
+  try {
+    await publisher.publish(document.window.document);
+    const expected = `https://example-branch.preview.pkic.org${publisher.manifest[0].url}`;
+    for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]'])
+      expect(document.window.document.querySelector(selector)?.getAttribute("content")).toBe(expected);
+  } finally {
+    document.window.close();
+  }
+}, 15_000);
+
 it("fits long titles inside the safe area without truncating them and excludes private cards", async () => {
   const output = await release();
   const publisher = await publicSocialCardPublisher(output);
