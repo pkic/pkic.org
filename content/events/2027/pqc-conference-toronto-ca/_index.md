@@ -263,7 +263,7 @@ Amsterdam 2026 registrants at organizations that use PKI and cryptography. In-pe
 {{< /band >}}
 
 {{< band label="Tickets" >}}
-## Free online. Free in person if you register early.
+## Free online. Free in person for attendees who register early.
 
 Public registration opens Tuesday, January 19, 2027; if you were invited, register today with the link in your email. Prices are in US dollars for all three days.
 
