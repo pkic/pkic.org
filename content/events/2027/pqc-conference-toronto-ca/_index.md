@@ -102,8 +102,8 @@ Nothing deployed is known to be broken today, and the agencies say so. What chan
 
 {{< timeline >}}
 groups:
-  - span: 9 days
-    label: November 26 to December 4, 2026
+  - span: 10 days
+    label: November 26 to December 5, 2026
     items:
       - date: November 26
         title: Bank of England
@@ -120,6 +120,9 @@ groups:
       - date: December 3 to 4
         title: Browsers and Windows
         text: Chrome and Microsoft set dates in early 2027 to stop trusting certificate authorities with ECDSA P-256 keys.
+      - date: December 5
+        title: Anthropic and OpenAI
+        text: Say their unreleased models found weaknesses in some of the cryptography that protects the internet, not in NIST's post-quantum standards, and bring their own migration forward to the first half of 2027.
 {{< /timeline >}}
 
 The lesson is crypto-agility: being able to replace an algorithm quickly matters more than confidence in any single one. [Read what the NSA said and what it means for PKI](/2026/12/03/nsa-says-move-to-post-quantum-cryptography-now-what-it-means-for-pki/).
