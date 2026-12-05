@@ -96,7 +96,7 @@ Hundreds of people on the waiting list could not attend in person. Toronto seats
 {{< /band >}}
 
 {{< band label="Why now" >}}
-## In nine days, "plan for it" became "accelerate it now"
+## Post-quantum cryptography is accelerating
 
 Nothing deployed is known to be broken today, and the agencies say so. What changed is the pace: frontier AI is now producing new cryptanalysis, and governments and browsers responded within days.
 
