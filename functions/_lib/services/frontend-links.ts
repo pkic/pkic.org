@@ -1,4 +1,5 @@
 import { logInfo } from "../logging";
+import { eventProposalSpeakerPath } from "../../../assets/shared/event-participant-paths";
 import { resolveEventFrontendRoutes, type EventRecord } from "./events";
 import { eventHasPublicPages } from "./event-presentation";
 import {
@@ -180,16 +181,34 @@ export function promotionKitPageUrl(appBaseUrl: string, event: Pick<EventRouteSo
   return new URL(eventPromotionKitPath(event.slug), appBaseUrl).toString();
 }
 
+/** The proposal's speaker profile in the portal, where an invited speaker confirms and completes it. */
 export function speakerParticipationPageUrl(
   appBaseUrl: string,
   event: EventRouteSource,
   proposalId: string,
   speakerUserId?: string,
 ): string {
-  const url = new URL(
-    `/portal/#/events/${encodeURIComponent(event.slug)}/proposals/${encodeURIComponent(proposalId)}/participation`,
-    appBaseUrl,
-  );
+  return speakerProposalPageUrl(appBaseUrl, event, proposalId, "participation", speakerUserId);
+}
+
+/** The proposal's presentations in the portal, where a confirmed speaker uploads the presentation. */
+export function speakerPresentationsPageUrl(
+  appBaseUrl: string,
+  event: EventRouteSource,
+  proposalId: string,
+  speakerUserId?: string,
+): string {
+  return speakerProposalPageUrl(appBaseUrl, event, proposalId, "presentations", speakerUserId);
+}
+
+function speakerProposalPageUrl(
+  appBaseUrl: string,
+  event: EventRouteSource,
+  proposalId: string,
+  facet: "participation" | "presentations",
+  speakerUserId?: string,
+): string {
+  const url = new URL(`/portal/#${eventProposalSpeakerPath(event.slug, proposalId, facet)}`, appBaseUrl);
   if (speakerUserId) url.hash += `?speaker=${encodeURIComponent(speakerUserId)}`;
   return url.toString();
 }

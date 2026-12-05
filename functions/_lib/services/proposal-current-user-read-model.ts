@@ -37,6 +37,16 @@ import { queryPage } from "../db/pagination";
 import type { DatabaseLike } from "../types";
 import { persistedUtcInstant } from "../utils/time";
 import { speakerInvitedAddressOwnedSql } from "./proposal-speaker-invited-address";
+import {
+  CURRENT_PRESENTATION_SQL,
+  PRESENTATION_DUE_AT_SQL,
+  PRESENTATION_DUE_SQL,
+  PRESENTATION_LISTED_SQL,
+  PRESENTATION_REQUIRED_SQL,
+  PRESENTATION_REVIEW_STATUS_SQL,
+  PRESENTATION_SPEAKER_STANDING_SQL,
+  PRESENTATION_UPLOAD_CLOSED_SQL,
+} from "./proposal-presentation-due-sql";
 
 interface CurrentUserProposalRow {
   id: string;
@@ -48,6 +58,13 @@ interface CurrentUserProposalRow {
   event_name: string;
   role: "submitter" | "speaker";
   speaker_status: string | null;
+  presentation_listed: number;
+  presentation_speaker_standing: string | null;
+  presentation_required: number;
+  presentation_due_at: string | null;
+  presentation_upload_closed: number;
+  presentation_uploaded_at: string | null;
+  presentation_review_status: string | null;
 }
 
 function toCurrentUserProposal(row: CurrentUserProposalRow): CurrentUserProposal {
@@ -58,6 +75,16 @@ function toCurrentUserProposal(row: CurrentUserProposalRow): CurrentUserProposal
     status: row.status,
     role: row.role,
     speakerStatus: row.speaker_status,
+    presentation: row.presentation_listed
+      ? {
+          speakerStanding: row.presentation_speaker_standing,
+          required: row.presentation_required === 1,
+          dueAt: persistedUtcInstant(row.presentation_due_at),
+          uploadClosed: row.presentation_upload_closed === 1,
+          uploadedAt: persistedUtcInstant(row.presentation_uploaded_at),
+          reviewStatus: row.presentation_review_status,
+        }
+      : null,
     updatedAt: persistedUtcInstant(row.updated_at),
   });
 }
@@ -72,21 +99,32 @@ export function buildCurrentUserProposalsPageQuery(
     sql: `SELECT sp.id AS id, sp.title AS title, sp.status AS status, sp.updated_at AS updated_at,
             e.id AS event_id, e.slug AS event_slug, e.name AS event_name,
             CASE WHEN sp.proposer_user_id = ? THEN 'submitter' ELSE 'speaker' END AS role,
-            (SELECT ps.status FROM proposal_speakers ps WHERE ps.proposal_id = sp.id AND ps.user_id = ?) AS speaker_status
+            (SELECT ps.status FROM proposal_speakers ps WHERE ps.proposal_id = sp.id AND ps.user_id = ?) AS speaker_status,
+            CASE WHEN ${PRESENTATION_LISTED_SQL} THEN 1 ELSE 0 END AS presentation_listed,
+            ${PRESENTATION_SPEAKER_STANDING_SQL} AS presentation_speaker_standing,
+            CASE WHEN ${PRESENTATION_REQUIRED_SQL} THEN 1 ELSE 0 END AS presentation_required,
+            ${PRESENTATION_DUE_AT_SQL} AS presentation_due_at,
+            CASE WHEN ${PRESENTATION_UPLOAD_CLOSED_SQL} THEN 1 ELSE 0 END AS presentation_upload_closed,
+            (SELECT pv.uploaded_at FROM ${CURRENT_PRESENTATION_SQL}) AS presentation_uploaded_at,
+            ${PRESENTATION_REVIEW_STATUS_SQL} AS presentation_review_status
           FROM session_proposals sp
           JOIN events e ON e.id = sp.event_id
           WHERE sp.deleted_at IS NULL AND (? IS NULL OR sp.event_id = ?) AND (sp.proposer_user_id = ?
              OR EXISTS (
                   SELECT 1 FROM proposal_speakers ps
                    WHERE ps.proposal_id = sp.id AND ps.user_id = ? AND ${speakerInvitedAddressOwnedSql("ps")}
-                )) ${search ? `AND ${search.sql}` : ""}`,
+                )) ${query.presentationDue ? `AND ${PRESENTATION_DUE_SQL}` : ""}
+            ${search ? `AND ${search.sql}` : ""}`,
     bindings: [
       userId,
       userId,
+      userId,
+      userId,
       query.eventId ?? null,
       query.eventId ?? null,
       userId,
       userId,
+      ...(query.presentationDue ? [userId] : []),
       ...(search?.bindings ?? []),
     ],
     orderBy: resolveMappedOrderBy(

@@ -6,8 +6,9 @@ import { JoinPrompt } from "../../JoinPrompt";
  * attendee comes here to do — find their next session, see what is running
  * now, show their ticket or register, and follow their proposals.
  *
- * Everything reads data the portal already has: the caller-scoped event
- * projection the page loaded, and the personal agenda API My agenda lists.
+ * It reads the caller-scoped event projection the page loaded, the personal
+ * agenda API My agenda lists, and, for a speaker, the proposals whose
+ * presentation is still due.
  */
 import { Badge } from "../../../../../components/Badge";
 import { ErrorAlert } from "../../../../../components/ErrorAlert";
@@ -44,6 +45,7 @@ import { AttendanceCheckCard, SupportCard, WelcomeBanner } from "./EventWelcome"
 import { WatchLiveCard } from "./virtual-room/WatchLiveCard";
 import { PersonalAddressPrompt } from "../../../../../components/events/PersonalAddressPrompt";
 import { CheckInCard } from "./CheckInCard";
+import { PresentationDueCard } from "./PresentationDueCard";
 
 const href = usePortalHashLocation.hrefs;
 
@@ -270,6 +272,7 @@ export function EventHome({ event, now = Date.now() }: { event: ParticipantEvent
             <LiveNowCard slug={event.slug} sessions={agendaNow.data?.live ?? []} />
           </>
         ))}
+      {!ended && <PresentationDueCard event={event} />}
       <TicketCard event={event} ended={ended} />
       <ProposalsCard event={event} />
       <SupportCard source={`event:${event.slug}`} />

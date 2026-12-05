@@ -11,6 +11,7 @@ import { refusalSentence } from "../../shared/form/validation-map";
 import { formatDateTime } from "../../shared/ui";
 import { showHeadshotDisclaimer } from "../../shared/headshot/upload";
 import { Alert } from "../../ui/Alert";
+import { ButtonLink } from "../../ui/Button";
 import { DownloadAction } from "../../ui/DownloadAction";
 import { Field } from "../../ui/Field";
 import { FileInput } from "../../ui/FileInput";
@@ -19,9 +20,12 @@ import { Panel, PanelBody, PanelHeader } from "../../ui/Panel";
 export function ParticipantPresentation({
   data,
   reload,
+  profileHref,
 }: {
   data: SpeakerSelfServiceReadResponse;
   reload: () => Promise<void>;
+  /** The speaker profile, where a speaker who has not confirmed yet confirms their participation. */
+  profileHref: string;
 }) {
   const { submitting: busy, error, begin, finish, setError } = useAsyncSubmission();
   const [message, setMessage] = useState("");
@@ -57,9 +61,22 @@ export function ParticipantPresentation({
       finish();
     }
   }
-  if (data.proposal.status !== "accepted" || data.speaker.status !== "confirmed")
+  if (data.proposal.status !== "accepted") return <Alert>This proposal has no presentation yet.</Alert>;
+  if (data.speaker.status === "declined") return <Alert>You declined to speak on this proposal.</Alert>;
+  if (data.speaker.awaitingReview)
     return (
-      <Alert>Presentations are available after the proposal is accepted and your participation is confirmed.</Alert>
+      <Alert>The organizers are reviewing your response. You can upload your presentation once they confirm it.</Alert>
+    );
+  if (data.speaker.status !== "confirmed")
+    return (
+      <Alert title="Confirm your participation first">
+        <div class="pk-stack pk-stack--snug">
+          <p>Confirm on your speaker profile, then come back here to upload your presentation.</p>
+          <div class="pk-cluster">
+            <ButtonLink href={profileHref}>Confirm participation</ButtonLink>
+          </div>
+        </div>
+      </Alert>
     );
   return (
     <div class="pk-stack">

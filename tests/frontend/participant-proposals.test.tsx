@@ -37,6 +37,7 @@ it("names the proposal columns consistently for a speaker", async () => {
             status: "submitted",
             role: "speaker",
             speakerStatus: "confirmed",
+            presentation: null,
             updatedAt: "2026-11-01T00:00:00.000Z",
           },
         ],
@@ -51,6 +52,7 @@ it("names the proposal columns consistently for a speaker", async () => {
     "Status",
     "Participation",
     "Role",
+    "Presentation",
   ]);
   expect(host.querySelector(`a[href="#/events/summit/proposals/${event.id}"]`)).not.toBeNull();
 });

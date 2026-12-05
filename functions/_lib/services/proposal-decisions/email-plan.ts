@@ -4,7 +4,7 @@ import { first } from "../../db/queries";
 import { emailMarkdownText, emailPlainText } from "../../email/plain-text";
 import { AppError } from "../../errors";
 import type { AuthAdmin, DatabaseLike } from "../../types";
-import { speakerParticipationPageUrl } from "../frontend-links";
+import { speakerParticipationPageUrl, speakerPresentationsPageUrl } from "../frontend-links";
 import { listProposalSpeakersWithStatus, type ProposalSpeakerWithUser } from "../proposal-speakers";
 import { eventSessionTypeRequiresPresentation } from "../event-presentation";
 import type { ProposalDecisionEmailMessage, ProposalDecisionEmailPlan } from "./types";
@@ -132,7 +132,7 @@ export async function buildProposalDecisionEmailPlan(
         speakerUserId: speaker.user_id,
         firstName: emailPlainText(speaker.first_name ?? ""),
         proposalTitle: emailPlainText(proposal.title),
-        uploadUrl: manageUrl,
+        uploadUrl: speakerPresentationsPageUrl(options.appBaseUrl, event, proposal.id, speaker.user_id),
         deadline: payload.presentationDeadline ?? proposal.presentation_deadline ?? "",
       },
     });

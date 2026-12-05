@@ -12,6 +12,7 @@ import { personalPromotionSharePath } from "../../../../assets/shared/personal-p
 import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
 import { heldEventInvitationConditions, heldEventInvitationExistsSql } from "../held-event-invitation";
 import { groupEventRegistrationAccessExistsSql } from "../registrations/authorization";
+import { PRESENTATION_DUE_SQL } from "../proposal-presentation-due-sql";
 
 /** Why the viewer may register where the event takes no open registrations: one held invitation or group access. */
 const registrationAccessSql = `CASE
@@ -48,6 +49,7 @@ export interface EventParticipationRow {
   proposals: number;
   speakerProposals: number;
   speakerSessions: number;
+  presentationsDue: number;
   registrationAccess?: string | null;
   invitation?: string | null;
 }
@@ -74,6 +76,8 @@ export function prepareEventParticipation(db: DatabaseLike, userId: string | nul
       (SELECT COUNT(*) FROM proposal_speakers ps JOIN session_proposals p
         ON p.id = ps.proposal_id AND p.deleted_at IS NULL WHERE p.event_id = e.id AND ps.user_id = ?) AS speakerProposals,
       (SELECT COUNT(*) FROM event_agenda_occurrence_speakers speaker JOIN event_agenda_occurrences occurrence ON occurrence.id=speaker.occurrence_id WHERE occurrence.event_id=e.id AND speaker.user_id=?) AS speakerSessions,
+      (SELECT COUNT(*) FROM session_proposals sp WHERE sp.event_id = e.id AND sp.deleted_at IS NULL
+        AND ${PRESENTATION_DUE_SQL}) AS presentationsDue,
       ${registrationAccessSql} AS registrationAccess,
       ${heldInvitationSql} AS invitation
       FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND r.user_id = ?
@@ -81,6 +85,7 @@ export function prepareEventParticipation(db: DatabaseLike, userId: string | nul
     )
     .bind(
       ...(filter.withSql ? filter.bindings : []),
+      userId,
       userId,
       userId,
       userId,

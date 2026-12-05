@@ -705,9 +705,13 @@ describe("runReminderCycle", () => {
     expect(speaker.presentation_reminder_count).toBe(1);
     expect(speaker.manage_link_secret).toBe(`speaker-manage-secret-${speakerRowId}`);
 
-    const outbox = await queryAll<{ template_key: string }>(db, "SELECT template_key FROM email_outbox");
+    const outbox = await queryAll<{ template_key: string; payload_json: string }>(
+      db,
+      "SELECT template_key, payload_json FROM email_outbox",
+    );
     expect(outbox).toHaveLength(1);
     expect(outbox[0].template_key).toBe("presentation_upload_request");
+    expect(JSON.parse(outbox[0].payload_json).uploadUrl).toContain(`/proposals/${proposalId}/presentations?speaker=`);
   });
 
   it("does not consume a presentation reminder when the canonical email changes before commit", async () => {

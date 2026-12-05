@@ -2,7 +2,7 @@ import { buildEventEmailVariables } from "../../email/event-email-variables";
 import { all } from "../../db/queries";
 import { eventCommunicationSettingsSql } from "../events/communication-settings";
 import { emailPlainText } from "../../email/plain-text";
-import { speakerParticipationPageUrl } from "../frontend-links";
+import { speakerPresentationsPageUrl } from "../frontend-links";
 import {
   daysUntil,
   presentationReminderSubject,
@@ -13,7 +13,7 @@ import {
 import { batchQueueEmailsAndUpdateState, prepareSpeakerReminderRecipientGuard } from "./shared";
 import type { DatabaseLike } from "../../types";
 import { proposalSpeakerProfileColumns, queuedSpeakerManageToken } from "../proposal-speakers";
-import { eventSessionTypeRequiresPresentation } from "../event-presentation";
+import { eventSessionTypeRequiresPresentation, proposalRequiresPresentationSql } from "../event-presentation";
 import { stringifyJson } from "../../utils/json";
 import { prepareAuthorizationGuard, isAuthorizationGuardFailure } from "../../db/authorization-guard";
 
@@ -52,12 +52,7 @@ export async function runPresentationReminders(
        JOIN session_proposals sp ON sp.id = ps.proposal_id
        JOIN events e ON e.id = sp.event_id
        WHERE sp.status = 'accepted'
-         AND NOT EXISTS (
-           SELECT 1 FROM json_each(e.settings_json, '$.proposal.sessionTypes') configured
-           WHERE CASE WHEN configured.type = 'object' THEN
-             lower(json_extract(configured.value, '$.label')) = lower(sp.proposal_type)
-             AND json_extract(configured.value, '$.requiresPresentation') = 0 ELSE 0 END
-         )
+         AND ${proposalRequiresPresentationSql("sp", "e")}
          AND ps.status IN ('invited', 'confirmed')
          AND NOT EXISTS (
            SELECT 1
@@ -116,7 +111,7 @@ export async function runPresentationReminders(
     const emailRows = await Promise.all(
       preparedRows.map(async ({ row, event, effectiveDeadline, daysToDeadline, reminderNumber, subject }) => {
         const speakerCapability = await queuedSpeakerManageToken(db, row.speaker_id, row.manage_link_secret);
-        const uploadUrl = speakerParticipationPageUrl(appBaseUrl, event, row.proposal_id, row.user_id);
+        const uploadUrl = speakerPresentationsPageUrl(appBaseUrl, event, row.proposal_id, row.user_id);
         return {
           eventId: row.event_id,
           recipientEmail: row.email,
