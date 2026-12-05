@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { eventDetailResponseSchema } from "../../../assets/shared/schemas/event-management";
 import { groupEventCreateSchema, groupEventDetailResponseSchema } from "../../../assets/shared/schemas/group-events";
 import { agendaOccurrenceCreateSchema, agendaSnapshotSchema } from "../../../assets/shared/schemas/event-agenda";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 /** Smallest supported UI pages are25rows; each dated population spans two pages. */
 export async function prepareAgendaListFixture(page: Page) {
@@ -18,8 +19,8 @@ export async function prepareAgendaListFixture(page: Page) {
       visibility: "public",
       registrationPolicy: "no_registration",
       timezone: "UTC",
-      startsAt: "2027-09-10T09:00:00.000Z",
-      endsAt: "2027-09-11T17:00:00.000Z",
+      startsAt: fixtureDate("2027-09-10T09:00:00.000Z"),
+      endsAt: fixtureDate("2027-09-11T17:00:00.000Z"),
       links: [],
     }),
   });
@@ -32,7 +33,7 @@ export async function prepareAgendaListFixture(page: Page) {
     return agendaSnapshotSchema.parse(await response.json());
   };
   let snapshot = await read();
-  const days = ["2027-09-10", "2027-09-11"] as const;
+  const days = [fixtureDate("2027-09-10"), fixtureDate("2027-09-11")] as const;
   for (const [prefix, day, count] of [
     ["Alpha", days[0], 26],
     ["Beta", days[1], 26],

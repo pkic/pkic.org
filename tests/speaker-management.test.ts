@@ -63,6 +63,7 @@ import { createRegistration, confirmRegistrationByToken } from "../functions/_li
 import { presentationUploadRequest } from "../assets/shared/presentation-upload";
 import { createMemberSession, signInRegistrant } from "./helpers/auth";
 import { seedSessionAttendanceDays } from "./helpers/session-attendance-days";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 function mountedSpeakerRoute(c: any): Promise<Response> {
   return app.fetch(c.req.raw, c.env, { passThroughOnException: () => {}, waitUntil: () => {} } as any);
@@ -221,7 +222,7 @@ describe("speaker self-management endpoints", () => {
         "SELECT invite_expires_at FROM proposal_speakers WHERE proposal_id = ? AND user_id = ?",
         [proposalId, coSpeakerUserId],
       ),
-    ).resolves.toEqual([{ invite_expires_at: "2026-12-01T08:00:00.000Z" }]);
+    ).resolves.toEqual([{ invite_expires_at: fixtureDate("2026-12-01T08:00:00.000Z") }]);
     await env.DB.prepare(
       "UPDATE proposal_speakers SET invite_expires_at = '2020-01-01T00:00:00.000Z' WHERE proposal_id = ? AND user_id = ?",
     )
@@ -2875,7 +2876,7 @@ describe("speaker nomination by attendees", () => {
   ): Promise<{ manageUrl: string; headers: Record<string, string> }> {
     const { eventId } = await setupWorkflow();
     await env.DB.prepare("UPDATE events SET visibility = ? WHERE id = ?").bind(visibility, eventId).run();
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
     const attendee = await signInRegistrant(env.DB, "nominator@pkic.org", {
       firstName: "Attendee",
       lastName: "Nominator",
@@ -2891,7 +2892,7 @@ describe("speaker nomination by attendees", () => {
           body: JSON.stringify({
             email: "nominator@pkic.org",
             identityId: attendee.identityId,
-            dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+            dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
             sourceType: "direct",
             consents: [
               { termKey: "privacy-policy", version: "v1" },
@@ -2922,7 +2923,7 @@ describe("speaker nomination by attendees", () => {
 
   async function registerAndConfirmAttendeeDirect(): Promise<string> {
     const { eventId } = await setupWorkflow();
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
     const attendee = await findOrCreateUser(env.DB, {
       email: `nominator-${crypto.randomUUID()}@pkic.org`,
       firstName: "Attendee",
@@ -2931,7 +2932,7 @@ describe("speaker nomination by attendees", () => {
     const created = await createRegistration(env.DB, {
       event: { id: eventId },
       userId: attendee.id,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: env.INTERNAL_SIGNING_SECRET!,
@@ -2984,7 +2985,7 @@ describe("speaker nomination by attendees", () => {
         "SELECT expires_at FROM invites WHERE invitee_email = ? AND invite_type = 'speaker'",
         "nominee@example.test",
       ),
-    ).resolves.toEqual([{ expires_at: "2026-12-01T08:00:00.000Z" }]);
+    ).resolves.toEqual([{ expires_at: fixtureDate("2026-12-01T08:00:00.000Z") }]);
     const outbox = await queryAll<{ payload_json: string }>(
       env.DB,
       "SELECT payload_json FROM email_outbox WHERE recipient_email = ? AND template_key = 'speaker_invite'",
@@ -3027,7 +3028,7 @@ describe("speaker nomination by attendees", () => {
     const response = await postSpeakerNomination(
       manageToken,
       "custom-deadline-nominee@example.test",
-      "2026-12-02T12:00:00.000Z",
+      fixtureDate("2026-12-02T12:00:00.000Z"),
     );
 
     expect(response.status).toBe(200);
@@ -3037,7 +3038,7 @@ describe("speaker nomination by attendees", () => {
         "SELECT expires_at FROM invites WHERE invitee_email = ? AND invite_type = 'speaker'",
         "custom-deadline-nominee@example.test",
       ),
-    ).resolves.toEqual([{ expires_at: "2026-12-02T12:00:00.000Z" }]);
+    ).resolves.toEqual([{ expires_at: fixtureDate("2026-12-02T12:00:00.000Z") }]);
   });
 
   it.each(["pending_email_confirmation", "cancelled"])(
@@ -3064,7 +3065,7 @@ describe("speaker nomination by attendees", () => {
     const manageToken = await registerAndConfirmAttendeeDirect();
     for (const [label, expiresAt] of [
       ["past", "2026-01-01T00:00:00.000Z"],
-      ["after-event", "2026-12-03T18:00:00.001Z"],
+      ["after-event", fixtureDate("2026-12-03T18:00:00.001Z")],
     ] as const) {
       const email = `${label}-nominee@example.test`;
       const response = await postSpeakerNomination(manageToken, email, expiresAt);
@@ -3091,7 +3092,7 @@ describe("speaker nomination by attendees", () => {
         }),
         "pqc-2026",
         {
-          expiresAt: "2026-12-02T12:00:00.000Z",
+          expiresAt: fixtureDate("2026-12-02T12:00:00.000Z"),
           invites: [{ email: "schedule-race-nominee@example.test" }],
         },
         "speaker",

@@ -25,6 +25,7 @@ import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const configuration = {
   accountId: "0123456789abcdef0123456789abcdef",
@@ -35,7 +36,7 @@ const meetingId = "10000000-0000-4000-8000-000000000001";
 const recordingId = "20000000-0000-4000-8000-000000000001";
 const sessionId = "30000000-0000-4000-8000-000000000001";
 const foreignId = "40000000-0000-4000-8000-000000000001";
-const instant = "2026-12-01T09:00:00.000Z";
+const instant = fixtureDate("2026-12-01T09:00:00.000Z");
 const privateDiagnostic = "private-download-url-provider-key";
 function meeting(id = meetingId) {
   return {
@@ -81,7 +82,7 @@ async function fixture(config: RealtimeKitRecordingConfiguration | null = config
   await env.DB.prepare(
     "INSERT INTO events(id,slug,name,timezone,starts_at,ends_at,settings_json,created_at,updated_at) VALUES(?,'other-event','Other event','UTC',?,?,'{}',?,?)",
   )
-    .bind(otherEventId, instant, "2026-12-01T18:00:00.000Z", timestamp, timestamp)
+    .bind(otherEventId, instant, fixtureDate("2026-12-01T18:00:00.000Z"), timestamp, timestamp)
     .run();
   const fetcher = vi.fn<typeof fetch>(async (location) => {
     const url = new URL(String(location));
@@ -124,7 +125,7 @@ async function fixture(config: RealtimeKitRecordingConfiguration | null = config
       ).bind(series, event, instant, timestamp, timestamp),
       env.DB.prepare(
         "INSERT INTO event_occurrences(id,series_id,starts_at,ends_at,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-      ).bind(occurrence, series, instant, "2026-12-01T10:00:00.000Z", timestamp, timestamp),
+      ).bind(occurrence, series, instant, fixtureDate("2026-12-01T10:00:00.000Z"), timestamp, timestamp),
     ]);
     return { series, occurrence };
   };

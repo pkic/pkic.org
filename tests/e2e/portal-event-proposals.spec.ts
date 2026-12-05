@@ -9,6 +9,7 @@ import { decideProposal, submitProposal } from "./helpers/proposals";
 import { eventWorkspacePath } from "./helpers/agenda-workspace";
 import { eventRegistrationAttendanceDetailResponseSchema } from "../../assets/shared/schemas/event-registration-detail";
 import { openTab } from "./helpers/tabs";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const GROUP_ID = "20000000-0000-4000-8000-000000000003";
 
@@ -52,8 +53,8 @@ test("portal proposal detail registers accepted speakers through canonical resou
       slug: `portal-proposal-${unique}`,
       name: `Portal proposal ${unique}`,
       timezone: "Europe/Amsterdam",
-      startsAt: "2027-09-10T09:00:00.000Z",
-      endsAt: "2027-09-10T17:00:00.000Z",
+      startsAt: fixtureDate("2027-09-10T09:00:00.000Z"),
+      endsAt: fixtureDate("2027-09-10T17:00:00.000Z"),
       profileKey: "workshop",
       registrationPolicy: "no_registration",
       // The proposer is not in the group, and a group's event is otherwise visible to its members only.
@@ -89,7 +90,7 @@ test("portal proposal detail registers accepted speakers through canonical resou
       configuration: {
         days: [
           {
-            date: "2027-09-10",
+            date: fixtureDate("2027-09-10"),
             label: "Conference day",
             startTime: "09:00",
             endTime: "17:00",
@@ -190,7 +191,7 @@ test("portal proposal detail registers accepted speakers through canonical resou
   await expect(page.getByText("Profile reminder sent", { exact: true })).toBeVisible();
 
   const coSpeakerEmail = `portal-co-speaker-${unique}@pkic.org`;
-  const coSpeakerDeadline = "2027-09-10T15:30";
+  const coSpeakerDeadline = fixtureDate("2027-09-10T15:30");
   const coSpeakerInviteResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" && response.url().includes(`/api/v1/proposals/${proposalId}/speakers`),
@@ -226,7 +227,7 @@ test("portal proposal detail registers accepted speakers through canonical resou
     success: true,
     email: coSpeakerEmail,
     role: "co_speaker",
-    expiresAt: "2027-09-10T13:30:00.000Z",
+    expiresAt: fixtureDate("2027-09-10T13:30:00.000Z"),
     queued: true,
   });
 

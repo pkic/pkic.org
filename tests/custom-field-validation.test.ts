@@ -8,8 +8,9 @@ import { callApi } from "./helpers/app";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { signInRegistrant } from "./helpers/auth";
 import { issueRegistrationManageToken } from "./helpers/registration-confirmation";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
-const TEST_DAY = "2026-12-01";
+const TEST_DAY = fixtureDate("2026-12-01");
 
 async function seedEventDay(eventId: string): Promise<void> {
   await env.DB.prepare(
@@ -138,7 +139,7 @@ describe("custom field validation", () => {
         customAnswers: {
           professional_profile: "https://facebook.com/alex",
           interests: ["PKI", "Other"],
-          availability: { start: "2026-12-01", end: "2026-12-05" },
+          availability: { start: fixtureDate("2026-12-01"), end: fixtureDate("2026-12-05") },
           nps: 11,
         },
       }),
@@ -180,7 +181,7 @@ describe("custom field validation", () => {
         customAnswers: {
           professional_profile: "https://www.linkedin.com/in/jamie-valid",
           interests: ["PKI", "PQC"],
-          availability: { start: "2026-12-01", end: "2026-12-03" },
+          availability: { start: fixtureDate("2026-12-01"), end: fixtureDate("2026-12-03") },
           nps: 9,
           dietary_restrictions: ["Vegetarian", "Halal"],
         },

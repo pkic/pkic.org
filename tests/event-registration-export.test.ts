@@ -6,6 +6,7 @@ import type { Env } from "../functions/_lib/types";
 import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("event registration CSV export", () => {
   let eventId: string;
@@ -71,12 +72,12 @@ describe("event registration CSV export", () => {
     );
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO event_days (id, event_id, day_date, sort_order, attendance_options_json, created_at, updated_at)
-        VALUES ('export-day-1', ?, '2026-12-01', 1, ?, datetime('now'), datetime('now'))`).bind(
+        VALUES ('export-day-1', ?, '${fixtureDate("2026-12-01")}', 1, ?, datetime('now'), datetime('now'))`).bind(
         eventId,
         JSON.stringify([{ value: "in_person", label: "At the venue" }]),
       ),
       env.DB.prepare(`INSERT INTO event_days (id, event_id, day_date, sort_order, attendance_options_json, created_at, updated_at)
-        VALUES ('export-day-2', ?, '2026-12-02', 2, ?, datetime('now'), datetime('now'))`).bind(
+        VALUES ('export-day-2', ?, '${fixtureDate("2026-12-02")}', 2, ?, datetime('now'), datetime('now'))`).bind(
         eventId,
         JSON.stringify([{ value: "moon_base_42", label: "Moon base" }]),
       ),
@@ -91,14 +92,16 @@ describe("event registration CSV export", () => {
     ]);
     const response = await exportCsv();
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("2026-12-01: At the venue; 2026-12-02: Moon base");
+    expect(await response.text()).toContain(
+      `${fixtureDate("2026-12-01")}: At the venue; ${fixtureDate("2026-12-02")}: Moon base`,
+    );
     await env.DB.prepare(`INSERT INTO event_day_waitlist_entries
       (id, event_id, event_day_id, registration_id, user_id, priority_lane, status, position, created_at, updated_at)
       SELECT 'export-waitlist', event_id, 'export-day-2', id, user_id, 'general', 'waiting', 1,
         datetime('now'), datetime('now') FROM registrations WHERE id = ?`)
       .bind(registration.id)
       .run();
-    expect(await (await exportCsv()).text()).toContain("2026-12-02: Moon base (waitlisted)");
+    expect(await (await exportCsv()).text()).toContain(`${fixtureDate("2026-12-02")}: Moon base (waitlisted)`);
   });
 
   it("neutralizes formulas and audits a successful export", async () => {
@@ -183,7 +186,7 @@ describe("event registration CSV export", () => {
       interests: ["ml", "web"],
       topics: "interop",
       attending: true,
-      availability: { start: "2026-12-01", end: "2026-12-03" },
+      availability: { start: fixtureDate("2026-12-01"), end: fixtureDate("2026-12-03") },
       metadata: { track: "security" },
     });
     await seedRegistration("scalar@example.test", "Scalar", "scalar-answer");
@@ -208,7 +211,7 @@ describe("event registration CSV export", () => {
     expect(genericRow).toContain("Machine learning, Web PKI");
     expect(genericRow).toContain("Interoperability");
     expect(genericRow).toContain("Yes");
-    expect(genericRow).toContain("2026-12-01 – 2026-12-03");
+    expect(genericRow).toContain(`${fixtureDate("2026-12-01")} – ${fixtureDate("2026-12-03")}`);
     expect(genericRow).toContain('{""track"":""security""}');
     expect(scalarRow).toMatch(/Scalar/);
     expect(malformedRow).toMatch(/Malformed/);

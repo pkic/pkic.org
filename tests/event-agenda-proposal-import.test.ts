@@ -14,6 +14,7 @@ import {
 import { preparePublicAgendaSnapshot } from "../functions/_lib/services/event-agenda/public-snapshot";
 import { prepareCreateAgendaContent } from "../functions/_lib/services/event-agenda/content-library";
 import { agendaImportResponseSchema, agendaSnapshotSchema } from "../assets/shared/schemas/event-agenda";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId = "",
   actor = "",
   token = "";
@@ -222,7 +223,15 @@ describe("accepted proposal batch import", () => {
       prepareCreateAgendaContent(env.DB, eventId, crypto.randomUUID(), content(await titleOf(ids[1]))),
       env.DB.prepare(
         "INSERT INTO event_agenda_occurrences(id,event_id,title,start_at,end_at,room_id,content_id,source_key) VALUES(?,?,?,?,?,?,?,'legacy:synthetic')",
-      ).bind(occurrenceId, eventId, title, "2026-12-03T13:00:00.000Z", "2026-12-03T13:45:00.000Z", roomId, contentId),
+      ).bind(
+        occurrenceId,
+        eventId,
+        title,
+        fixtureDate("2026-12-03T13:00:00.000Z"),
+        fixtureDate("2026-12-03T13:45:00.000Z"),
+        roomId,
+        contentId,
+      ),
       env.DB.prepare(
         "INSERT INTO proposal_speakers(id,proposal_id,user_id,role,status,created_at) VALUES(?,?,?,'co_speaker','invited',?)",
       ).bind(crypto.randomUUID(), ids[0], actor, now),
@@ -241,7 +250,7 @@ describe("accepted proposal batch import", () => {
       expect.objectContaining({
         id: ids[0],
         agendaImported: true,
-        agendaPlacement: { startAt: "2026-12-03T13:00:00.000Z", roomName: "Room B" },
+        agendaPlacement: { startAt: fixtureDate("2026-12-03T13:00:00.000Z"), roomName: "Room B" },
       }),
     ]);
     const agenda = await callApi(env, "/api/v1/events/pqc-2026/agenda", {
@@ -280,8 +289,8 @@ describe("accepted proposal batch import", () => {
       proposalIds: [proposalId],
       proposalPlacement: {
         proposalId,
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId,
         additionalRoomIds: [overflow],
       },
@@ -342,8 +351,8 @@ describe("accepted proposal batch import", () => {
       proposalIds: [proposalId],
       proposalPlacement: {
         proposalId,
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId,
         additionalRoomIds: [],
       },
@@ -404,8 +413,8 @@ describe("accepted proposal batch import", () => {
       proposalIds: [proposalId],
       proposalPlacement: {
         proposalId,
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId,
         additionalRoomIds: [],
       },
@@ -485,8 +494,8 @@ describe("accepted proposal batch import", () => {
         occurrenceId,
         eventId,
         "Solo session",
-        "2026-12-01T09:00:00.000Z",
-        "2026-12-01T10:00:00.000Z",
+        fixtureDate("2026-12-01T09:00:00.000Z"),
+        fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId,
         `proposal:${proposalId}`,
       ),
@@ -519,7 +528,12 @@ describe("accepted proposal batch import", () => {
     await env.DB.prepare("INSERT INTO event_agenda_rooms(id,event_id,name,capacity) VALUES(?,?, 'Room',40)")
       .bind(roomId, eventId)
       .run();
-    const placement = { proposalId, startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T10:00:00.000Z", roomId };
+    const placement = {
+      proposalId,
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+      roomId,
+    };
     const body = {
       expectedRevision: 0,
       source: "accepted_proposals",
@@ -537,7 +551,7 @@ describe("accepted proposal batch import", () => {
       expect((await importRequest(invalid)).status).toBe(400);
     for (const conflict of [
       { ...placement, roomId: crypto.randomUUID() },
-      { ...placement, startAt: "2026-12-01T07:00:00.000Z" },
+      { ...placement, startAt: fixtureDate("2026-12-01T07:00:00.000Z") },
     ]) {
       const response = await importRequest({ ...body, dryRun: true, proposalPlacement: conflict });
       expect(response.status).toBe(409);
@@ -589,12 +603,34 @@ describe("accepted proposal batch import", () => {
       const result = agendaImportResponseSchema.parse(await review.json());
       return importRequest({ ...body, expectedPlacementFingerprint: result.placementFingerprint });
     }
-    expect((await placed(first, 0, "2026-12-01T09:00:00.000Z", "2026-12-01T10:00:00.000Z", rooms[0])).status).toBe(200);
-    const overlap = await placed(second, 1, "2026-12-01T09:30:00.000Z", "2026-12-01T10:30:00.000Z", rooms[1]);
+    expect(
+      (
+        await placed(
+          first,
+          0,
+          fixtureDate("2026-12-01T09:00:00.000Z"),
+          fixtureDate("2026-12-01T10:00:00.000Z"),
+          rooms[0],
+        )
+      ).status,
+    ).toBe(200);
+    const overlap = await placed(
+      second,
+      1,
+      fixtureDate("2026-12-01T09:30:00.000Z"),
+      fixtureDate("2026-12-01T10:30:00.000Z"),
+      rooms[1],
+    );
     expect(overlap.status).toBe(409);
     expect(await overlap.json()).toMatchObject({ error: { code: "AGENDA_SCHEDULE_CONFLICT" } });
     expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM event_agenda_contents").first("count")).toBe(1);
-    const adjacent = await placed(second, 1, "2026-12-01T10:00:00.000Z", "2026-12-01T11:00:00.000Z", rooms[0]);
+    const adjacent = await placed(
+      second,
+      1,
+      fixtureDate("2026-12-01T10:00:00.000Z"),
+      fixtureDate("2026-12-01T11:00:00.000Z"),
+      rooms[0],
+    );
     expect(adjacent.status).toBe(200);
     expect(agendaImportResponseSchema.parse(await adjacent.json()).agenda.revision).toBe(2);
   });
@@ -608,7 +644,12 @@ describe("accepted proposal batch import", () => {
       expectedRevision: 0,
       source: "accepted_proposals",
       proposalIds: [proposalId],
-      proposalPlacement: { proposalId, startAt: "2026-12-01T09:00:00.000Z", endAt: "2026-12-01T10:00:00.000Z", roomId },
+      proposalPlacement: {
+        proposalId,
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+        roomId,
+      },
     };
     const preview = await importRequest({ ...body, dryRun: true });
     expect(preview.status).toBe(200);

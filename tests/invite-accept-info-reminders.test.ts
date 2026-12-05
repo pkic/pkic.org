@@ -15,6 +15,7 @@ import { run } from "../functions/_lib/db/queries";
 import { createInvite, declineInvite, acceptInvite } from "../functions/_lib/services/invites";
 import { onRequestGet as inviteInfo } from "../functions/api/v1/invites/[token]/info";
 import app from "./helpers/app";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 function mounted(c: any): Promise<Response> {
   return app.fetch(c.req.raw, c.env, { passThroughOnException: () => {}, waitUntil: () => {} } as any);
@@ -224,7 +225,7 @@ describe("invite info endpoint", () => {
       invite.id,
     ]);
 
-    expect(rows[0].expires_at).toBe("2026-12-01T08:00:00.000Z");
+    expect(rows[0].expires_at).toBe(fixtureDate("2026-12-01T08:00:00.000Z"));
   });
 });
 

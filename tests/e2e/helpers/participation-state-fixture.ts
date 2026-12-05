@@ -22,6 +22,7 @@ import { registrationCreateSchema } from "../../../assets/shared/schemas/registr
 import { clientIpForIdentity } from "./portal-auth";
 import { registerSignedIn } from "./registrant";
 import { publishE2eSite } from "./site-publication";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 /** The single day a fixture event runs, as UTC wall-clock times. */
 interface FixtureEventDay {
@@ -31,7 +32,7 @@ interface FixtureEventDay {
   attendanceOptions?: import("../../../assets/shared/schemas/event-configuration").EventAttendanceOption[];
 }
 
-const WORKSHOP_DAY: FixtureEventDay = { date: "2027-09-10", startTime: "09:00", endTime: "17:00" };
+const WORKSHOP_DAY: FixtureEventDay = { date: fixtureDate("2027-09-10"), startTime: "09:00", endTime: "17:00" };
 
 /** A fresh public event with open registration, independent from other agenda tests. */
 export async function createRegistrationEvent(
@@ -133,8 +134,8 @@ export async function prepareParticipationStates(staff: Page) {
         title,
         description:
           "A synthetic public workshop demonstrating current participation choices and their distinct outcomes.",
-        startAt: `2027-09-10T${String(9 + index).padStart(2, "0")}:00:00.000Z`,
-        endAt: `2027-09-10T${String(10 + index).padStart(2, "0")}:00:00.000Z`,
+        startAt: `${fixtureDate("2027-09-10")}T${String(9 + index).padStart(2, "0")}:00:00.000Z`,
+        endAt: `${fixtureDate("2027-09-10")}T${String(10 + index).padStart(2, "0")}:00:00.000Z`,
         roomId: room.id,
         admissionPolicy: index === 1 ? "approval" : "reservation",
         accessPolicy: index === 2 ? "invitation" : "open",

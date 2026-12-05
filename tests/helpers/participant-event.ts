@@ -4,6 +4,7 @@
  * audience contract so every variation stays a valid API response.
  */
 import { eventAudienceDetailSchema } from "../../assets/shared/schemas/event-management";
+import { fixtureDate } from "./fixture-calendar";
 
 export const participantEventId = "a0000000-0000-4000-8000-000000000001";
 export const participantRegistrationId = "a0000000-0000-4000-8000-000000000002";
@@ -40,7 +41,9 @@ export const registeredParticipant = {
   viewer: {
     registrationStatus: "registered",
     waitlisted: false,
-    days: [{ date: "2026-12-01", attendanceType: "in_person", accessMode: "physical", state: "registered" }],
+    days: [
+      { date: fixtureDate("2026-12-01"), attendanceType: "in_person", accessMode: "physical", state: "registered" },
+    ],
     holdsWorkAddress: true,
   },
   participation: {

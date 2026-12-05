@@ -22,6 +22,7 @@ import {
 } from "../assets/shared/schemas/event-agenda-content";
 import { agendaImportResponseSchema } from "../assets/shared/schemas/event-agenda";
 import { individualAppearanceFixture } from "./helpers/agenda-appearances";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 describe("authenticated public agenda preview", () => {
@@ -40,8 +41,8 @@ describe("authenticated public agenda preview", () => {
         title: "Speaker credit needs explicit review",
         speakerUserIds: [admin.id],
         speakerRoles: { [admin.id]: "moderator" },
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
       };
       let agenda;
@@ -238,8 +239,8 @@ describe("authenticated public agenda preview", () => {
           title,
           visibility,
           roomId: null,
-          startAt: scheduled ? "2026-12-01T09:00:00.000Z" : null,
-          endAt: scheduled ? "2026-12-01T10:00:00.000Z" : null,
+          startAt: scheduled ? fixtureDate("2026-12-01T09:00:00.000Z") : null,
+          endAt: scheduled ? fixtureDate("2026-12-01T10:00:00.000Z") : null,
           speakerUserIds: title === "Public session" ? [admin.id] : [],
         }),
       );
@@ -352,8 +353,8 @@ describe("authenticated public agenda preview", () => {
         expectedRevision: 0,
         title: "Approved title",
         roomId: null,
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       }),
     );
     const approved = await publishAgenda(env.DB, eventId, "pqc-2026", initial.revision, admin.id);

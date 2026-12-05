@@ -13,12 +13,13 @@ import { resetDb } from "./helpers/reset-db";
 import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { createAdminSession } from "./helpers/auth";
 import { callApi } from "./helpers/app";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const original = {
   title: "Existing session",
   description: "A substantive approved session abstract about certificate operations and cryptographic migration.",
-  startAt: "2026-12-01T09:00:00.000Z",
-  endAt: "2026-12-01T10:00:00.000Z",
+  startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+  endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
   roomId: null,
   admissionPolicy: "approval",
   capacity: 7,

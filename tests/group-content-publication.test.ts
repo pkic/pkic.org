@@ -12,6 +12,7 @@ import { issueContributorProfileAddresses } from "../functions/_lib/services/peo
 import { readPublicPersonProfile } from "./helpers/person-profile";
 import { nowIso } from "../functions/_lib/utils/time";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let token: string;
 let adminId: string;
@@ -120,7 +121,7 @@ describe("publication after group metadata changes", () => {
     await env.DB.prepare(`INSERT INTO votes
       (id,slug,title,vote_type,owner_group_id,electorate_mode,created_by_user_id,threshold_type,visibility,opens_at,closes_at,created_at,updated_at)
       VALUES (?, 'group-publication-vote','Public motion','motion',?,'per_member',?,'simple_majority','public',
-        '2026-01-01T00:00:00.000Z','2027-01-01T00:00:00.000Z',?,?)`)
+        '2026-01-01T00:00:00.000Z','${fixtureDate("2027-01-01T00:00:00.000Z")}',?,?)`)
       .bind(crypto.randomUUID(), group.id, adminId, nowIso(), nowIso())
       .run();
     const before = (await readSitePublicationSnapshot(env.DB, [])).votes;

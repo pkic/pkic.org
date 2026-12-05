@@ -20,12 +20,13 @@ import {
 } from "../functions/_lib/services/event-series";
 import { insertUser } from "./helpers/membership";
 import type { AuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const EVENT = {
-  starts_at: "2027-03-10T09:00:00.000Z",
-  ends_at: "2027-03-10T17:00:00.000Z",
+  starts_at: fixtureDate("2027-03-10T09:00:00.000Z"),
+  ends_at: fixtureDate("2027-03-10T17:00:00.000Z"),
 };
-const NOW = "2027-03-01T12:00:00.000Z";
+const NOW = fixtureDate("2027-03-01T12:00:00.000Z");
 const GROUP_ID = "20000000-0000-4000-8000-000000000003";
 
 async function seedMeetingWindow() {
@@ -68,12 +69,14 @@ async function seedMeetingWindow() {
 describe("event invitation validity", () => {
   it("defaults to the event start and preserves an earlier explicit deadline", () => {
     expect(resolveEventInviteExpiry(EVENT, undefined, NOW)).toBe(EVENT.starts_at);
-    expect(resolveEventInviteExpiry(EVENT, "2027-03-09T12:00:00.000Z", NOW)).toBe("2027-03-09T12:00:00.000Z");
+    expect(resolveEventInviteExpiry(EVENT, fixtureDate("2027-03-09T12:00:00.000Z"), NOW)).toBe(
+      fixtureDate("2027-03-09T12:00:00.000Z"),
+    );
   });
 
   it("allows the exact event end but rejects any later deadline", () => {
     expect(resolveEventInviteExpiry(EVENT, EVENT.ends_at, NOW)).toBe(EVENT.ends_at);
-    expect(() => resolveEventInviteExpiry(EVENT, "2027-03-10T17:00:00.001Z", NOW)).toThrow(
+    expect(() => resolveEventInviteExpiry(EVENT, fixtureDate("2027-03-10T17:00:00.001Z"), NOW)).toThrow(
       expect.objectContaining({ code: "INVITE_EXPIRY_AFTER_EVENT" }),
     );
   });
@@ -95,8 +98,10 @@ describe("event invitation validity", () => {
 
   it("applies the same default and maximum to stored legacy values", () => {
     expect(effectiveStoredInviteExpiry(EVENT, null)).toBe(EVENT.starts_at);
-    expect(effectiveStoredInviteExpiry(EVENT, "2027-03-09T12:00:00.000Z")).toBe("2027-03-09T12:00:00.000Z");
-    expect(effectiveStoredInviteExpiry(EVENT, "2027-03-11T12:00:00.000Z")).toBe(EVENT.ends_at);
+    expect(effectiveStoredInviteExpiry(EVENT, fixtureDate("2027-03-09T12:00:00.000Z"))).toBe(
+      fixtureDate("2027-03-09T12:00:00.000Z"),
+    );
+    expect(effectiveStoredInviteExpiry(EVENT, fixtureDate("2027-03-11T12:00:00.000Z"))).toBe(EVENT.ends_at);
     expect(effectiveStoredInviteExpiry({ starts_at: EVENT.starts_at, ends_at: null }, EVENT.starts_at)).toBeNull();
   });
 });
@@ -108,8 +113,16 @@ describe("stored event invitation validity in D1", () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     const values = [
       { id: crypto.randomUUID(), email: "default-expiry@example.test", expiresAt: null },
-      { id: crypto.randomUUID(), email: "early-expiry@example.test", expiresAt: "2026-11-01T08:00:00.000Z" },
-      { id: crypto.randomUUID(), email: "overlong-expiry@example.test", expiresAt: "2027-01-01T08:00:00.000Z" },
+      {
+        id: crypto.randomUUID(),
+        email: "early-expiry@example.test",
+        expiresAt: fixtureDate("2026-11-01T08:00:00.000Z"),
+      },
+      {
+        id: crypto.randomUUID(),
+        email: "overlong-expiry@example.test",
+        expiresAt: fixtureDate("2027-01-01T08:00:00.000Z"),
+      },
     ];
     await env.DB.batch(
       values.map((value) =>
@@ -131,9 +144,9 @@ describe("stored event invitation validity in D1", () => {
     );
 
     expect(rows).toEqual([
-      { invitee_email: "default-expiry@example.test", effective_expiry: "2026-12-01T08:00:00.000Z" },
-      { invitee_email: "early-expiry@example.test", effective_expiry: "2026-11-01T08:00:00.000Z" },
-      { invitee_email: "overlong-expiry@example.test", effective_expiry: "2026-12-03T18:00:00.000Z" },
+      { invitee_email: "default-expiry@example.test", effective_expiry: fixtureDate("2026-12-01T08:00:00.000Z") },
+      { invitee_email: "early-expiry@example.test", effective_expiry: fixtureDate("2026-11-01T08:00:00.000Z") },
+      { invitee_email: "overlong-expiry@example.test", effective_expiry: fixtureDate("2026-12-03T18:00:00.000Z") },
     ]);
   });
 

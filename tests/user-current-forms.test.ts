@@ -15,6 +15,7 @@ import { createMemberSession } from "./helpers/auth";
 import { queryAll } from "./helpers/context";
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function adminActor(): Promise<UserBackedAuthAdmin> {
   const id = await insertUser(env.DB, `current-forms-admin-${crypto.randomUUID()}@example.test`);
@@ -121,12 +122,12 @@ describe("GET /api/v1/users/current/forms", () => {
     // Reachable: caller belongs directly to the owner group; closes later.
     const openFormId = await createSurveyForm("Reachable through my group");
     const openPlacementId = await createPlacement(admin, openFormId, ownerGroup.id, {
-      closesAt: "2028-01-01T00:00:00.000Z",
+      closesAt: fixtureDate("2028-01-01T00:00:00.000Z"),
     });
     // Reachable, sorts earlier: shared with a group the caller belongs to via a submit grant.
     const sharedFormId = await createSurveyForm("Shared via a submit grant");
     const sharedPlacementId = await createPlacement(admin, sharedFormId, sharedOwnerGroup.id, {
-      closesAt: "2027-01-01T00:00:00.000Z",
+      closesAt: fixtureDate("2027-01-01T00:00:00.000Z"),
     });
     await grantResourceToGroup(env.DB, admin, sharedOwnerGroup.id, "formPlacement", sharedPlacementId, {
       granteeGroupId: granteeGroup.id,

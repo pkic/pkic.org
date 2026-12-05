@@ -14,6 +14,7 @@ import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { createTestRateLimiter, deliveredEmailPayload, seedEventAndAdmin } from "./helpers/context";
 import { insertOrgRepresentative } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function fixture(delegated = false) {
   const { eventId, admin } = await seedEventAndAdmin(env.DB);
@@ -43,7 +44,7 @@ async function fixture(delegated = false) {
     .bind(owner.id, eventId)
     .run();
   await env.DB.prepare(
-    "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?)",
+    `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?)`,
   )
     .bind(crypto.randomUUID(), eventId, nowIso(), nowIso())
     .run();
@@ -56,7 +57,7 @@ async function fixture(delegated = false) {
   const body = registrationCreateSchema.parse({
     identityId: member.identityId,
     email,
-    dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+    dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
     consents: [
       { termKey: "privacy-policy", version: "v1" },
       { termKey: "code-of-conduct", version: "v1" },

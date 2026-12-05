@@ -15,6 +15,7 @@ import { previewAgenda } from "../functions/_lib/services/event-agenda/preview";
 import { projectPublishedAgendas, readPublishedAgendaPage } from "../functions/_lib/services/site-publication-agendas";
 import { publishedMediaReferences } from "../functions/_lib/services/site-publication-media";
 import { readSitePublicationSnapshot } from "../functions/_lib/services/site-publication-snapshot";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const base = "/api/v1/events/pqc-2026/agenda";
 const usual = "jfKfPfyJRdk";
@@ -63,8 +64,8 @@ async function fixture({ streamed = true }: { streamed?: boolean } = {}) {
     expectedRevision: snapshot.revision,
     title: "Opening keynote",
     description: "A substantive keynote about reliable certificate operations and cryptographic agility.",
-    startAt: "2026-12-02T09:00:00.000Z",
-    endAt: "2026-12-02T10:00:00.000Z",
+    startAt: fixtureDate("2026-12-02T09:00:00.000Z"),
+    endAt: fixtureDate("2026-12-02T10:00:00.000Z"),
     roomId,
   });
   expect(session.status, await session.clone().text()).toBe(200);
@@ -78,7 +79,10 @@ async function fixture({ streamed = true }: { streamed?: boolean } = {}) {
     const configured = await call(
       streamPath,
       staffToken,
-      { videoId: `https://www.youtube.com/watch?v=${usual}`, days: [{ dayDate: "2026-12-03", videoId: dayTwo }] },
+      {
+        videoId: `https://www.youtube.com/watch?v=${usual}`,
+        days: [{ dayDate: fixtureDate("2026-12-03"), videoId: dayTwo }],
+      },
       "PUT",
     );
     expect(configured.status, await configured.clone().text()).toBe(200);
@@ -87,7 +91,7 @@ async function fixture({ streamed = true }: { streamed?: boolean } = {}) {
     const registrationId = crypto.randomUUID();
     const now = new Date().toISOString();
     await env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-02',?,?) ON CONFLICT(event_id,day_date) DO NOTHING",
+      `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-02")}',?,?) ON CONFLICT(event_id,day_date) DO NOTHING`,
     )
       .bind(crypto.randomUUID(), eventId, now, now)
       .run();
@@ -97,7 +101,7 @@ async function fixture({ streamed = true }: { streamed?: boolean } = {}) {
       .bind(registrationId, eventId, userId, status, crypto.randomUUID())
       .run();
     await env.DB.prepare(
-      "INSERT INTO registration_day_attendance(id,registration_id,event_day_id,attendance_type,created_at,updated_at) SELECT ?,?,id,?,?,? FROM event_days WHERE event_id=? AND day_date='2026-12-02'",
+      `INSERT INTO registration_day_attendance(id,registration_id,event_day_id,attendance_type,created_at,updated_at) SELECT ?,?,id,?,?,? FROM event_days WHERE event_id=? AND day_date='${fixtureDate("2026-12-02")}'`,
     )
       .bind(crypto.randomUUID(), registrationId, attendanceType, now, now, eventId)
       .run();
@@ -115,8 +119,8 @@ describe("location live stream configuration", () => {
       roomId: f.roomId,
       roomName: "Main hall",
       stream: { provider: "youtube", videoId: usual },
-      days: [{ dayDate: "2026-12-03", stream: { provider: "youtube", videoId: dayTwo } }],
-      eventDays: ["2026-12-01", "2026-12-02", "2026-12-03"],
+      days: [{ dayDate: fixtureDate("2026-12-03"), stream: { provider: "youtube", videoId: dayTwo } }],
+      eventDays: [fixtureDate("2026-12-01"), fixtureDate("2026-12-02"), fixtureDate("2026-12-03")],
       timeZone: "Europe/Amsterdam",
     });
     const rows = await queryAll<{ day_date: string | null; provider: string; stream_ref: string }>(
@@ -125,7 +129,7 @@ describe("location live stream configuration", () => {
     );
     expect(rows).toEqual([
       { day_date: null, provider: "youtube", stream_ref: usual },
-      { day_date: "2026-12-03", provider: "youtube", stream_ref: dayTwo },
+      { day_date: fixtureDate("2026-12-03"), provider: "youtube", stream_ref: dayTwo },
     ]);
     const audit = await queryAll(env.DB, "SELECT action FROM audit_log WHERE action='agenda_location_stream_replaced'");
     expect(audit).toHaveLength(1);
@@ -135,7 +139,7 @@ describe("location live stream configuration", () => {
     const f = await fixture();
     for (const body of [
       { videoId: "https://youtube.com.example.test/watch?v=jfKfPfyJRdk", days: [] },
-      { videoId: usual, days: [{ dayDate: "2026-12-09", videoId: dayTwo }] },
+      { videoId: usual, days: [{ dayDate: fixtureDate("2026-12-09"), videoId: dayTwo }] },
     ]) {
       const refused = await f.call(f.streamPath, f.staffToken, body, "PUT");
       expect(refused.status, await refused.clone().text()).toBe(400);
@@ -184,7 +188,7 @@ describe("virtual room access", () => {
             id: f.roomId,
             name: "Main hall",
             stream: { provider: "youtube", videoId: usual },
-            days: [{ dayDate: "2026-12-03", stream: { provider: "youtube", videoId: dayTwo } }],
+            days: [{ dayDate: fixtureDate("2026-12-03"), stream: { provider: "youtube", videoId: dayTwo } }],
             // The studio has no session loaded, so the room follows the agenda.
             loadedOccurrenceId: null,
           },

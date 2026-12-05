@@ -29,6 +29,7 @@ import {
   admitGroupManagedEventRegistration,
   updateGroupManagedEventRegistrationDayAttendance,
 } from "../functions/_lib/services/registrations/group-attendee-management";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 interface Fixture {
   administrator: UserBackedAuthAdmin;
@@ -104,8 +105,8 @@ async function createEvent(fixture: Fixture): Promise<{ id: string }> {
       slug: `attendee-management-${crypto.randomUUID()}`,
       name: "Attendee management event",
       timezone: "Europe/Amsterdam",
-      startsAt: "2027-04-12T08:00:00.000Z",
-      endsAt: "2027-04-12T17:00:00.000Z",
+      startsAt: fixtureDate("2027-04-12T08:00:00.000Z"),
+      endsAt: fixtureDate("2027-04-12T17:00:00.000Z"),
       profileKey: "workshop",
       registrationPolicy: "no_registration",
       location: "Online",
@@ -119,7 +120,7 @@ async function createEvent(fixture: Fixture): Promise<{ id: string }> {
 async function seedAttendees(eventId: string): Promise<{ registrationId: string; holderId: string }> {
   await env.DB.prepare(
     `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-     VALUES (?, ?, '2027-04-12', 'Day 1', 1, 1, datetime('now'), datetime('now'))`,
+     VALUES (?, ?, '${fixtureDate("2027-04-12")}', 'Day 1', 1, 1, datetime('now'), datetime('now'))`,
   )
     .bind(crypto.randomUUID(), eventId)
     .run();
@@ -142,7 +143,7 @@ async function seedAttendees(eventId: string): Promise<{ registrationId: string;
         `INSERT INTO registration_day_attendance
              (id, registration_id, event_day_id, attendance_type, created_at, updated_at)
            SELECT ?, ?, id, 'in_person', datetime('now'), datetime('now')
-           FROM event_days WHERE event_id = ? AND day_date = '2027-04-12'`,
+           FROM event_days WHERE event_id = ? AND day_date = '${fixtureDate("2027-04-12")}'`,
       ).bind(crypto.randomUUID(), id, eventId),
     ]),
   );
@@ -167,7 +168,7 @@ describe("group event attendee management", () => {
         crypto.randomUUID(),
       ),
       env.DB.prepare(`INSERT INTO event_days (id, event_id, day_date, label, attendance_options_json, sort_order, created_at, updated_at)
-        VALUES ('mixed-day', ?, '2027-04-13', 'Day 2', '[{"value":"moon_physical","label":"Moon venue","accessMode":"physical"},{"value":"moon_base_42","label":"Moon recording","accessMode":"none"}]', 2, datetime('now'), datetime('now'))`).bind(
+        VALUES ('mixed-day', ?, '${fixtureDate("2027-04-13")}', 'Day 2', '[{"value":"moon_physical","label":"Moon venue","accessMode":"physical"},{"value":"moon_base_42","label":"Moon recording","accessMode":"none"}]', 2, datetime('now'), datetime('now'))`).bind(
         event.id,
       ),
       env.DB.prepare(`INSERT INTO registration_day_attendance (id, registration_id, event_day_id, attendance_type, created_at, updated_at)
@@ -183,7 +184,7 @@ describe("group event attendee management", () => {
       .bind(registrationId)
       .first<{ user_id: string }>();
     await env.DB.prepare(`INSERT INTO event_day_waitlist_entries (id, event_id, event_day_id, registration_id, user_id, priority_lane, status, position, created_at, updated_at)
-      SELECT 'mixed-waitlist', ?, id, ?, ?, 'general', 'waiting', 1, datetime('now'), datetime('now') FROM event_days WHERE event_id = ? AND day_date = '2027-04-12'`)
+      SELECT 'mixed-waitlist', ?, id, ?, ?, 'general', 'waiting', 1, datetime('now'), datetime('now') FROM event_days WHERE event_id = ? AND day_date = '${fixtureDate("2027-04-12")}'`)
       .bind(event.id, registrationId, target!.user_id, event.id)
       .run();
     const history = decodeAttendanceChangeStatistics(
@@ -269,7 +270,11 @@ describe("group event attendee management", () => {
     const base = `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}`;
     const admit = await request(fixture.ownerLeaderToken, `${base}/admissions`, {
       method: "POST",
-      body: JSON.stringify({ mode: "capacity_exempt", reason: "Approved attendance", dayDates: ["2027-04-12"] }),
+      body: JSON.stringify({
+        mode: "capacity_exempt",
+        reason: "Approved attendance",
+        dayDates: [fixtureDate("2027-04-12")],
+      }),
     });
     expect(admit.status, await admit.clone().text()).toBe(200);
     expect(
@@ -284,7 +289,7 @@ describe("group event attendee management", () => {
     ).toEqual({ status: "accepted" });
     const requeue = await request(fixture.ownerLeaderToken, `${base}/day-attendance`, {
       method: "PATCH",
-      body: JSON.stringify({ action: "waitlist", dayDates: ["2027-04-12"] }),
+      body: JSON.stringify({ action: "waitlist", dayDates: [fixtureDate("2027-04-12")] }),
     });
     expect(requeue.status, await requeue.clone().text()).toBe(200);
     expect(
@@ -312,14 +317,14 @@ describe("group event attendee management", () => {
     expect(response.status, await response.clone().text()).toBe(200);
     const detail = eventRegistrationAttendanceDetailResponseSchema.parse(await response.json());
     expect(detail.registration).toMatchObject({ id: registrationId, source_type: "proposal" });
-    expect(detail.dayAttendance).toEqual([expect.objectContaining({ dayDate: "2027-04-12" })]);
+    expect(detail.dayAttendance).toEqual([expect.objectContaining({ dayDate: fixtureDate("2027-04-12") })]);
   });
 
   it("shows an explicitly selected individual identity instead of the member's organization identity", async () => {
     const fixture = await createFixture();
     const event = await createEvent(fixture);
     await env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2027-04-12',?,?)",
+      `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2027-04-12")}',?,?)`,
     )
       .bind(crypto.randomUUID(), event.id, new Date().toISOString(), new Date().toISOString())
       .run();
@@ -339,7 +344,7 @@ describe("group event attendee management", () => {
         method: "POST",
         body: JSON.stringify(
           attendeeRegistrationParticipationSchema.parse({
-            dayAttendance: [{ dayDate: "2027-04-12", attendanceType: "virtual" }],
+            dayAttendance: [{ dayDate: fixtureDate("2027-04-12"), attendanceType: "virtual" }],
             consents: [{ termKey: "privacy-policy", version: "v1" }],
           }),
         ),
@@ -374,7 +379,7 @@ describe("group event attendee management", () => {
         body: JSON.stringify(
           attendeeRegistrationParticipationSchema.parse({
             identityId: identity!.id,
-            dayAttendance: [{ dayDate: "2027-04-12", attendanceType: "virtual" }],
+            dayAttendance: [{ dayDate: fixtureDate("2027-04-12"), attendanceType: "virtual" }],
             consents: [{ termKey: "privacy-policy", version: "v1" }],
           }),
         ),
@@ -473,12 +478,12 @@ describe("group event attendee management", () => {
     expect(detailBody.registration).not.toHaveProperty("referral_code");
     const eventDays = detailBody.eventDays as Array<Record<string, unknown>>;
     expect(eventDays).toHaveLength(1);
-    expect(eventDays[0]).toMatchObject({ date: "2027-04-12", label: "Day 1" });
+    expect(eventDays[0]).toMatchObject({ date: fixtureDate("2027-04-12"), label: "Day 1" });
 
     await env.DB.prepare(
       `UPDATE event_days
        SET attendance_options_json = ?
-       WHERE event_id = ? AND day_date = '2027-04-12'`,
+       WHERE event_id = ? AND day_date = '${fixtureDate("2027-04-12")}'`,
     )
       .bind(
         JSON.stringify([
@@ -493,7 +498,7 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/day-attendance`,
       {
         method: "PATCH",
-        body: JSON.stringify({ action: "livestream_lounge", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({ action: "livestream_lounge", dayDates: [fixtureDate("2027-04-12")] }),
       },
     );
     expect(customAttendance.status, await customAttendance.clone().text()).toBe(200);
@@ -510,7 +515,7 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/day-attendance`,
       {
         method: "PATCH",
-        body: JSON.stringify({ action: "unconfigured", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({ action: "unconfigured", dayDates: [fixtureDate("2027-04-12")] }),
       },
     );
     expect(unsupportedAttendance.status, await unsupportedAttendance.clone().text()).toBe(400);
@@ -524,7 +529,7 @@ describe("group event attendee management", () => {
     ).toEqual({ attendance_type: "livestream_lounge" });
 
     for (const body of [
-      { mode: "vip", reason: "x", dayDates: ["2027-04-12"] },
+      { mode: "vip", reason: "x", dayDates: [fixtureDate("2027-04-12")] },
       { mode: "capacity_exempt", reason: "Missing selected day" },
     ]) {
       const invalid = await request(
@@ -550,7 +555,11 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/admissions`,
       {
         method: "POST",
-        body: JSON.stringify({ mode: "capacity_exempt", reason: "Must not bypass waitlist", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({
+          mode: "capacity_exempt",
+          reason: "Must not bypass waitlist",
+          dayDates: [fixtureDate("2027-04-12")],
+        }),
       },
     );
     expect(unwaitlistedAdmit.status, await unwaitlistedAdmit.clone().text()).toBe(409);
@@ -569,7 +578,7 @@ describe("group event attendee management", () => {
     const returnToInPerson = await request(
       fixture.ownerLeaderToken,
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/day-attendance`,
-      { method: "PATCH", body: JSON.stringify({ action: "in_person", dayDates: ["2027-04-12"] }) },
+      { method: "PATCH", body: JSON.stringify({ action: "in_person", dayDates: [fixtureDate("2027-04-12")] }) },
     );
     expect(returnToInPerson.status, await returnToInPerson.clone().text()).toBe(200);
 
@@ -578,7 +587,7 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/day-attendance`,
       {
         method: "PATCH",
-        body: JSON.stringify({ action: "waitlist", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({ action: "waitlist", dayDates: [fixtureDate("2027-04-12")] }),
       },
     );
     expect(waitlist.status, await waitlist.clone().text()).toBe(200);
@@ -595,13 +604,17 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/admissions`,
       {
         method: "POST",
-        body: JSON.stringify({ mode: "capacity_exempt", reason: "Approved exception", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({
+          mode: "capacity_exempt",
+          reason: "Approved exception",
+          dayDates: [fixtureDate("2027-04-12")],
+        }),
       },
     );
     expect(admitted.status, await admitted.clone().text()).toBe(200);
     expect(await admitted.json()).toMatchObject({
       registration: { id: registrationId, status: "registered" },
-      admittedDayDates: ["2027-04-12"],
+      admittedDayDates: [fixtureDate("2027-04-12")],
     });
     const accepted = await env.DB.prepare(
       `SELECT status FROM event_day_waitlist_entries
@@ -665,7 +678,7 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/day-attendance`,
       {
         method: "PATCH",
-        body: JSON.stringify({ action: "virtual", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({ action: "virtual", dayDates: [fixtureDate("2027-04-12")] }),
       },
     );
     expect(response.status, await response.clone().text()).toBe(409);
@@ -675,7 +688,11 @@ describe("group event attendee management", () => {
       `/api/v1/groups/${fixture.ownerGroupId}/events/${event.id}/registrations/${registrationId}/admissions`,
       {
         method: "POST",
-        body: JSON.stringify({ mode: "vip", reason: "Cancelled attendee exception", dayDates: ["2027-04-12"] }),
+        body: JSON.stringify({
+          mode: "vip",
+          reason: "Cancelled attendee exception",
+          dayDates: [fixtureDate("2027-04-12")],
+        }),
       },
     );
     expect(vipResponse.status, await vipResponse.clone().text()).toBe(409);
@@ -752,13 +769,17 @@ describe("group event attendee management", () => {
     const endpoint = `/api/v1/groups/${fixture.granteeGroupId}/events/${event.id}/registrations/${registrationId}/admissions`;
     const retiredVerbPath = await request(fixture.granteeLeaderToken, endpoint.replace(/\/admissions$/, "/admit"), {
       method: "POST",
-      body: JSON.stringify({ mode: "vip", reason: "No compatibility alias", dayDates: ["2027-04-12"] }),
+      body: JSON.stringify({ mode: "vip", reason: "No compatibility alias", dayDates: [fixtureDate("2027-04-12")] }),
     });
     expect(retiredVerbPath.status).toBe(404);
 
     const vipDenied = await request(fixture.granteeLeaderToken, endpoint, {
       method: "POST",
-      body: JSON.stringify({ mode: "vip", reason: "Requires stronger authority", dayDates: ["2027-04-12"] }),
+      body: JSON.stringify({
+        mode: "vip",
+        reason: "Requires stronger authority",
+        dayDates: [fixtureDate("2027-04-12")],
+      }),
     });
     expect(vipDenied.status, await vipDenied.clone().text()).toBe(403);
 
@@ -767,7 +788,7 @@ describe("group event attendee management", () => {
       body: JSON.stringify({
         mode: "capacity_exempt",
         reason: "Attendance authority remains waitlist-bound",
-        dayDates: ["2027-04-12"],
+        dayDates: [fixtureDate("2027-04-12")],
       }),
     });
     expect(nonWaitlistedDenied.status, await nonWaitlistedDenied.clone().text()).toBe(409);
@@ -781,12 +802,12 @@ describe("group event attendee management", () => {
     });
     const admitted = await request(fixture.granteeLeaderToken, endpoint, {
       method: "POST",
-      body: JSON.stringify({ mode: "vip", reason: "Approved consortium guest", dayDates: ["2027-04-12"] }),
+      body: JSON.stringify({ mode: "vip", reason: "Approved consortium guest", dayDates: [fixtureDate("2027-04-12")] }),
     });
     expect(admitted.status, await admitted.clone().text()).toBe(200);
     expect(await admitted.json()).toMatchObject({
       registration: { id: registrationId, status: "registered" },
-      admittedDayDates: ["2027-04-12"],
+      admittedDayDates: [fixtureDate("2027-04-12")],
     });
     expect(
       await env.DB.prepare(
@@ -809,7 +830,7 @@ describe("group event attendee management", () => {
     expect(JSON.parse(audit!.details_json)).toMatchObject({
       mode: { from: null, to: "vip" },
       reason: { from: null, to: "Approved consortium guest" },
-      admittedDayDates: { from: null, to: ["2027-04-12"] },
+      admittedDayDates: { from: null, to: [fixtureDate("2027-04-12")] },
     });
     expect(
       await env.DB.prepare("SELECT template_key FROM email_outbox WHERE event_id = ? AND recipient_email IS NOT NULL")
@@ -840,7 +861,7 @@ describe("group event attendee management", () => {
         fixture.granteeGroupId,
         event.id,
         registrationId,
-        { action: "waitlist", dayDates: ["2027-04-12"] },
+        { action: "waitlist", dayDates: [fixtureDate("2027-04-12")] },
         "https://example.test",
       ),
     ).rejects.toMatchObject({ code: "EVENT_ATTENDANCE_MANAGEMENT_CONTEXT_CHANGED" });
@@ -871,7 +892,7 @@ describe("group event attendee management", () => {
       fixture.ownerGroupId,
       event.id,
       registrationId,
-      { action: "waitlist", dayDates: ["2027-04-12"] },
+      { action: "waitlist", dayDates: [fixtureDate("2027-04-12")] },
       "https://example.test",
     );
     const auditBefore = await env.DB.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE entity_id = ?")
@@ -892,7 +913,7 @@ describe("group event attendee management", () => {
         fixture.ownerGroupId,
         event.id,
         registrationId,
-        { mode: "capacity_exempt", reason: "Must observe live waitlist", dayDates: ["2027-04-12"] },
+        { mode: "capacity_exempt", reason: "Must observe live waitlist", dayDates: [fixtureDate("2027-04-12")] },
         "https://example.test",
       ),
     ).rejects.toMatchObject({ code: "REGISTRATION_DAY_WAITLIST_CHANGED" });
@@ -928,7 +949,7 @@ describe("group event attendee management", () => {
         fixture.granteeGroupId,
         event.id,
         registrationId,
-        { mode: "vip", reason: "Must observe live manage authority", dayDates: ["2027-04-12"] },
+        { mode: "vip", reason: "Must observe live manage authority", dayDates: [fixtureDate("2027-04-12")] },
         "https://example.test",
       ),
     ).rejects.toMatchObject({ code: "EVENT_MANAGEMENT_CONTEXT_CHANGED" });

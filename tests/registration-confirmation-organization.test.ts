@@ -19,6 +19,7 @@ import {
   registrationConfirmResponseSchema,
   registrationConfirmSchema,
 } from "../assets/shared/schemas/registration";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 /** A registration awaiting its mailbox proof; returns the confirmation capability its email carries. */
 async function register(email: string): Promise<string> {
@@ -92,7 +93,7 @@ describe("organization named on registration confirmation", () => {
     stubSuccessfulMxLookup();
     const { eventId } = await seedEventAndAdmin(env.DB);
     await env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?)",
+      `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?)`,
     )
       .bind(crypto.randomUUID(), eventId, new Date().toISOString(), new Date().toISOString())
       .run();
@@ -106,7 +107,9 @@ describe("organization named on registration confirmation", () => {
     const emails = () => queryAll(env.DB, "SELECT id FROM email_outbox ORDER BY id");
     const before = await state();
     const beforeEmails = await emails();
-    await env.DB.prepare("UPDATE events SET starts_at=? WHERE slug='pqc-2026'").bind("2026-12-01T09:00:00+01:00").run();
+    await env.DB.prepare("UPDATE events SET starts_at=? WHERE slug='pqc-2026'")
+      .bind(`${fixtureDate("2026-12-01T09:00:00")}+01:00`)
+      .run();
     const response = await callApi(env, "/api/v1/events/pqc-2026/registrations/confirm-email", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -115,7 +118,9 @@ describe("organization named on registration confirmation", () => {
     expect(response.status).toBe(500);
     expect(await state()).toEqual(before);
     expect(await emails()).toEqual(beforeEmails);
-    await env.DB.prepare("UPDATE events SET starts_at=? WHERE slug='pqc-2026'").bind("2026-12-01T08:00:00.000Z").run();
+    await env.DB.prepare("UPDATE events SET starts_at=? WHERE slug='pqc-2026'")
+      .bind(fixtureDate("2026-12-01T08:00:00.000Z"))
+      .run();
     expect((await confirm({ token })).status).toBe("registered");
   });
 

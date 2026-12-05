@@ -21,6 +21,7 @@ import {
 } from "../functions/_lib/services/access-control/user-role-assignments";
 import type { AuthAdmin } from "../functions/_lib/types";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 function request(token: string, path: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers);
@@ -1222,7 +1223,7 @@ describe("roles (Built-in and custom roles)", () => {
     );
     await expect(
       updateUserRoleAssignmentExpiry(expiryDb, actor, staffUserId, assignmentId, {
-        expiresAt: "2030-01-01T00:00:00.000Z",
+        expiresAt: fixtureDate("2030-01-01T00:00:00.000Z"),
       }),
     ).rejects.toMatchObject({
       status: 409,
@@ -1265,13 +1266,13 @@ describe("roles (Built-in and custom roles)", () => {
       code: "ACCESS_CONTROL_TARGET_CHANGED",
     });
 
-    const concurrentExpiry = "2029-01-01T00:00:00.000Z";
+    const concurrentExpiry = fixtureDate("2029-01-01T00:00:00.000Z");
     const expiryDb = mutateBeforeNextBatch(env.DB, () =>
       env.DB.prepare("UPDATE user_roles SET expires_at = ? WHERE id = ?").bind(concurrentExpiry, expiryId).run(),
     );
     await expect(
       updateUserRoleAssignmentExpiry(expiryDb, actor, expiryUserId, expiryId, {
-        expiresAt: "2030-01-01T00:00:00.000Z",
+        expiresAt: fixtureDate("2030-01-01T00:00:00.000Z"),
       }),
     ).rejects.toMatchObject({
       status: 409,

@@ -22,6 +22,7 @@ import { callApi } from "./helpers/app";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const signingSecret = env.INTERNAL_SIGNING_SECRET ?? "test-signing-secret";
 
@@ -73,8 +74,8 @@ async function setup() {
   let agenda = await post("/occurrences", {
     expectedRevision: 0,
     title: "Canonical promotion metrics",
-    startAt: "2026-12-01T09:00:00.000Z",
-    endAt: "2026-12-01T10:00:00.000Z",
+    startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+    endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
     roomId: null,
     admissionPolicy: "reservation",
     speakerUserIds: [owner.user.id, coOwner.user.id],

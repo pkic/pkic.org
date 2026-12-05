@@ -20,6 +20,7 @@ import {
 } from "../assets/shared/schemas/event-session-history";
 import { transferPrepareSchema } from "../assets/shared/schemas/event-agenda-transfer";
 import { agendaOccurrenceQuerySchema } from "../assets/shared/schemas/event-agenda";
+import { fixtureDate } from "./helpers/fixture-calendar";
 const eventId = crypto.randomUUID(),
   user = crypto.randomUUID(),
   room = crypto.randomUUID(),
@@ -60,8 +61,8 @@ function input() {
             timeZone: "UTC",
             authoredDate: null,
             authoredStart: null,
-            startAt: "2027-01-01T10:00:00.000Z",
-            endAt: "2027-01-01T11:00:00.000Z",
+            startAt: fixtureDate("2027-01-01T10:00:00.000Z"),
+            endAt: fixtureDate("2027-01-01T11:00:00.000Z"),
             endSource: "explicit",
             transitionMinutes: 0,
             transitionSource: "none",
@@ -191,8 +192,8 @@ describe("versioned reviewed agenda transfer", () => {
         eventId,
         "Locally scheduled",
         sourceKey,
-        "2027-01-01T10:00:00.000Z",
-        "2027-01-01T11:00:00.000Z",
+        fixtureDate("2027-01-01T10:00:00.000Z"),
+        fixtureDate("2027-01-01T11:00:00.000Z"),
         "https://example.test/local-recording",
       )
       .run();
@@ -204,7 +205,11 @@ describe("versioned reviewed agenda transfer", () => {
     );
     expect(exported.occurrences[0]).toMatchObject({
       sourceKey: sourceKey ?? `portable:${eventId}:${id}`,
-      timing: { startAt: "2027-01-01T10:00:00.000Z", endAt: "2027-01-01T11:00:00.000Z", endSource: "explicit" },
+      timing: {
+        startAt: fixtureDate("2027-01-01T10:00:00.000Z"),
+        endAt: fixtureDate("2027-01-01T11:00:00.000Z"),
+        endSource: "explicit",
+      },
       media: [
         {
           kind: "recording",
@@ -219,7 +224,7 @@ describe("versioned reviewed agenda transfer", () => {
     const value = input();
     value.document.source.kind = "hugo";
     value.document.occurrences[0]!.sourceKey = "hugo:historical-event:opening";
-    value.document.occurrences[0]!.timing.authoredDate = "2027-01-01";
+    value.document.occurrences[0]!.timing.authoredDate = fixtureDate("2027-01-01");
     value.document.occurrences[0]!.timing.authoredStart = "10:00";
     const apply = async (prepared: ReturnType<typeof input>) => {
       const review = await reviewAgendaTransfer(env.DB, eventId, "transfer-test", prepared);
@@ -257,7 +262,7 @@ describe("versioned reviewed agenda transfer", () => {
       sourceKey: "hugo:historical-event:opening",
       sourceAnchor: "2026-talk",
       sourcePath: "/events/source/",
-      timing: { authoredDate: "2027-01-01", authoredStart: "10:00" },
+      timing: { authoredDate: fixtureDate("2027-01-01"), authoredStart: "10:00" },
     });
     const reimport = transferPrepareSchema.parse({
       ...value,
@@ -379,8 +384,8 @@ describe("versioned reviewed agenda transfer", () => {
         occurrence.id,
         {
           expectedRevision: imported.agenda.revision,
-          startAt: "2027-01-01T10:00:00.000Z",
-          endAt: "2027-01-01T11:00:00.000Z",
+          startAt: fixtureDate("2027-01-01T10:00:00.000Z"),
+          endAt: fixtureDate("2027-01-01T11:00:00.000Z"),
           roomId: room,
           additionalRoomIds: [],
           visibility: "public",
@@ -495,7 +500,12 @@ describe("versioned reviewed agenda transfer", () => {
       user,
     );
     await env.DB.prepare("UPDATE event_agenda_occurrences SET start_at=?,end_at=?,recording_url=? WHERE event_id=?")
-      .bind("2027-01-02T12:00:00.000Z", "2027-01-02T13:00:00.000Z", "https://example.test/revised-recording", eventId)
+      .bind(
+        fixtureDate("2027-01-02T12:00:00.000Z"),
+        fixtureDate("2027-01-02T13:00:00.000Z"),
+        "https://example.test/revised-recording",
+        eventId,
+      )
       .run();
     const exported = await exportAgendaTransfer(
       env.DB,
@@ -504,8 +514,8 @@ describe("versioned reviewed agenda transfer", () => {
       agendaOccurrenceQuerySchema.parse({ limit: 1 }),
     );
     expect(exported.occurrences[0]!.timing).toMatchObject({
-      startAt: "2027-01-02T12:00:00.000Z",
-      endAt: "2027-01-02T13:00:00.000Z",
+      startAt: fixtureDate("2027-01-02T12:00:00.000Z"),
+      endAt: fixtureDate("2027-01-02T13:00:00.000Z"),
     });
     expect(exported.occurrences[0]!.media).toEqual([
       {
@@ -520,7 +530,7 @@ describe("versioned reviewed agenda transfer", () => {
       timing_json: string;
       media_json: string;
     }>();
-    expect(JSON.parse(stored!.timing_json).startAt).toBe("2027-01-01T10:00:00.000Z");
+    expect(JSON.parse(stored!.timing_json).startAt).toBe(fixtureDate("2027-01-01T10:00:00.000Z"));
     expect(JSON.parse(stored!.media_json)[0].publicUrl).toBe("https://example.test/old-recording");
   });
 

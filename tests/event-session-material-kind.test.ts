@@ -8,6 +8,7 @@ import { createAdminSession } from "./helpers/auth";
 import { callApi } from "./helpers/app";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("presentation bindings and external media release", () => {
   beforeEach(async () => resetDb());
@@ -25,8 +26,8 @@ describe("presentation bindings and external media release", () => {
         expectedRevision: 0,
         title: "Reviewed media",
         description: "Reviewed media about certificate lifecycle operations.",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         speakerUserIds: [],
       }),

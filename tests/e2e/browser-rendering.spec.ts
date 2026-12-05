@@ -26,6 +26,7 @@ import { defaultedSourceTypeSchema } from "../../assets/shared/schemas/source";
 import { completeIndependentCapacityDisclosure } from "./helpers/independent-capacity";
 import { agreeToHeadshotTerms, chooseHeadshotThroughUploadButton } from "./helpers/headshot-upload";
 import { headshotUploadResponseSchema } from "../../assets/shared/schemas/registration";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const SENDGRID_URL_FILE = process.env.E2E_SENDGRID_URL_FILE ?? "test-results/e2e-sendgrid-url";
 
@@ -269,9 +270,9 @@ async function fillRegistrationStep1(
 }
 
 async function fillRegistrationStep2(page: Page): Promise<void> {
-  await setNativeChecked(page, "input[name='dayAttendance.2026-12-01'][value='in_person']");
-  await setNativeChecked(page, "input[name='dayAttendance.2026-12-02'][value='on_demand']");
-  await setNativeChecked(page, "input[name='dayAttendance.2026-12-03'][value='on_demand']");
+  await setNativeChecked(page, `input[name='dayAttendance.${fixtureDate("2026-12-01")}'][value='in_person']`);
+  await setNativeChecked(page, `input[name='dayAttendance.${fixtureDate("2026-12-02")}'][value='on_demand']`);
+  await setNativeChecked(page, `input[name='dayAttendance.${fixtureDate("2026-12-03")}'][value='on_demand']`);
   await page.getByRole("button", { name: /Continue/i }).click();
 }
 
@@ -303,9 +304,9 @@ async function fillInviteRegistration(
   values: { firstName: string; lastName: string; email: string; organization?: string },
 ): Promise<void> {
   await fillRegistrationStep1(page, values);
-  await setNativeChecked(page, "input[name='dayAttendance.2026-12-01'][value='on_demand']");
-  await setNativeChecked(page, "input[name='dayAttendance.2026-12-02'][value='on_demand']");
-  await setNativeChecked(page, "input[name='dayAttendance.2026-12-03'][value='on_demand']");
+  await setNativeChecked(page, `input[name='dayAttendance.${fixtureDate("2026-12-01")}'][value='on_demand']`);
+  await setNativeChecked(page, `input[name='dayAttendance.${fixtureDate("2026-12-02")}'][value='on_demand']`);
+  await setNativeChecked(page, `input[name='dayAttendance.${fixtureDate("2026-12-03")}'][value='on_demand']`);
   await page.getByRole("button", { name: /Continue/i }).click();
   await page.getByLabel("Country").selectOption("US");
   await page.getByRole("button", { name: /Continue/i }).click();

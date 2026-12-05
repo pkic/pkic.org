@@ -21,6 +21,7 @@ import { resetDb } from "./helpers/reset-db";
 import { eventRegistrationBadgeRegenerationResponseSchema } from "../assets/shared/schemas/route-contracts-event-registration-management";
 import { fetchGravatar } from "../functions/_lib/services/gravatar";
 import { validJpegBytes } from "./helpers/raster-images";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const env = workerEnv as unknown as Env;
 
@@ -122,7 +123,7 @@ describe("registration badge regeneration", () => {
       title: id,
       kind: "session",
       visibility,
-      startAt: "2026-12-01T09:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
       speakers: [{ userId }],
     });
     await env.DB.batch([

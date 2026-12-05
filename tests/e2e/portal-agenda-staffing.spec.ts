@@ -7,6 +7,7 @@ import { groupEventCreateSchema, groupEventDetailResponseSchema } from "../../as
 import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
 import { runRowAction } from "./helpers/data-table";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const artifacts = process.env.AGENDA_SCREENSHOT_DIR ?? "test-results/agenda-progress";
 
@@ -27,8 +28,8 @@ test("organizers configure two doors and generate an advisory staffing plan", as
       visibility: "invitation_only",
       registrationPolicy: "no_registration",
       timezone: "UTC",
-      startsAt: "2026-12-01T08:00:00.000Z",
-      endsAt: "2026-12-03T18:00:00.000Z",
+      startsAt: fixtureDate("2026-12-01T08:00:00.000Z"),
+      endsAt: fixtureDate("2026-12-03T18:00:00.000Z"),
       links: [],
     }),
   });
@@ -49,8 +50,8 @@ test("organizers configure two doors and generate an advisory staffing plan", as
   await expect(page.getByRole("heading", { name: "Event roles and posts", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "New shift", exact: true }).click();
   await page.getByLabel(/^Shift name/).fill("Morning arrivals");
-  await page.getByLabel(/^Shift starts/).fill("2026-12-01T09:00");
-  await page.getByLabel(/^Shift ends/).fill("2026-12-01T10:00");
+  await page.getByLabel(/^Shift starts/).fill(fixtureDate("2026-12-01T09:00"));
+  await page.getByLabel(/^Shift ends/).fill(fixtureDate("2026-12-01T10:00"));
   await page.getByRole("button", { name: "Save shift", exact: true }).click();
   const blockRow = page
     .getByRole("table", { name: "Staffing shifts", exact: true })

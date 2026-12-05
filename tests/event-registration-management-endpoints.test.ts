@@ -12,6 +12,7 @@ import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { mutateBeforeMatchingQuery, mutateBeforeNextBatch } from "./helpers/database-races";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function callApi(path: string, token?: string, init: RequestInit = {}, db: DatabaseLike = env.DB) {
   const headers = new Headers(init.headers);
@@ -114,7 +115,7 @@ describe("canonical event registration management", () => {
       method: "PATCH",
       body: JSON.stringify({
         action: "update",
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "on_demand" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
         firstName: before!.first_name,
       }),
     });
@@ -125,11 +126,11 @@ describe("canonical event registration management", () => {
     const event = await getEventBySlug(env.DB, "pqc-2026");
     await env.DB.prepare(
       `INSERT INTO event_days (id,event_id,day_date,label,in_person_capacity,sort_order,created_at,updated_at)
-       VALUES (?,?,'2026-12-01','Conference day',NULL,1,datetime('now'),datetime('now'))`,
+       VALUES (?,?,'${fixtureDate("2026-12-01")}','Conference day',NULL,1,datetime('now'),datetime('now'))`,
     )
       .bind(crypto.randomUUID(), event.id)
       .run();
-    const fixture = await registrationFixture([{ dayDate: "2026-12-01", attendanceType: "virtual" }]);
+    const fixture = await registrationFixture([{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }]);
     const token = await adminToken();
     const path = `/api/v1/events/pqc-2026/registrations/${fixture.registrationId}`;
     const update = await callApi(path, token, {
@@ -137,7 +138,7 @@ describe("canonical event registration management", () => {
       body: JSON.stringify(
         eventRegistrationManagementUpdateSchema.parse({
           action: "update",
-          dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "on_demand" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
         }),
       ),
     });
@@ -169,7 +170,7 @@ describe("canonical event registration management", () => {
       {
         fromType: "virtual",
         toType: "on_demand",
-        days: [{ dayDate: "2026-12-01", label: "Conference day" }],
+        days: [{ dayDate: fixtureDate("2026-12-01"), label: "Conference day" }],
       },
     ]);
     expect(await snapshot()).toEqual(before);

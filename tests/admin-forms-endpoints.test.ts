@@ -19,6 +19,7 @@ import {
   type FormPurpose,
   type FormStatus,
 } from "../assets/shared/schemas/forms";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let ADMIN_TOKEN = "forms-admin-token";
 
@@ -709,7 +710,7 @@ describe("canonical Forms resource endpoints", () => {
       )
       .run();
 
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"], "virtual");
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")], "virtual");
     await env.DB.prepare("UPDATE registration_day_attendance SET attendance_type='in_person' WHERE registration_id=?")
       .bind(inPersonRegistrationId)
       .run();

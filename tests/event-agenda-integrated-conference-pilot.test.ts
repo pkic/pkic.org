@@ -28,6 +28,7 @@ import {
   sessionParticipationRequestSchema,
   sessionParticipationResponseSchema,
 } from "../assets/shared/schemas/event-participation-scanning";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 it("joins portable parallel/multi-day import, edit, pinned staffing, publication, participation and scanner/report/lead replay", async () => {
@@ -41,22 +42,22 @@ it("joins portable parallel/multi-day import, edit, pinned staffing, publication
     {
       ref: "opening",
       room: "plenary",
-      start: "2026-12-01T09:00:00.000Z",
-      end: "2026-12-01T10:00:00.000Z",
+      start: fixtureDate("2026-12-01T09:00:00.000Z"),
+      end: fixtureDate("2026-12-01T10:00:00.000Z"),
       policy: "preference",
     },
     {
       ref: "workshop",
       room: "workshop",
-      start: "2026-12-01T09:00:00.000Z",
-      end: "2026-12-01T10:00:00.000Z",
+      start: fixtureDate("2026-12-01T09:00:00.000Z"),
+      end: fixtureDate("2026-12-01T10:00:00.000Z"),
       policy: "reservation",
     },
     {
       ref: "next-day",
       room: "plenary",
-      start: "2026-12-02T09:00:00.000Z",
-      end: "2026-12-02T10:00:00.000Z",
+      start: fixtureDate("2026-12-02T09:00:00.000Z"),
+      end: fixtureDate("2026-12-02T10:00:00.000Z"),
       policy: "preference",
     },
   ];

@@ -19,6 +19,7 @@ import {
 } from "../../assets/shared/schemas/event-agenda";
 import { personalAgendaResponseSchema } from "../../assets/shared/schemas/event-personal-agenda";
 import { roomRecommendationsResponseSchema } from "../../assets/shared/schemas/event-room-recommendations";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   for (const [label, width, height] of [
@@ -79,8 +80,8 @@ test("organizers preserve exact track filters and inspect canonical demand outsi
     .getByRole("textbox", { name: "Description", exact: true })
     .fill("A substantive workshop on operational cryptography and program planning.");
   await creation.getByRole("tab", { name: "Time & place", exact: true }).click();
-  await creation.getByLabel("Starts", { exact: true }).fill("2026-12-01T10:00");
-  await creation.getByLabel("Ends", { exact: true }).fill("2026-12-01T11:00");
+  await creation.getByLabel("Starts", { exact: true }).fill(fixtureDate("2026-12-01T10:00"));
+  await creation.getByLabel("Ends", { exact: true }).fill(fixtureDate("2026-12-01T11:00"));
   await creation.getByRole("checkbox", { name: roomName, exact: true }).check();
   await creation.getByRole("tab", { name: "Participation", exact: true }).click();
   await creation.getByLabel("Admission", { exact: true }).selectOption("reservation");
@@ -95,8 +96,8 @@ test("organizers preserve exact track filters and inspect canonical demand outsi
       title: `Different program track ${suffix}`,
       track: `${track} operations`,
       description: "A separate track that must not match the exact filter.",
-      startAt: "2026-12-01T11:00:00.000Z",
-      endAt: "2026-12-01T12:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T11:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T12:00:00.000Z"),
       roomId,
     }),
   });

@@ -12,6 +12,7 @@ import { agendaOccurrenceCreateSchema, agendaOccurrencePatchSchema } from "../as
 import { agendaContent } from "../assets/shared/public-agenda-content";
 import { readSitePublicationSnapshot } from "../functions/_lib/services/site-publication-snapshot";
 import { publishedSessionHistory, sessionPageRedirects } from "../functions/_lib/services/site-session-history";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -26,8 +27,8 @@ async function addSession(eventId: string, actorId: string, expectedRevision: nu
       title,
       description,
       visibility: "public",
-      startAt: `2026-12-01T${String(hour).padStart(2, "0")}:00:00.000Z`,
-      endAt: `2026-12-01T${String(hour).padStart(2, "0")}:45:00.000Z`,
+      startAt: `${fixtureDate("2026-12-01")}T${String(hour).padStart(2, "0")}:00:00.000Z`,
+      endAt: `${fixtureDate("2026-12-01")}T${String(hour).padStart(2, "0")}:45:00.000Z`,
       roomId: null,
       expectedRevision,
     }),

@@ -14,6 +14,7 @@ import { publishedMediaReferences, resolvePublishedMediaKeys } from "../function
 import { replaceSponsorshipLogo } from "../functions/_lib/services/sponsorship/logo";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import type { UserBackedAuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="60" height="60" fill="#175"/></svg>';
@@ -39,7 +40,7 @@ async function fixture(type = "consortium", listed = true, withLogo = false) {
   const key = withLogo ? `sponsor-logos/${id}/old.svg` : null;
   if (key) await env.ASSETS_BUCKET!.put(key, SVG, { httpMetadata: { contentType: "image/svg+xml" } });
   await env.DB.prepare(`INSERT INTO sponsorships(id,sponsor_type,non_member_name,non_member_logo_r2_key,event_id,tier,pipeline_stage,renewal_date,created_at,updated_at)
-    VALUES(?,?,'Public non-member sponsor',?,?,?,?,'2035-12-31',?,?)`)
+    VALUES(?,?,'Public non-member sponsor',?,?,?,?,'${fixtureDate("2035-12-31")}',?,?)`)
     .bind(id, type, key, eventId, type === "event" ? "Leader" : "Gold", listed ? "active" : "new_inquiry", at, at)
     .run();
   const selections: Array<Record<string, string | undefined>> = eventId

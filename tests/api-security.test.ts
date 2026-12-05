@@ -36,6 +36,7 @@ import type { DatabaseLike, Env as AppEnv } from "../functions/_lib/types";
 import { onRequestGet as eventTermsGet } from "../functions/api/v1/events/[eventSlug]/terms";
 import { onRequest as geolocationCountryRequest } from "../functions/api/v1/geolocation/country";
 import { geolocationCountryResponseSchema } from "../assets/shared/schemas/geolocation";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -280,7 +281,7 @@ describe("protected endpoint — rejects unauthenticated requests", () => {
           anonPostBody(`https://app.test/api/v1/events/${eventSlug}/registrations/${registrationId}/admissions`, {
             mode: "vip",
             reason: "Authentication boundary test",
-            dayDates: ["2026-12-01"],
+            dayDates: [fixtureDate("2026-12-01")],
           }),
         ),
     ],
@@ -302,7 +303,7 @@ describe("protected endpoint — rejects unauthenticated requests", () => {
         callApp(
           anonPatch(`https://app.test/api/v1/events/${eventSlug}/registrations/${registrationId}`, {
             action: "update",
-            dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+            dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
           }),
         ),
     ],

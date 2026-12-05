@@ -23,6 +23,7 @@ import { eventDetailResponseSchema } from "../../assets/shared/schemas/event-man
 import { groupEventCreateSchema, groupEventDetailResponseSchema } from "../../assets/shared/schemas/group-events";
 
 import { commitScheduleCommand, expectUnclippedAgendaLink } from "./helpers/agenda-placement-interactions";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const artifacts = process.env.AGENDA_SCREENSHOT_DIR ?? "test-results/agenda-progress";
 
@@ -49,8 +50,8 @@ test("organizers build the shared agenda and browse a compact session table on d
     timezone: "Europe/Amsterdam",
     city: "Amsterdam",
     country: "NL",
-    startsAt: dateTimeLocalToIso("2026-12-01T09:00", "Europe/Amsterdam"),
-    endsAt: dateTimeLocalToIso("2026-12-03T17:00", "Europe/Amsterdam"),
+    startsAt: dateTimeLocalToIso(fixtureDate("2026-12-01T09:00"), "Europe/Amsterdam"),
+    endsAt: dateTimeLocalToIso(fixtureDate("2026-12-03T17:00"), "Europe/Amsterdam"),
     links: [],
   });
   const createdResponse = await page.request.post(`/api/v1/groups/${ownerEvent.ownerGroupId}/events`, {
@@ -76,17 +77,41 @@ test("organizers build the shared agenda and browse a compact session table on d
     await expect(page.getByRole("textbox", { name: /^Location name/ })).toHaveCount(0);
   }
   const sessions = [
-    ["Opening: building trust together", "2026-12-01T09:00", "2026-12-01T09:45", "Main auditorium", "preference"],
-    ["Hands-on post-quantum migration", "2026-12-01T09:00", "2026-12-01T10:30", "Workshop room", "reservation"],
-    ["Coffee and conversations", "2026-12-01T09:45", "2026-12-01T10:15", "Main auditorium", "preference"],
+    [
+      "Opening: building trust together",
+      fixtureDate("2026-12-01T09:00"),
+      fixtureDate("2026-12-01T09:45"),
+      "Main auditorium",
+      "preference",
+    ],
+    [
+      "Hands-on post-quantum migration",
+      fixtureDate("2026-12-01T09:00"),
+      fixtureDate("2026-12-01T10:30"),
+      "Workshop room",
+      "reservation",
+    ],
+    [
+      "Coffee and conversations",
+      fixtureDate("2026-12-01T09:45"),
+      fixtureDate("2026-12-01T10:15"),
+      "Main auditorium",
+      "preference",
+    ],
     [
       "A practical roadmap for cryptographic agility: coordinating infrastructure, application teams, and standards through a multi-year transition",
-      "2026-12-01T10:15",
-      "2026-12-01T11:00",
+      fixtureDate("2026-12-01T10:15"),
+      fixtureDate("2026-12-01T11:00"),
       "Community discussion room",
       "preference",
     ],
-    ["Deploying trust at scale", "2026-12-02T09:00", "2026-12-02T10:00", "Main auditorium", "preference"],
+    [
+      "Deploying trust at scale",
+      fixtureDate("2026-12-02T09:00"),
+      fixtureDate("2026-12-02T10:00"),
+      "Main auditorium",
+      "preference",
+    ],
   ];
   for (const [title, start, end, room, policy] of sessions) {
     await runAgendaAction(page, "New session");
@@ -171,7 +196,7 @@ test("organizers build the shared agenda and browse a compact session table on d
   await page.screenshot({ path: `${artifacts}/sessions-bulk-phone.png`, fullPage: true });
   await page.getByRole("button", { name: "Move selected sessions", exact: true }).click();
   await page.locator('[name="bulkMode"]').selectOption("day");
-  await page.getByLabel(/^New day/).fill("2026-12-03");
+  await page.getByLabel(/^New day/).fill(fixtureDate("2026-12-03"));
   const afterBulk = await commitScheduleCommand(
     page,
     slug,
@@ -194,7 +219,7 @@ test("organizers build the shared agenda and browse a compact session table on d
   for (const title of [sessions[0][0], sessions[2][0]]) {
     const original = beforeBulk.occurrences.find((row) => row.title === title)!;
     const moved = afterBulk.occurrences.find((row) => row.id === original.id)!;
-    expect(moved.startAt).toBe(original.startAt!.replace("2026-12-01", "2026-12-03"));
+    expect(moved.startAt).toBe(original.startAt!.replace(fixtureDate("2026-12-01"), fixtureDate("2026-12-03")));
     expect(Date.parse(moved.endAt!) - Date.parse(moved.startAt!)).toBe(
       Date.parse(original.endAt!) - Date.parse(original.startAt!),
     );
@@ -262,7 +287,7 @@ test("organizers build the shared agenda and browse a compact session table on d
     "Move to another day or location…",
   );
   const moveDialog = page.getByRole("dialog", { name: `Move ${movedSession.title}`, exact: true });
-  await moveDialog.getByLabel(/^New day and start time/).fill("2026-12-01T12:00");
+  await moveDialog.getByLabel(/^New day and start time/).fill(fixtureDate("2026-12-01T12:00"));
   await expect(moveDialog.getByRole("button", { name: "Move session", exact: true })).toBeEnabled();
   await page.screenshot({ path: `${artifacts}/agenda-phone-move-confirmation.png`, fullPage: true });
   const stillUnchanged = agendaSnapshotSchema.parse(
@@ -274,7 +299,9 @@ test("organizers build the shared agenda and browse a compact session table on d
   );
   await expect(moveDialog).toBeHidden();
   expect(afterMove.revision).toBe(beforeMove.revision + 1);
-  expect(afterMove.occurrences.find((item) => item.id === movedSession.id)?.startAt).toBe("2026-12-01T11:00:00.000Z");
+  expect(afterMove.occurrences.find((item) => item.id === movedSession.id)?.startAt).toBe(
+    fixtureDate("2026-12-01T11:00:00.000Z"),
+  );
   await page.screenshot({ path: `${artifacts}/agenda-phone.png`, fullPage: true });
   await page.getByRole("tab", { name: "Schedule", exact: true }).click();
   await runRowAction(page, page.getByRole("row").filter({ hasText: sessions[0][0] }), "Select for move");
@@ -639,9 +666,9 @@ test("organizers build the shared agenda and browse a compact session table on d
   const dayReport = page.waitForResponse(
     (result) =>
       result.url().includes("/attendance/summary?") &&
-      new URL(result.url()).searchParams.get("dayDate") === "2026-12-01",
+      new URL(result.url()).searchParams.get("dayDate") === fixtureDate("2026-12-01"),
   );
-  await page.getByLabel("Event day", { exact: true }).fill("2026-12-01");
+  await page.getByLabel("Event day", { exact: true }).fill(fixtureDate("2026-12-01"));
   expect((await dayReport).status()).toBe(200);
   await page.getByRole("combobox", { name: "Session", exact: true }).click();
   await page.getByRole("option", { name: sessions[0][0], exact: true }).click();
@@ -652,7 +679,7 @@ test("organizers build the shared agenda and browse a compact session table on d
   expect(downloadPath).not.toBeNull();
   const exported = await readFile(downloadPath!, "utf8");
   expect(exported).toContain("dayDate");
-  expect(exported).toContain("2026-12-01");
+  expect(exported).toContain(fixtureDate("2026-12-01"));
   expect(exported).toContain("not_established");
   expect(exported).toContain("contactRetention.state");
   await page.getByRole("link", { name: "Observed people", exact: true }).click();
@@ -661,7 +688,7 @@ test("organizers build the shared agenda and browse a compact session table on d
   const peopleUrl = new URL((await peopleExport.getAttribute("href"))!, page.url());
   expect(peopleUrl.pathname).toBe(`/api/v1/events/${slug}/attendance/people/exports`);
   expect(attendancePeopleExportQuerySchema.parse(Object.fromEntries(peopleUrl.searchParams))).toMatchObject({
-    dayDate: "2026-12-01",
+    dayDate: fixtureDate("2026-12-01"),
     occurrenceId: originalOpening.id,
   });
   await page.evaluate(() => window.scrollTo(0, 0));

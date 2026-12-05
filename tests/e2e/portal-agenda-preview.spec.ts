@@ -13,6 +13,7 @@ import {
 import { sitePublicationRequestListSchema } from "../../assets/shared/schemas/site-publication-requests";
 import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const slug = "pqc-conference-amsterdam-nl";
 const endpoint = `/api/v1/events/${slug}/agenda`;
@@ -41,8 +42,8 @@ test("public preview shares the public layout, hides private content and preserv
   const privateTitle = `Private planning session ${suffix}`;
   const unscheduledTitle = `Unscheduled planning session ${suffix}`;
   for (const [title, visibility, startAt, endAt] of [
-    [publicTitle, "public", "2026-12-03T09:00:00.000Z", "2026-12-03T09:30:00.000Z"],
-    [privateTitle, "private", "2026-12-03T09:30:00.000Z", "2026-12-03T10:00:00.000Z"],
+    [publicTitle, "public", fixtureDate("2026-12-03T09:00:00.000Z"), fixtureDate("2026-12-03T09:30:00.000Z")],
+    [privateTitle, "private", fixtureDate("2026-12-03T09:30:00.000Z"), fixtureDate("2026-12-03T10:00:00.000Z")],
     [unscheduledTitle, "public", null, null],
   ] as const) {
     const response = await page.request.post(`${endpoint}/occurrences`, {
@@ -82,7 +83,7 @@ test("public preview shares the public layout, hides private content and preserv
   await openOrganizerAgenda(page, slug);
   await runAgendaAction(page, "Public preview");
   await expect(page.getByRole("heading", { name: "Public agenda preview", exact: true })).toBeVisible();
-  await page.locator('[data-agenda-tab="2026-12-03"]').click();
+  await page.locator(`[data-agenda-tab="${fixtureDate("2026-12-03")}"]`).click();
   await expect(page.getByRole("button", { name: `Open session details: ${draftTitle}`, exact: true })).toBeVisible();
   await expect(page.getByText(privateTitle, { exact: true })).toHaveCount(0);
   await expect(page.getByText(unscheduledTitle, { exact: true })).toHaveCount(0);
@@ -98,13 +99,13 @@ test("public preview shares the public layout, hides private content and preserv
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `${artifacts}/agenda-public-preview-phone.png`, fullPage: true });
   await page.getByLabel("Preview revision", { exact: true }).selectOption("approved");
-  await page.locator('[data-agenda-tab="2026-12-03"]').click();
+  await page.locator(`[data-agenda-tab="${fixtureDate("2026-12-03")}"]`).click();
   await expect(page.getByRole("button", { name: `Open session details: ${publicTitle}`, exact: true })).toBeVisible();
   await expect(page.getByText(draftTitle, { exact: true })).toHaveCount(0);
   await expect(page.getByText(privateTitle, { exact: true })).toHaveCount(0);
   await page.screenshot({ path: `${artifacts}/agenda-approved-preview-phone.png`, fullPage: true });
   await page.getByLabel("Preview revision", { exact: true }).selectOption("draft");
-  await page.locator('[data-agenda-tab="2026-12-03"]').click();
+  await page.locator(`[data-agenda-tab="${fixtureDate("2026-12-03")}"]`).click();
   await expect(page.getByRole("button", { name: `Open session details: ${draftTitle}`, exact: true })).toBeVisible();
   const after = agendaSnapshotSchema.parse(await (await page.request.get(endpoint)).json());
   expect(after.revision).toBe(baseline.revision);

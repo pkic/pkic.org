@@ -14,10 +14,11 @@ import {
 import { prepareLapsedDayOfferRequeue } from "../functions/_lib/services/registrations/day-waitlist-policy";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function lapsedOfferFixture() {
   const { eventId } = await seedEventAndAdmin(env.DB);
-  const days = ["2026-12-01", "2026-12-02"];
+  const days = [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")];
   await env.DB.batch([
     ...days.map((date, index) =>
       env.DB.prepare(
@@ -119,7 +120,7 @@ describe("day waitlist queue fairness", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-         VALUES ('physical-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+         VALUES ('physical-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       ...["organizer", "attendee"].map((id) =>
         env.DB.prepare(
@@ -137,7 +138,7 @@ describe("day waitlist queue fairness", () => {
     const common = {
       event,
       attendanceType: "in_person" as const,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" as const }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" as const }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -163,7 +164,7 @@ describe("day waitlist queue fairness", () => {
       decisions: {
         to: [
           {
-            dayDate: "2026-12-01",
+            dayDate: fixtureDate("2026-12-01"),
             outcome: "waitlisted",
             reason: "capacity_full",
             seatsReservedBeforeDecision: 1,
@@ -180,7 +181,7 @@ describe("day waitlist queue fairness", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-         VALUES ('admitted-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+         VALUES ('admitted-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       ...["admitted", "attendee"].map((id) =>
         env.DB.prepare(
@@ -209,7 +210,7 @@ describe("day waitlist queue fairness", () => {
     const attendee = await createRegistration(env.DB, {
       event,
       userId: "attendee",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "direct",
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
@@ -229,7 +230,7 @@ describe("day waitlist queue fairness", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-         VALUES ('queue-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+         VALUES ('queue-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       ...["holder", "waiting", "direct", "editing"].map((id) =>
         env.DB.prepare(
@@ -245,8 +246,8 @@ describe("day waitlist queue fairness", () => {
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
     };
-    const inPerson = [{ dayDate: "2026-12-01", attendanceType: "in_person" as const }];
-    const virtual = [{ dayDate: "2026-12-01", attendanceType: "virtual" as const }];
+    const inPerson = [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" as const }];
+    const virtual = [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" as const }];
 
     const holder = await createRegistration(env.DB, {
       ...common,
@@ -300,7 +301,7 @@ describe("day waitlist queue fairness", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-         VALUES ('expanded-day', ?, '2026-12-01', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
+         VALUES ('expanded-day', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, 0, datetime('now'), datetime('now'))`,
       ).bind(eventId),
       ...["holder", "waiting", "direct", "editing", "late"].map((id) =>
         env.DB.prepare(
@@ -316,7 +317,7 @@ describe("day waitlist queue fairness", () => {
       confirmationTtlHours: 48,
       signingSecret: "test-signing-secret",
     };
-    const inPerson = [{ dayDate: "2026-12-01", attendanceType: "in_person" as const }];
+    const inPerson = [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" as const }];
 
     await createRegistration(env.DB, {
       ...common,
@@ -331,7 +332,7 @@ describe("day waitlist queue fairness", () => {
     const editing = await createRegistration(env.DB, {
       ...common,
       userId: "editing",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
     });
 
     await env.DB.prepare("UPDATE event_days SET in_person_capacity = 4 WHERE id = 'expanded-day'").run();

@@ -35,6 +35,7 @@ import { queryAll } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { seedWorkflowEmailTemplates } from "./helpers/event-workflow";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 interface Fixture {
   ownerGroupId: string;
@@ -93,12 +94,12 @@ async function setupFixture(): Promise<Fixture> {
   const event = await createEvent(
     "proposal-route-event-" + crypto.randomUUID(),
     "Proposal route event",
-    "2027-01-01T09:00:00.000Z",
+    fixtureDate("2027-01-01T09:00:00.000Z"),
   );
   const otherEvent = await createEvent(
     "proposal-route-other-event-" + crypto.randomUUID(),
     "Proposal route other event",
-    "2027-02-01T09:00:00.000Z",
+    fixtureDate("2027-02-01T09:00:00.000Z"),
   );
   const author = await user("proposal-route-author");
   const { proposal } = await createProposal(env.DB, {
@@ -358,7 +359,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
         firstName: "New",
         lastName: "Speaker",
         role: "panelist",
-        expiresAt: "2027-01-01T12:00:00.000Z",
+        expiresAt: fixtureDate("2027-01-01T12:00:00.000Z"),
       }),
     });
     expect(response.status).toBe(200);
@@ -366,7 +367,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
       success: true,
       email: "new-program-speaker@example.test",
       role: "panelist",
-      expiresAt: "2027-01-01T12:00:00.000Z",
+      expiresAt: fixtureDate("2027-01-01T12:00:00.000Z"),
       queued: true,
     });
     await expect(
@@ -381,7 +382,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
       ),
     ).resolves.toEqual([
       {
-        invite_expires_at: "2027-01-01T12:00:00.000Z",
+        invite_expires_at: fixtureDate("2027-01-01T12:00:00.000Z"),
         actor_id: fixture.reviewerId,
         actor_type: "admin",
       },
@@ -419,7 +420,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
     });
     expect(defaultResponse.status).toBe(200);
     expect(coSpeakerInviteResponseSchema.parse(await defaultResponse.json()).expiresAt).toBe(
-      "2027-01-01T09:00:00.000Z",
+      fixtureDate("2027-01-01T09:00:00.000Z"),
     );
 
     const invalidResponse = await route(fixture, "/" + fixture.proposalId + "/speakers", {
@@ -427,7 +428,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
       body: JSON.stringify({
         email: "overlong-expiry@example.test",
         role: "speaker",
-        expiresAt: "2027-01-02T00:00:00.000Z",
+        expiresAt: fixtureDate("2027-01-02T00:00:00.000Z"),
       }),
     });
     expect(invalidResponse.status).toBe(400);
@@ -441,7 +442,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
     const email = "renewed-program-speaker@example.test";
     const firstResponse = await route(fixture, "/" + fixture.proposalId + "/speakers", {
       method: "POST",
-      body: JSON.stringify({ email, role: "speaker", expiresAt: "2027-01-01T12:00:00.000Z" }),
+      body: JSON.stringify({ email, role: "speaker", expiresAt: fixtureDate("2027-01-01T12:00:00.000Z") }),
     });
     expect(firstResponse.status).toBe(200);
     const [firstSpeaker] = await queryAll<{
@@ -459,12 +460,12 @@ describe("event proposal collection and canonical proposal resource routes", () 
 
     const duplicateResponse = await route(fixture, "/" + fixture.proposalId + "/speakers", {
       method: "POST",
-      body: JSON.stringify({ email, role: "speaker", expiresAt: "2027-01-01T13:00:00.000Z" }),
+      body: JSON.stringify({ email, role: "speaker", expiresAt: fixtureDate("2027-01-01T13:00:00.000Z") }),
     });
     expect(duplicateResponse.status).toBe(200);
     await expect(duplicateResponse.json()).resolves.toMatchObject({
       queued: false,
-      expiresAt: "2027-01-01T12:00:00.000Z",
+      expiresAt: fixtureDate("2027-01-01T12:00:00.000Z"),
     });
 
     await env.DB.prepare("UPDATE proposal_speakers SET invite_expires_at = ? WHERE id = ?")
@@ -472,13 +473,13 @@ describe("event proposal collection and canonical proposal resource routes", () 
       .run();
     const renewalResponse = await route(fixture, "/" + fixture.proposalId + "/speakers", {
       method: "POST",
-      body: JSON.stringify({ email, role: "speaker", expiresAt: "2027-01-01T15:00:00.000Z" }),
+      body: JSON.stringify({ email, role: "speaker", expiresAt: fixtureDate("2027-01-01T15:00:00.000Z") }),
     });
     const renewalBody = await renewalResponse.json();
     expect(renewalResponse.status, JSON.stringify(renewalBody)).toBe(200);
     expect(renewalBody).toMatchObject({
       queued: true,
-      expiresAt: "2027-01-01T15:00:00.000Z",
+      expiresAt: fixtureDate("2027-01-01T15:00:00.000Z"),
     });
     await expect(
       queryAll<{
@@ -492,7 +493,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
       ),
     ).resolves.toEqual([
       {
-        invite_expires_at: "2027-01-01T15:00:00.000Z",
+        invite_expires_at: fixtureDate("2027-01-01T15:00:00.000Z"),
         invite_generation: firstSpeaker.invite_generation + 1,
         manage_link_secret: expect.not.stringMatching(firstSpeaker.manage_link_secret),
       },
@@ -629,7 +630,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
         appBaseUrl: "https://app.test",
         email,
         role: "speaker",
-        expiresAt: "2027-01-01T15:00:00.000Z",
+        expiresAt: fixtureDate("2027-01-01T15:00:00.000Z"),
       }),
     ).rejects.toMatchObject({ status: 409, code: "PROPOSAL_CHANGED" });
     await expect(
@@ -698,7 +699,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
     ]);
     const racingDb = mutateBeforeNextBatch(env.DB, async () => {
       await env.DB.prepare("UPDATE events SET starts_at = ?, ends_at = ?, updated_at = datetime('now') WHERE id = ?")
-        .bind("2027-01-02T09:00:00.000Z", "2027-01-02T17:00:00.000Z", fixture.eventId)
+        .bind(fixtureDate("2027-01-02T09:00:00.000Z"), fixtureDate("2027-01-02T17:00:00.000Z"), fixture.eventId)
         .run();
     });
     await expect(
@@ -1115,7 +1116,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
 
     const previewResponse = await route(fixture, "/" + fixture.proposalId + "/finalize-preview", {
       method: "POST",
-      body: JSON.stringify({ finalStatus: "accepted", presentationDeadline: "2027-03-01T00:00:00.000Z" }),
+      body: JSON.stringify({ finalStatus: "accepted", presentationDeadline: fixtureDate("2027-03-01T00:00:00.000Z") }),
     });
     expect(previewResponse.status).toBe(200);
     const preview = proposalDecisionPreviewResponseSchema.parse(await previewResponse.json());
@@ -1126,7 +1127,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
 
     const finalizeResponse = await route(fixture, "/" + fixture.proposalId + "/finalize", {
       method: "POST",
-      body: JSON.stringify({ finalStatus: "accepted", presentationDeadline: "2027-03-01T00:00:00.000Z" }),
+      body: JSON.stringify({ finalStatus: "accepted", presentationDeadline: fixtureDate("2027-03-01T00:00:00.000Z") }),
     });
     expect(finalizeResponse.status).toBe(200);
     const finalized = finalizeProposalResponseSchema.parse(await finalizeResponse.json());
@@ -1138,7 +1139,7 @@ describe("event proposal collection and canonical proposal resource routes", () 
         "SELECT status, presentation_deadline FROM session_proposals WHERE id = ?",
         [fixture.proposalId],
       ),
-    ).resolves.toEqual([{ status: "accepted", presentation_deadline: "2027-03-01T00:00:00.000Z" }]);
+    ).resolves.toEqual([{ status: "accepted", presentation_deadline: fixtureDate("2027-03-01T00:00:00.000Z") }]);
     await expect(
       queryAll<{ action: string }>(
         env.DB,
@@ -1423,8 +1424,8 @@ describe("organizers of a group-managed event", () => {
         occurrenceId,
         fixture.eventId,
         "Route proposal",
-        "2027-01-01T10:00:00.000Z",
-        "2027-01-01T11:00:00.000Z",
+        fixtureDate("2027-01-01T10:00:00.000Z"),
+        fixtureDate("2027-01-01T11:00:00.000Z"),
         `proposal:${fixture.proposalId}`,
       ),
       env.DB.prepare("INSERT INTO event_agenda_occurrence_speakers(occurrence_id,user_id) VALUES(?,?)").bind(

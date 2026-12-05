@@ -5,6 +5,7 @@ import { createGroup, joinGroup } from "../../functions/_lib/services/groups";
 import type { UserBackedAuthAdmin } from "../../functions/_lib/types";
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./membership";
 import { grantGroupLeadershipCapacity } from "./group-leadership";
+import { fixtureDate } from "./fixture-calendar";
 
 export interface ResourceGrantFixture {
   owner: Awaited<ReturnType<typeof createGroup>>;
@@ -94,7 +95,7 @@ export async function createResourceGrantFixture(): Promise<ResourceGrantFixture
        (id, slug, title, vote_type, owner_group_id, electorate_mode, created_by_user_id,
         threshold_type, opens_at, closes_at, created_at, updated_at)
      VALUES (?, ?, 'Shared vote', 'motion', ?, 'per_member', ?, 'simple_majority',
-             '2026-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z',
+             '2026-01-01T00:00:00.000Z', '${fixtureDate("2027-01-01T00:00:00.000Z")}',
              strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
   )
     .bind(voteId, `shared-vote-${crypto.randomUUID()}`, owner.id, admin.id)

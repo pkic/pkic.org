@@ -21,6 +21,7 @@ import { callApi } from "./helpers/app";
 import { signInRegistrant } from "./helpers/auth";
 import { resetDb } from "./helpers/reset-db";
 import { seedSessionAttendanceDays } from "./helpers/session-attendance-days";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 type EventFormPurpose = "event_registration" | "proposal_submission";
 
@@ -184,7 +185,7 @@ describe("historical event form response attribution", () => {
     "queues the newly submitted answers before committing registration (restore: %s)",
     async (restore) => {
       const { eventId } = await seedEventAndAdmin(env.DB);
-      await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"]);
+      await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
       const form = await seedEventForm(eventId, "event_registration", "Current question", "current_answer");
       if (restore) {
         await seedRegistrationResponse({
@@ -210,7 +211,7 @@ describe("historical event form response attribution", () => {
         body: JSON.stringify({
           email: "submitted@example.test",
           identityId,
-          dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
           sourceType: "direct",
           customAnswers: { current_answer: "new answer" },
           consents: [

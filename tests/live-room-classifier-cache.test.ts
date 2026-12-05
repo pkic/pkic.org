@@ -3,6 +3,7 @@ import {
   LIVE_CLASSIFIER_SETTINGS_TTL_MS,
   LiveRoomClassifiers,
 } from "../functions/_lib/services/live-session/room-classifiers";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 /** A database whose PKIC-wide chat check is off for the first read and on for the next ones. */
 function database() {
@@ -43,8 +44,8 @@ describe("a room's cached check settings", () => {
         eventId: "event-1",
         session: {
           occurrenceId: "occurrence-1",
-          startAt: "2030-01-01T10:00:00.000Z",
-          endAt: "2030-01-01T11:00:00.000Z",
+          startAt: fixtureDate("2030-01-01T10:00:00.000Z"),
+          endAt: fixtureDate("2030-01-01T11:00:00.000Z"),
         },
       }),
     };

@@ -7,6 +7,7 @@ import { registrationPopulationFilter } from "../functions/_lib/services/registr
 import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const HOLDERS = 300;
 const WAITING = 200;
@@ -115,7 +116,7 @@ describe("waitlist promotion query cost", () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, attendance_options_json, sort_order, created_at, updated_at)
-         VALUES ('day-1', ?, '2026-12-01', 'Day 1', 1, ?, 10, '${NOW}', '${NOW}')`,
+         VALUES ('day-1', ?, '${fixtureDate("2026-12-01")}', 'Day 1', 1, ?, 10, '${NOW}', '${NOW}')`,
       ).bind(
         eventId,
         JSON.stringify([

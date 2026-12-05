@@ -4,6 +4,7 @@ import app from "./helpers/app";
 import { issueDatabaseCapability } from "../functions/_lib/services/capability-links";
 import { resetDb } from "./helpers/reset-db";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const signingSecret = "test-signing-secret";
 
@@ -167,7 +168,7 @@ describe("mounted registration day-waitlist claims", () => {
   });
 
   it("rejects a scalar-only attendance change when day attendance is canonical", async () => {
-    const fixture = await seedClaimFixture(["2026-12-01"], ["2026-12-01"]);
+    const fixture = await seedClaimFixture([fixtureDate("2026-12-01")], [fixtureDate("2026-12-01")]);
 
     const response = await callMountedScalarAttendanceUpdate(fixture.token, "virtual");
 
@@ -187,11 +188,15 @@ describe("mounted registration day-waitlist claims", () => {
   });
 
   it("rejects an expired offer and rolls back unrelated profile, attendance, audit, and outbox writes", async () => {
-    const fixture = await seedClaimFixture(["2026-12-01", "2026-12-02"], ["2026-12-01"], ["2026-12-01"]);
+    const fixture = await seedClaimFixture(
+      [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")],
+      [fixtureDate("2026-12-01")],
+      [fixtureDate("2026-12-01")],
+    );
 
     await expectClaimConflict(
-      await callMountedClaim(fixture.token, ["2026-12-01"], "After", [
-        { dayDate: "2026-12-02", attendanceType: "virtual" },
+      await callMountedClaim(fixture.token, [fixtureDate("2026-12-01")], "After", [
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" },
       ]),
     );
 
@@ -212,23 +217,23 @@ describe("mounted registration day-waitlist claims", () => {
         [fixture.registrationId],
       ),
     ).resolves.toEqual([
-      { day_date: "2026-12-01", attendance_type: "in_person" },
-      { day_date: "2026-12-02", attendance_type: "in_person" },
+      { day_date: fixtureDate("2026-12-01"), attendance_type: "in_person" },
+      { day_date: fixtureDate("2026-12-02"), attendance_type: "in_person" },
     ]);
   });
 
   it("rejects a missing offer without committing the surrounding update", async () => {
-    const fixture = await seedClaimFixture(["2026-12-01"], []);
+    const fixture = await seedClaimFixture([fixtureDate("2026-12-01")], []);
 
-    await expectClaimConflict(await callMountedClaim(fixture.token, ["2026-12-01"]));
+    await expectClaimConflict(await callMountedClaim(fixture.token, [fixtureDate("2026-12-01")]));
 
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "Before", outbox: 0, audits: 0 });
   });
 
   it("rejects a claim whose date is not selected for in-person attendance", async () => {
-    const fixture = await seedClaimFixture(["2026-12-01"], ["2026-12-01"]);
+    const fixture = await seedClaimFixture([fixtureDate("2026-12-01")], [fixtureDate("2026-12-01")]);
 
-    await expectClaimConflict(await callMountedClaimWithSelection(fixture.token, "2026-12-01", "virtual"));
+    await expectClaimConflict(await callMountedClaimWithSelection(fixture.token, fixtureDate("2026-12-01"), "virtual"));
 
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "Before", outbox: 0, audits: 0 });
     await expect(
@@ -239,9 +244,15 @@ describe("mounted registration day-waitlist claims", () => {
   });
 
   it("rolls back every date when one date in a multi-day claim is no longer offered", async () => {
-    const fixture = await seedClaimFixture(["2026-12-01", "2026-12-02"], ["2026-12-01", "2026-12-02"], ["2026-12-02"]);
+    const fixture = await seedClaimFixture(
+      [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")],
+      [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")],
+      [fixtureDate("2026-12-02")],
+    );
 
-    await expectClaimConflict(await callMountedClaim(fixture.token, ["2026-12-01", "2026-12-02"]));
+    await expectClaimConflict(
+      await callMountedClaim(fixture.token, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]),
+    );
 
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "Before", outbox: 0, audits: 0 });
     await expect(
@@ -255,15 +266,18 @@ describe("mounted registration day-waitlist claims", () => {
         [fixture.registrationId],
       ),
     ).resolves.toEqual([
-      { day_date: "2026-12-01", status: "offered" },
-      { day_date: "2026-12-02", status: "offered" },
+      { day_date: fixtureDate("2026-12-01"), status: "offered" },
+      { day_date: fixtureDate("2026-12-02"), status: "offered" },
     ]);
   });
 
   it("accepts every live offer and commits the profile, audit, and outbox together", async () => {
-    const fixture = await seedClaimFixture(["2026-12-01", "2026-12-02"], ["2026-12-01", "2026-12-02"]);
+    const fixture = await seedClaimFixture(
+      [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")],
+      [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")],
+    );
 
-    const response = await callMountedClaim(fixture.token, ["2026-12-01", "2026-12-02"]);
+    const response = await callMountedClaim(fixture.token, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]);
 
     expect(response.status).toBe(200);
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "After", outbox: 1, audits: 2 });
@@ -283,8 +297,8 @@ describe("mounted registration day-waitlist claims", () => {
         [fixture.registrationId],
       ),
     ).resolves.toEqual([
-      { day_date: "2026-12-01", status: "accepted", offer_expires_at: null },
-      { day_date: "2026-12-02", status: "accepted", offer_expires_at: null },
+      { day_date: fixtureDate("2026-12-01"), status: "accepted", offer_expires_at: null },
+      { day_date: fixtureDate("2026-12-02"), status: "accepted", offer_expires_at: null },
     ]);
   });
 });

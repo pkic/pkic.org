@@ -7,6 +7,7 @@ import { findOrCreateUser } from "../../functions/_lib/services/users";
 import type { DatabaseLike, Env } from "../../functions/_lib/types";
 import { env } from "cloudflare:test";
 import { callApi } from "./app";
+import { fixtureDate } from "./fixture-calendar";
 
 const signingSecret = () => env.INTERNAL_SIGNING_SECRET ?? "test-signing-secret";
 
@@ -52,7 +53,7 @@ export async function createPendingRegistration(
     .bind(options.eventSlug ?? "pqc-2026")
     .first<{ id: string }>();
   if (!event) throw new Error("createPendingRegistration needs a seeded event");
-  const dayAttendance = options.dayAttendance ?? [{ dayDate: "2026-12-01", attendanceType: "virtual" }];
+  const dayAttendance = options.dayAttendance ?? [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }];
   const now = new Date().toISOString();
   for (const day of dayAttendance) {
     await db

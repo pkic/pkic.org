@@ -38,6 +38,7 @@ import { createProposalAccessLink } from "../functions/_lib/services/proposal-ac
 import { getProposalDetailData } from "../functions/_lib/services/proposal-detail";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { renderEmail } from "../functions/_lib/email/render";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const proposalDetails = {
   audience: "Operators",
@@ -796,7 +797,7 @@ describe("admin proposal endpoints", () => {
     const { speakerId } = await seedProposalSpeaker(proposalId, { status: "declined" });
     const adminToken = await createAdminSession(env.DB, adminId, "token-admin-declined-speaker-role");
     await env.DB.prepare("UPDATE session_proposals SET status = 'accepted', updated_at = ? WHERE id = ?")
-      .bind("2028-01-01T00:00:00.000Z", proposalId)
+      .bind(fixtureDate("2028-01-01T00:00:00.000Z"), proposalId)
       .run();
 
     const response = await callAdminProposalSpeakers(adminToken, proposalId, `/${speakerId}`, {
@@ -1354,7 +1355,7 @@ describe("admin proposal endpoints", () => {
       `INSERT INTO events (
          id, slug, name, timezone, starts_at, ends_at, registration_mode, invite_limit_attendee,
          settings_json, created_at, updated_at
-       ) VALUES (?, ?, 'Other Event', 'UTC', '2027-01-01T09:00:00.000Z', '2027-01-01T17:00:00.000Z',
+       ) VALUES (?, ?, 'Other Event', 'UTC', '${fixtureDate("2027-01-01T09:00:00.000Z")}', '${fixtureDate("2027-01-01T17:00:00.000Z")}',
                  'invite_or_open', 5, '{}', datetime('now'), datetime('now'))`,
     )
       .bind(otherEventId, `other-${otherEventId}`)

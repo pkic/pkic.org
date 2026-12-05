@@ -42,6 +42,7 @@ import {
   openScannerManualEntry,
   scannerBadgeCode,
 } from "./scanner-recovery-storage";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 export const sponsorEventSlug = "pqc-conference-amsterdam-nl";
 const eventApi = `/api/v1/events/${sponsorEventSlug}`;
@@ -114,7 +115,7 @@ export async function prepareSponsorLiveFixture(staff: Page, attendee: Page) {
       nonMemberName: `Synthetic sponsor ${stamp.slice(0, 8)}`,
       contactName: "Sponsor fixture contact",
       contactEmail: `lead-sponsor-${stamp}@example.test`,
-      renewalDate: "2027-12-31",
+      renewalDate: fixtureDate("2027-12-31"),
     }),
   });
   expect(created.status()).toBe(201);

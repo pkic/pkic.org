@@ -10,6 +10,7 @@ import { guardPermissionDatabase } from "../functions/_lib/auth/permissions";
 import { AppError } from "../functions/_lib/errors";
 import { importEvent } from "../functions/_lib/services/events";
 import { eventImportSchema } from "../assets/shared/schemas/event-imports";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const importPayload = {
   source: "hugo",
@@ -157,22 +158,24 @@ describe("event imports", () => {
     };
     expect((await importRequest({ ...base, visibility: undefined })).status).toBe(400);
     expect((await importRequest({ ...base, timezone: "CET" })).status).toBe(400);
-    expect((await importRequest({ ...base, startsAt: "2027-04-12T08:00:00Z" })).status).toBe(400);
-    expect((await importRequest({ ...base, startsAt: "2027-04-12T10:00:00.000+02:00" })).status).toBe(400);
+    expect((await importRequest({ ...base, startsAt: fixtureDate("2027-04-12T08:00:00Z") })).status).toBe(400);
+    expect((await importRequest({ ...base, startsAt: `${fixtureDate("2027-04-12T10:00:00.000")}+02:00` })).status).toBe(
+      400,
+    );
     expect(
       (
         await importRequest({
           ...base,
-          startsAt: "2027-04-12T08:00:00.000Z",
-          endsAt: "2027-04-12T07:59:59.000Z",
+          startsAt: fixtureDate("2027-04-12T08:00:00.000Z"),
+          endsAt: fixtureDate("2027-04-12T07:59:59.000Z"),
         })
       ).status,
     ).toBe(400);
 
     const valid = await importRequest({
       ...base,
-      startsAt: "2027-04-12T08:00:00.000Z",
-      endsAt: "2027-04-12T09:00:00.000Z",
+      startsAt: fixtureDate("2027-04-12T08:00:00.000Z"),
+      endsAt: fixtureDate("2027-04-12T09:00:00.000Z"),
     });
     expect(valid.status).toBe(200);
     const [stored] = await queryAll<{ starts_at: string; ends_at: string; visibility: string }>(
@@ -180,8 +183,8 @@ describe("event imports", () => {
       "SELECT starts_at, ends_at, visibility FROM events WHERE slug = 'strict-import'",
     );
     expect(stored).toEqual({
-      starts_at: "2027-04-12T08:00:00.000Z",
-      ends_at: "2027-04-12T09:00:00.000Z",
+      starts_at: fixtureDate("2027-04-12T08:00:00.000Z"),
+      ends_at: fixtureDate("2027-04-12T09:00:00.000Z"),
       visibility: "invitation_only",
     });
   });

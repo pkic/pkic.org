@@ -11,6 +11,7 @@ import { callApi } from "./helpers/app";
 import { createMemberSession } from "./helpers/auth";
 import { insertIndividualMember, insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function insertEvent(
   overrides: { slug?: string; name?: string; startsAt?: string; endsAt?: string; timezone?: string } = {},
@@ -25,8 +26,8 @@ async function insertEvent(
       overrides.slug ?? `current-registrations-${crypto.randomUUID()}`,
       overrides.name ?? "A conference",
       overrides.timezone ?? "UTC",
-      overrides.startsAt ?? "2027-06-01T08:00:00.000Z",
-      overrides.endsAt ?? "2027-06-03T18:00:00.000Z",
+      overrides.startsAt ?? fixtureDate("2027-06-01T08:00:00.000Z"),
+      overrides.endsAt ?? fixtureDate("2027-06-03T18:00:00.000Z"),
     )
     .run();
   return id;
@@ -52,7 +53,7 @@ async function markActiveDayWaitlisted(eventId: string, registrationId: string, 
   const dayId = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO event_days (id, event_id, day_date, sort_order, attendance_options_json, created_at, updated_at)
-     VALUES (?, ?, '2027-06-01', 0, '[{"value":"moon_base","label":"Moon outpost","accessMode":"physical"}]', strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
+     VALUES (?, ?, '${fixtureDate("2027-06-01")}', 0, '[{"value":"moon_base","label":"Moon outpost","accessMode":"physical"}]', strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
   )
     .bind(dayId, eventId)
     .run();
@@ -82,12 +83,15 @@ describe("GET /api/v1/users/current/registrations", () => {
     const email = "legacy-participation@example.test";
     const { userId } = await insertIndividualMember(env.DB, "H6", email);
     const token = await createMemberSession(env.DB, userId, "legacy-participation-token");
-    const eventId = await insertEvent({ startsAt: "2027-06-01 08:00:00", endsAt: "2027-06-01 18:00:00" });
+    const eventId = await insertEvent({
+      startsAt: `${fixtureDate("2027-06-01")} 08:00:00`,
+      endsAt: `${fixtureDate("2027-06-01")} 18:00:00`,
+    });
     const id = await insertRegistration(eventId, userId);
     await env.DB.prepare("UPDATE registrations SET created_at = '2026-09-01 12:34:56' WHERE id = ?").bind(id).run();
     const earlierEvent = await insertEvent({
-      startsAt: "2027-06-01T07:00:00.000Z",
-      endsAt: "2027-06-01T18:00:00.000Z",
+      startsAt: fixtureDate("2027-06-01T07:00:00.000Z"),
+      endsAt: fixtureDate("2027-06-01T18:00:00.000Z"),
     });
     const earlier = await insertRegistration(earlierEvent, userId);
     const response = await getAs(token, "/api/v1/users/current/registrations");
@@ -97,11 +101,11 @@ describe("GET /api/v1/users/current/registrations", () => {
     expect(body.registrations[1]).toMatchObject({
       id,
       createdAt: "2026-09-01T12:34:56.000Z",
-      event: { startsAt: "2027-06-01T08:00:00.000Z", endsAt: "2027-06-01T18:00:00.000Z" },
+      event: { startsAt: fixtureDate("2027-06-01T08:00:00.000Z"), endsAt: fixtureDate("2027-06-01T18:00:00.000Z") },
     });
     const filteredResponse = await getAs(
       token,
-      "/api/v1/users/current/registrations?from=2027-06-01T07%3A30%3A00.000Z&to=2027-06-01T08%3A00%3A00.000Z",
+      `/api/v1/users/current/registrations?from=${fixtureDate("2027-06-01")}T07%3A30%3A00.000Z&to=${fixtureDate("2027-06-01")}T08%3A00%3A00.000Z`,
     );
     expect(filteredResponse.status).toBe(200);
     const filtered = currentUserRegistrationsListResponseSchema.parse(await filteredResponse.json());
@@ -139,8 +143,14 @@ describe("GET /api/v1/users/current/registrations", () => {
     const otherUserId = await insertUser(env.DB, `current-registrations-other-${crypto.randomUUID()}@example.test`);
     const token = await createMemberSession(env.DB, userId, `current-registrations-${crypto.randomUUID()}`);
 
-    const earlyEvent = await insertEvent({ startsAt: "2027-01-01T00:00:00.000Z", endsAt: "2027-01-02T00:00:00.000Z" });
-    const lateEvent = await insertEvent({ startsAt: "2027-12-01T00:00:00.000Z", endsAt: "2027-12-02T00:00:00.000Z" });
+    const earlyEvent = await insertEvent({
+      startsAt: fixtureDate("2027-01-01T00:00:00.000Z"),
+      endsAt: fixtureDate("2027-01-02T00:00:00.000Z"),
+    });
+    const lateEvent = await insertEvent({
+      startsAt: fixtureDate("2027-12-01T00:00:00.000Z"),
+      endsAt: fixtureDate("2027-12-02T00:00:00.000Z"),
+    });
 
     const earlyRegistration = await insertRegistration(earlyEvent, userId);
     const lateRegistration = await insertRegistration(lateEvent, userId, { attendanceType: "virtual" });
@@ -158,13 +168,13 @@ describe("GET /api/v1/users/current/registrations", () => {
     expect(early.waitlisted).toBe(false);
     expect(early.days).toEqual([]);
     expect(early.status).toBe("registered");
-    expect(early.event.startsAt).toBe("2027-01-01T00:00:00.000Z");
+    expect(early.event.startsAt).toBe(fixtureDate("2027-01-01T00:00:00.000Z"));
 
     const late = page.registrations.find((r) => r.id === lateRegistration)!;
     expect(late.waitlisted).toBe(true);
     expect(late.days).toEqual([
       {
-        dayDate: "2027-06-01",
+        dayDate: fixtureDate("2027-06-01"),
         label: null,
         attendanceType: "moon_base",
         optionLabel: "Moon outpost",
@@ -207,16 +217,16 @@ describe("GET /api/v1/users/current/registrations", () => {
     );
     const token = await createMemberSession(env.DB, userId, `current-registrations-range-${crypto.randomUUID()}`);
 
-    const early = await insertEvent({ startsAt: "2027-01-01T00:00:00.000Z" });
-    const mid = await insertEvent({ startsAt: "2027-06-01T00:00:00.000Z" });
-    const late = await insertEvent({ startsAt: "2027-12-01T00:00:00.000Z" });
+    const early = await insertEvent({ startsAt: fixtureDate("2027-01-01T00:00:00.000Z") });
+    const mid = await insertEvent({ startsAt: fixtureDate("2027-06-01T00:00:00.000Z") });
+    const late = await insertEvent({ startsAt: fixtureDate("2027-12-01T00:00:00.000Z") });
     await insertRegistration(early, userId);
     const midRegistration = await insertRegistration(mid, userId);
     await insertRegistration(late, userId);
 
     const response = await getAs(
       token,
-      "/api/v1/users/current/registrations?from=2027-03-01T00:00:00.000Z&to=2027-09-01T00:00:00.000Z",
+      `/api/v1/users/current/registrations?from=${fixtureDate("2027-03-01T00:00:00.000Z")}&to=${fixtureDate("2027-09-01T00:00:00.000Z")}`,
     );
     const page = currentUserRegistrationsListResponseSchema.parse(await response.json());
     expect(page.registrations.map((r) => r.id)).toEqual([midRegistration]);

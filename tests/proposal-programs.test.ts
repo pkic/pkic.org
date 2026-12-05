@@ -11,6 +11,7 @@ import app from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -34,8 +35,8 @@ async function setupProgram(): Promise<{ actor: AuthAdmin; eventId: string; grou
     slug: `program-event-${crypto.randomUUID()}`,
     name: "Program event",
     timezone: "UTC",
-    startsAt: "2027-01-01T09:00:00.000Z",
-    endsAt: "2027-01-01T17:00:00.000Z",
+    startsAt: fixtureDate("2027-01-01T09:00:00.000Z"),
+    endsAt: fixtureDate("2027-01-01T17:00:00.000Z"),
     profileKey: "workshop",
     registrationPolicy: "no_registration",
     inviteLimitAttendee: 5,

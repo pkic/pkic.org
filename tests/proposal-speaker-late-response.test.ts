@@ -21,8 +21,9 @@ import {
   decideSpeakerResponse,
   speakerResponseConsents,
 } from "./helpers/speaker-response";
+import { fixtureDate } from "./helpers/fixture-calendar";
 const consents = speakerResponseConsents;
-const at = "2026-12-01T09:00:00.000Z";
+const at = fixtureDate("2026-12-01T09:00:00.000Z");
 
 describe("speaker willingness and late review", () => {
   let eventId: string;
@@ -53,7 +54,7 @@ describe("speaker willingness and late review", () => {
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO event_agenda_occurrences(id,event_id,title,source_key,start_at,end_at) VALUES (?,?,'Placed session',?,?,?)",
-      ).bind(id, eventId, `proposal:${f.proposalId}`, at, "2026-12-01T10:00:00.000Z"),
+      ).bind(id, eventId, `proposal:${f.proposalId}`, at, fixtureDate("2026-12-01T10:00:00.000Z")),
       env.DB.prepare(
         "INSERT INTO event_agenda_state(event_id,revision,updated_at) VALUES (?,0,?) ON CONFLICT(event_id) DO NOTHING",
       ).bind(eventId, at),
@@ -280,7 +281,7 @@ describe("speaker willingness and late review", () => {
     await expire(f);
     expect((await respond(f)).status).toBe(200);
     await env.DB.prepare(
-      "UPDATE proposal_speakers SET invite_expires_at='2026-12-01T00:00:00.000Z' WHERE proposal_id=?",
+      `UPDATE proposal_speakers SET invite_expires_at='${fixtureDate("2026-12-01T00:00:00.000Z")}' WHERE proposal_id=?`,
     )
       .bind(f.proposalId)
       .run();
@@ -411,7 +412,7 @@ describe("speaker willingness and late review", () => {
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO event_agenda_occurrences(id,event_id,title,start_at,end_at) VALUES (?,?,'Other session',?,?)",
-      ).bind(other, eventId, at, "2026-12-01T10:00:00.000Z"),
+      ).bind(other, eventId, at, fixtureDate("2026-12-01T10:00:00.000Z")),
       env.DB.prepare(
         "INSERT INTO event_agenda_occurrence_speakers(occurrence_id,user_id,role) VALUES (?,?,'speaker')",
       ).bind(other, f.coSpeakerUserId),

@@ -8,10 +8,13 @@ import app from "./helpers/app";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 import { seedEventAndAdmin } from "./helpers/context";
+import { fixtureDate, fixtureYear } from "./helpers/fixture-calendar";
 
 const OWNER_GROUP_ID = "20000000-0000-4000-8000-000000000003";
 const EVENT_SLUG = "portal-public-shell-test";
-const EVENT_BASE_PATH = `/events/2027/${EVENT_SLUG}/`;
+/** The portal event starts in authored 2027; its path carries that year on the fixture calendar. */
+const EVENT_YEAR = fixtureYear(2027);
+const EVENT_BASE_PATH = `/events/${EVENT_YEAR}/${EVENT_SLUG}/`;
 
 const FLOW_PATHS = [
   ["registration", `${EVENT_BASE_PATH}register/`],
@@ -26,7 +29,9 @@ const FLOW_PATHS = [
 
 it.each(FLOW_PATHS)("classifies the %s page consistently for static publication", (flow, path) => {
   expect(isPrivateEventFlowPath(path)).toBe(flow !== "registration" && flow !== "proposal");
-  expect(isPrivateEventFlowPath(path.replace("/2027/", "/"))).toBe(flow !== "registration" && flow !== "proposal");
+  expect(isPrivateEventFlowPath(path.replace(`/${EVENT_YEAR}/`, "/"))).toBe(
+    flow !== "registration" && flow !== "proposal",
+  );
 });
 
 function expectPrivateNoStoreHeaders(response: Response): void {
@@ -95,8 +100,8 @@ async function createPortalEvent(): Promise<string> {
       slug: EVENT_SLUG,
       name: "Portal public shell test",
       timezone: "UTC",
-      startsAt: "2027-11-01T09:00:00.000Z",
-      endsAt: "2027-11-01T17:00:00.000Z",
+      startsAt: fixtureDate("2027-11-01T09:00:00.000Z"),
+      endsAt: fixtureDate("2027-11-01T17:00:00.000Z"),
       profileKey: "workshop",
       registrationPolicy: "no_registration",
       inviteLimitAttendee: 5,
@@ -151,13 +156,13 @@ describe("portal event public flow shells", () => {
     });
 
     for (const path of [
-      `/events/2027/${EVENT_SLUG}/register/unknown/`,
-      `/events/2027/${EVENT_SLUG}/agenda/`,
-      `/events/2027/${EVENT_SLUG}/register%2Fconfirm/`,
-      `/events/2027/${EVENT_SLUG}/register\\confirm/`,
-      `/events/2027/${EVENT_SLUG}/register/../../admin/`,
-      `/not-events/2027/${EVENT_SLUG}/register/`,
-      `/events/20270/${EVENT_SLUG}/register/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/register/unknown/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/agenda/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/register%2Fconfirm/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/register\\confirm/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/register/../../admin/`,
+      `/not-events/${EVENT_YEAR}/${EVENT_SLUG}/register/`,
+      `/events/${EVENT_YEAR}0/${EVENT_SLUG}/register/`,
     ]) {
       expect(parseEventFlowPath(path)).toBeNull();
     }
@@ -305,7 +310,7 @@ describe("portal event public flow shells", () => {
   it("does not shadow static Hugo pages and rejects non-portal, unknown, and unsupported nested paths", async () => {
     await seedEventAndAdmin(env.DB);
     await env.DB.prepare(
-      "UPDATE events SET starts_at = '2027-11-01T09:00:00.000Z', source_mode = 'hugo' WHERE slug = 'pqc-2026'",
+      `UPDATE events SET starts_at = '${fixtureDate("2027-11-01T09:00:00.000Z")}', source_mode = 'hugo' WHERE slug = 'pqc-2026'`,
     ).run();
     const existingPath = "/events/2026/pqc-conference-amsterdam-nl/register/";
     const assets = assetsFor({ staticPaths: [existingPath] });
@@ -318,9 +323,9 @@ describe("portal event public flow shells", () => {
     expect(assets.calls).toHaveLength(1);
 
     for (const path of [
-      `/events/2027/${EVENT_SLUG}/register/`,
-      `/events/2027/not-a-real-event/register/`,
-      `/events/2027/pqc-2026/register/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/register/`,
+      `/events/${EVENT_YEAR}/not-a-real-event/register/`,
+      `/events/${EVENT_YEAR}/pqc-2026/register/`,
     ]) {
       const response = await app.fetch(request(path), workerEnv(assets, NO_DB), {
         passThroughOnException: () => {},
@@ -330,7 +335,10 @@ describe("portal event public flow shells", () => {
       await expect(response.text(), path).resolves.toContain("data-shell-path");
     }
 
-    for (const path of [`/events/2027/${EVENT_SLUG}/register/extra/`, `/events/2027/${EVENT_SLUG}/agenda/`]) {
+    for (const path of [
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/register/extra/`,
+      `/events/${EVENT_YEAR}/${EVENT_SLUG}/agenda/`,
+    ]) {
       const response = await app.fetch(request(path), workerEnv(assets, NO_DB), {
         passThroughOnException: () => {},
         waitUntil: () => {},
@@ -356,7 +364,7 @@ describe("portal event public flow shells", () => {
     }
 
     await env.DB.prepare("UPDATE events SET starts_at = ? WHERE slug = ?")
-      .bind("2028-11-01T09:00:00.000Z", EVENT_SLUG)
+      .bind(fixtureDate("2028-11-01T09:00:00.000Z"), EVENT_SLUG)
       .run();
 
     for (const [flow, path] of FLOW_PATHS) {
@@ -370,6 +378,6 @@ describe("portal event public flow shells", () => {
     const event = await env.DB.prepare("SELECT base_path, starts_at FROM events WHERE slug = ?")
       .bind(EVENT_SLUG)
       .first<{ base_path: string | null; starts_at: string }>();
-    expect(event).toEqual({ base_path: EVENT_BASE_PATH, starts_at: "2028-11-01T09:00:00.000Z" });
+    expect(event).toEqual({ base_path: EVENT_BASE_PATH, starts_at: fixtureDate("2028-11-01T09:00:00.000Z") });
   });
 });

@@ -15,6 +15,7 @@ import {
 } from "../functions/_lib/services/scheduled-jobs/dispatcher";
 import { SCHEDULED_JOB_DEFINITIONS } from "../functions/_lib/services/scheduled-jobs/registry";
 import type { ScheduledJobDefinition } from "../functions/_lib/services/scheduled-jobs/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const JOB = "retention" as const;
 
@@ -441,13 +442,41 @@ describe("vote transition wake", () => {
         .bind(id, `v-${id}`, group, opensAt, closesAt)
         .run();
 
-    await insert("v1", "2030-01-01T00:00:00.000Z", "2030-02-01T00:00:00.000Z", false, false, false);
-    await insert("v2", "2029-06-01T00:00:00.000Z", "2029-07-01T00:00:00.000Z", false, false, false);
+    await insert(
+      "v1",
+      fixtureDate("2030-01-01T00:00:00.000Z"),
+      fixtureDate("2030-02-01T00:00:00.000Z"),
+      false,
+      false,
+      false,
+    );
+    await insert(
+      "v2",
+      fixtureDate("2029-06-01T00:00:00.000Z"),
+      fixtureDate("2029-07-01T00:00:00.000Z"),
+      false,
+      false,
+      false,
+    );
     // Settled votes need no further transition and must not pull the wake earlier.
-    await insert("v3", "2027-01-01T00:00:00.000Z", "2027-02-01T00:00:00.000Z", false, false, true);
-    await insert("v4", "2028-01-01T00:00:00.000Z", "2028-02-01T00:00:00.000Z", true, true, false);
+    await insert(
+      "v3",
+      fixtureDate("2027-01-01T00:00:00.000Z"),
+      fixtureDate("2027-02-01T00:00:00.000Z"),
+      false,
+      false,
+      true,
+    );
+    await insert(
+      "v4",
+      fixtureDate("2028-01-01T00:00:00.000Z"),
+      fixtureDate("2028-02-01T00:00:00.000Z"),
+      true,
+      true,
+      false,
+    );
 
-    expect(await earliestVoteTransitionDue(env.DB)).toBe("2029-06-01T00:00:00.000Z");
+    expect(await earliestVoteTransitionDue(env.DB)).toBe(fixtureDate("2029-06-01T00:00:00.000Z"));
   });
 
   it("reports no deadline when every vote is settled", async () => {

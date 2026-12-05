@@ -23,6 +23,7 @@ import {
 } from "../functions/_lib/services/event-series/agenda";
 import { meetingAgendaTimes } from "../assets/shared/schemas/meeting-agenda";
 import type { AuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 const GROUP = "20000000-0000-4000-8000-000000000003";
 beforeEach(resetDb);
 describe("versioned recurring meeting agendas", () => {
@@ -181,8 +182,8 @@ describe("versioned recurring meeting agendas", () => {
       email: "admin@pkic.org",
       grants: administratorGrants,
     };
-    const start = "2026-12-01T09:00:00.000Z",
-      end = "2026-12-01T10:00:00.000Z";
+    const start = fixtureDate("2026-12-01T09:00:00.000Z"),
+      end = fixtureDate("2026-12-01T10:00:00.000Z");
     const series = await createGroupEventSeries(env.DB, actor, GROUP, {
       eventName: "Private meeting",
       eventSlug: `private-format-${crypto.randomUUID()}`,
@@ -268,7 +269,7 @@ describe("versioned recurring meeting agendas", () => {
       agendaOccurrenceCreateSchema.parse({
         expectedRevision: 0,
         title: "Following conference session",
-        startAt: "2026-12-01T09:30:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:30:00.000Z"),
         endAt: end,
         roomId: null,
         speakerUserIds: [admin!.id],

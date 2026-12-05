@@ -24,6 +24,7 @@ import {
   speakerProfileApprovalResponseSchema,
   speakerProfileReviewsResponseSchema,
 } from "../assets/shared/schemas/event-speaker-profile-reviews";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 async function fixture() {
@@ -48,8 +49,8 @@ async function fixture() {
       expectedRevision: 0,
       title: "First session",
       roomId: null,
-      startAt: "2026-12-01T10:00:00.000Z",
-      endAt: "2026-12-01T10:30:00.000Z",
+      startAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:30:00.000Z"),
       speakerUserIds: [userId],
       visibility: "public",
     }),
@@ -62,8 +63,8 @@ async function fixture() {
       expectedRevision: agenda.revision,
       title: "Second session",
       roomId: null,
-      startAt: "2026-12-01T11:00:00.000Z",
-      endAt: "2026-12-01T11:30:00.000Z",
+      startAt: fixtureDate("2026-12-01T11:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T11:30:00.000Z"),
       speakerUserIds: [userId],
       visibility: "public",
     }),

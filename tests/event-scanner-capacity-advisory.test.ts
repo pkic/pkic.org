@@ -9,6 +9,7 @@ import {
   preparePublicationAllocationGuard,
 } from "../functions/_lib/services/event-agenda/publication-allocations";
 import { physicalOccupiedSql } from "../functions/_lib/services/event-participation/capacity-accounting";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId: string, operatorId: string, occurrenceId: string, deviceId: string, userId: string;
 async function occupied() {
   return (await env.DB.prepare(
@@ -66,8 +67,8 @@ describe("Scanner evidence never reserves registration capacity", () => {
       ...snapshot,
       occurrences: snapshot.occurrences.map((item) => ({
         ...item,
-        startAt: "2030-01-01T10:00:00.000Z",
-        endAt: "2030-01-01T11:00:00.000Z",
+        startAt: fixtureDate("2030-01-01T10:00:00.000Z"),
+        endAt: fixtureDate("2030-01-01T11:00:00.000Z"),
       })),
     };
     await assertPublicationAllocations(env.DB, moved);

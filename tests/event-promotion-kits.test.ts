@@ -18,6 +18,7 @@ import {
 } from "../functions/_lib/services/event-agenda/promotion-render-jobs";
 import { recordReferralClick, recordReferralConversion } from "../functions/_lib/services/referrals";
 import { STAFF_CAPACITY_TTL_HOURS } from "../functions/_lib/auth/session-policy";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("personal event promotion kits", () => {
   beforeEach(() => resetDb());
@@ -213,7 +214,7 @@ describe("personal event promotion kits", () => {
     const f = await promotionFixture();
     const list = await callApi(
       env,
-      `${eventBase}/promotion/sessions?q=quantum&sort=-title&limit=1&offset=0&day=2026-12-01&timeZone=Europe%2FAmsterdam`,
+      `${eventBase}/promotion/sessions?q=quantum&sort=-title&limit=1&offset=0&day=${fixtureDate("2026-12-01")}&timeZone=Europe%2FAmsterdam`,
       { headers: f.attendeeHeaders },
       { maxRoundTrips: 1 },
     );
@@ -221,7 +222,7 @@ describe("personal event promotion kits", () => {
     expect(((await list.json()) as { occurrences: unknown[] }).occurrences).toHaveLength(1);
     const clock = await callApi(
       env,
-      `${eventBase}/promotion/sessions?day=2026-12-01&timeZone=America%2FToronto`,
+      `${eventBase}/promotion/sessions?day=${fixtureDate("2026-12-01")}&timeZone=America%2FToronto`,
       { headers: f.attendeeHeaders },
       { maxRoundTrips: 1 },
     );

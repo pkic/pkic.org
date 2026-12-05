@@ -11,10 +11,11 @@ import {
   groupEventRegistrationSettingsUpdateSchema,
   groupEventRegistrationSettingsResponseSchema,
 } from "../../../assets/shared/schemas/group-events";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 /** Create the public capacity fixture through the same contracts and routes as the portal. */
 export async function createPortalWaitlistEvent(page: Page, slug: string, dayDates?: readonly string[]) {
-  const dates = dayDates ?? ["2026-12-01", "2026-12-02", "2026-12-03"];
+  const dates = dayDates ?? [fixtureDate("2026-12-01"), fixtureDate("2026-12-02"), fixtureDate("2026-12-03")];
   const groupId = "20000000-0000-4000-8000-000000000001";
   const base = `/api/v1/groups/${groupId}/events`;
   async function mutate<Request extends z.ZodType, Response extends z.ZodType>(

@@ -21,9 +21,10 @@ import { createMemberSession } from "./helpers/auth";
 import { queryAll } from "./helpers/context";
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const ENCRYPTION_SECRET = "test-meeting-encryption-secret-0000000000000000";
-const NOW = "2027-06-01T00:00:00.000Z";
+const NOW = fixtureDate("2027-06-01T00:00:00.000Z");
 
 async function adminActor(): Promise<UserBackedAuthAdmin> {
   const id = await insertUser(env.DB, `current-meetings-admin-${crypto.randomUUID()}@example.test`);
@@ -116,15 +117,19 @@ describe("GET /api/v1/users/current/meetings", () => {
     const token = await createMemberSession(env.DB, userId, `current-meetings-${crypto.randomUUID()}`);
 
     // Reachable: caller belongs directly to the owner group.
-    const ownedUpcoming = await createSeriesWithOccurrence(admin, ownerGroup.id, "2027-07-01T10:00:00.000Z");
+    const ownedUpcoming = await createSeriesWithOccurrence(
+      admin,
+      ownerGroup.id,
+      fixtureDate("2027-07-01T10:00:00.000Z"),
+    );
     await configureMeetingOccurrence(
       env.DB,
       admin,
       ownerGroup.id,
       ownedUpcoming.seriesId,
       {
-        startsAt: "2027-07-01T10:00:00.000Z",
-        endsAt: "2027-07-01T11:00:00.000Z",
+        startsAt: fixtureDate("2027-07-01T10:00:00.000Z"),
+        endsAt: fixtureDate("2027-07-01T11:00:00.000Z"),
         providerJoinUrl: "https://meet.example.test/room",
       },
       ENCRYPTION_SECRET,
@@ -134,19 +139,27 @@ describe("GET /api/v1/users/current/meetings", () => {
       admin,
       ownerGroup.id,
       ownedUpcoming.seriesId,
-      { startsAt: "2027-07-15T10:00:00.000Z", endsAt: "2027-07-15T11:00:00.000Z" },
+      { startsAt: fixtureDate("2027-07-15T10:00:00.000Z"), endsAt: fixtureDate("2027-07-15T11:00:00.000Z") },
       ENCRYPTION_SECRET,
     );
     // Not reachable: caller has no membership or grant into this group at all.
-    const outsiderUpcoming = await createSeriesWithOccurrence(admin, outsiderGroup.id, "2027-07-02T10:00:00.000Z");
+    const outsiderUpcoming = await createSeriesWithOccurrence(
+      admin,
+      outsiderGroup.id,
+      fixtureDate("2027-07-02T10:00:00.000Z"),
+    );
     // Reachable: shared with a group the caller belongs to via an event_group_grants "register" grant.
-    const shared = await createSeriesWithOccurrence(admin, sharedOwnerGroup.id, "2027-07-03T10:00:00.000Z");
+    const shared = await createSeriesWithOccurrence(
+      admin,
+      sharedOwnerGroup.id,
+      fixtureDate("2027-07-03T10:00:00.000Z"),
+    );
     await grantResourceToGroup(env.DB, admin, sharedOwnerGroup.id, "event", shared.eventId, {
       granteeGroupId: granteeGroup.id,
       capability: "register",
     });
     // Excluded: cancelled occurrence in an otherwise-reachable group.
-    const cancelled = await createSeriesWithOccurrence(admin, ownerGroup.id, "2027-07-04T10:00:00.000Z");
+    const cancelled = await createSeriesWithOccurrence(admin, ownerGroup.id, fixtureDate("2027-07-04T10:00:00.000Z"));
     await env.DB.prepare("UPDATE event_occurrences SET status = 'cancelled' WHERE id = ?")
       .bind(cancelled.occurrenceId)
       .run();
@@ -208,7 +221,7 @@ describe("GET /api/v1/users/current/meetings", () => {
     expect(groupedFirst.series[0]).toMatchObject({
       seriesId: ownedUpcoming.seriesId,
       nextOccurrenceId: ownedUpcoming.occurrenceId,
-      nextStartsAt: "2027-07-01T10:00:00.000Z",
+      nextStartsAt: fixtureDate("2027-07-01T10:00:00.000Z"),
       timezone: "UTC",
       canJoin: true,
     });
@@ -219,7 +232,9 @@ describe("GET /api/v1/users/current/meetings", () => {
     );
     expect(groupedSecond.series.map((item) => item.seriesId)).toEqual([shared.seriesId]);
     const duringMeeting = currentUserMeetingSeriesListResponseSchema.parse(
-      await (await getAs(token, "/api/v1/users/current/meetings/series?from=2027-07-01T10%3A30%3A00.000Z")).json(),
+      await (
+        await getAs(token, `/api/v1/users/current/meetings/series?from=${fixtureDate("2027-07-01")}T10%3A30%3A00.000Z`)
+      ).json(),
     );
     expect(duringMeeting.series[0].nextOccurrenceId).toBe(ownedUpcoming.occurrenceId);
   });

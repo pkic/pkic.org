@@ -12,6 +12,7 @@ import { addProposalSpeaker } from "../functions/_lib/services/proposal-speakers
 import { createProposal } from "../functions/_lib/services/proposals";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function seedUser(email: string): Promise<string> {
   const id = crypto.randomUUID();
@@ -165,7 +166,7 @@ describe("event participant role sources", () => {
     const dayId = crypto.randomUUID();
     const at = new Date().toISOString();
     await env.DB.prepare(
-      "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?)",
+      `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?)`,
     )
       .bind(dayId, eventId, at, at)
       .run();

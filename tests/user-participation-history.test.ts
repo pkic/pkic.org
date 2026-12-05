@@ -33,6 +33,7 @@ import { listUserVoteParticipation } from "../functions/_lib/services/user-parti
 import { createAdminSession } from "./helpers/auth";
 import { insertIndividualMember, insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 interface Person {
   userId: string;
@@ -313,7 +314,7 @@ describe("event participation history", () => {
   it("leaves out an event that has not started yet", async () => {
     const person = await seedPerson();
     const past = await insertEvent("past-event", "Past event", "2026-03-01T09:00:00.000Z");
-    const upcoming = await insertEvent("upcoming-event", "Upcoming event", "2026-12-01T09:00:00.000Z");
+    const upcoming = await insertEvent("upcoming-event", "Upcoming event", fixtureDate("2026-12-01T09:00:00.000Z"));
     await participate(past, person.userId, "attendee");
     await participate(upcoming, person.userId, "organizer");
 

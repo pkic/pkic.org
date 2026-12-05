@@ -28,6 +28,9 @@ node scripts/seed-email-templates.mjs --env local --local --db pkic-db-local --p
 # contact page with skills, participation and standing on it.
 node --experimental-strip-types scripts/seed-member-profiles.mjs --local --persist-to "$STATE_DIR"
 pnpm exec wrangler d1 execute pkic-db-local --env local --local --persist-to="$STATE_DIR" --file tests/fixtures/e2e-settings.sql
+# Browser specs use fixture-calendar dates; move the seeded conference onto that calendar.
+node --experimental-strip-types tests/fixtures/e2e-fixture-calendar.ts > "$STATE_DIR/fixture-calendar.sql"
+pnpm exec wrangler d1 execute pkic-db-local --env local --local --persist-to="$STATE_DIR" --file "$STATE_DIR/fixture-calendar.sql"
 
 # Publish the synthetic local D1 snapshot into the complete Worker asset build.
 PKIC_PUBLICATION_LOCAL_STATE="$STATE_DIR/v3" node --experimental-strip-types scripts/publication/build-local-publication.mjs dist/client

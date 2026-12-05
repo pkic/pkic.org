@@ -17,6 +17,7 @@ import { individualAppearanceFixture } from "./helpers/agenda-appearances";
 import { resetDb } from "./helpers/reset-db";
 import { readSitePublicationSnapshot } from "../functions/_lib/services/site-publication-snapshot";
 import { approvedEventAgendaForRoute } from "../functions/_lib/services/site-published-event-agendas";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const sourcePath = "content/events/2026/pqc-conference-amsterdam-nl/_index.md";
 const sourceDigest = "c".repeat(64);
@@ -63,7 +64,7 @@ function program(actor: string, mode: AgendaTransferMode = "current") {
       ],
       occurrences: [
         {
-          ref: "2026-12-01:0:0",
+          ref: `${fixtureDate("2026-12-01")}:0:0`,
           sourceKey: "legacy:pqc-2026:opening",
           sourceAnchor: "opening-keynote",
           sourcePath,
@@ -77,10 +78,10 @@ function program(actor: string, mode: AgendaTransferMode = "current") {
           },
           timing: {
             timeZone: "Europe/Amsterdam",
-            authoredDate: "2026-12-01",
+            authoredDate: fixtureDate("2026-12-01"),
             authoredStart: "10:00",
-            startAt: "2026-12-01T09:00:00.000Z",
-            endAt: "2026-12-01T09:45:00.000Z",
+            startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+            endAt: fixtureDate("2026-12-01T09:45:00.000Z"),
             endSource: "explicit",
             transitionMinutes: 0,
             transitionSource: "none",
@@ -93,17 +94,17 @@ function program(actor: string, mode: AgendaTransferMode = "current") {
           }),
         },
         {
-          ref: "2026-12-01:1:0",
+          ref: `${fixtureDate("2026-12-01")}:1:0`,
           sourceKey: "legacy:pqc-2026:coffee",
           sourceAnchor: "coffee-break",
           sourcePath,
           fields: { title: "Coffee break", description: "", visibility: "public", kind: "break" },
           timing: {
             timeZone: "Europe/Amsterdam",
-            authoredDate: "2026-12-01",
+            authoredDate: fixtureDate("2026-12-01"),
             authoredStart: "10:45",
-            startAt: "2026-12-01T09:45:00.000Z",
-            endAt: "2026-12-01T10:15:00.000Z",
+            startAt: fixtureDate("2026-12-01T09:45:00.000Z"),
+            endAt: fixtureDate("2026-12-01T10:15:00.000Z"),
             endSource: "duration",
             transitionMinutes: 0,
             transitionSource: "none",
@@ -162,22 +163,26 @@ describe("current agenda transfer for an upcoming authored program", () => {
     const value = program(context.actor);
     const reviewed = await review(context, value);
     expect(reviewed.findings).toEqual([
-      expect.objectContaining({ rowRef: "2026-12-01:1:0", code: "timing_inferred", severity: "review" }),
+      expect.objectContaining({
+        rowRef: `${fixtureDate("2026-12-01")}:1:0`,
+        code: "timing_inferred",
+        severity: "review",
+      }),
     ]);
     const result = await apply(context, value);
     expect(result.imported).toBe(2);
     const keynote = result.agenda.occurrences.find((item) => item.title === "Opening keynote")!;
     expect(keynote).toMatchObject({
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T09:45:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T09:45:00.000Z"),
       roomId: mainRoom,
       visibility: "public",
       capacity: 150,
       publicAnchor: "opening-keynote",
     });
     expect(result.agenda.occurrences.find((item) => item.title === "Coffee break")).toMatchObject({
-      startAt: "2026-12-01T09:45:00.000Z",
-      endAt: "2026-12-01T10:15:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:45:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:15:00.000Z"),
       roomId: mainRoom,
       additionalRoomIds: [extraRoom],
       visibility: "public",

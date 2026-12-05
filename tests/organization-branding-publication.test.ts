@@ -20,6 +20,7 @@ import { insertGroupSeat } from "./helpers/person-profile";
 import { resetDb } from "./helpers/reset-db";
 import { grantGroupLeadershipCapacity } from "./helpers/group-leadership";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="60" height="60" fill="#175"/></svg>';
@@ -315,7 +316,9 @@ describe("publication of organization branding beyond active Member pages", () =
         race === "authority"
           ? env.DB.prepare("UPDATE user_roles SET revoked_at=? WHERE user_id=?").bind(nowIso(), actor.id).run()
           : race === "revision"
-            ? env.DB.prepare("UPDATE organizations SET updated_at='2035-01-01T00:00:00.000Z' WHERE id=?")
+            ? env.DB.prepare(
+                `UPDATE organizations SET updated_at='${fixtureDate("2035-01-01T00:00:00.000Z")}' WHERE id=?`,
+              )
                 .bind(f.organizationId)
                 .run()
             : env.DB.prepare("UPDATE groups SET public_roster=0 WHERE id=?").bind(f.groupId).run(),

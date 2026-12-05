@@ -7,6 +7,7 @@ import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -24,8 +25,8 @@ async function fixture() {
     expectedRevision: 0,
     title: "Explicit approval time",
     speakerUserIds: [userId],
-    startAt: "2026-12-01T09:00:00.000Z",
-    endAt: "2026-12-01T10:00:00.000Z",
+    startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+    endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
     roomId: null,
     visibility: "public",
   });

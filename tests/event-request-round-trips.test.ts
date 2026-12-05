@@ -13,6 +13,7 @@ import { callApi } from "./helpers/app";
 import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { enforceD1RoundTripBudget } from "./helpers/d1-round-trip-budget";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const f = createEventScannerFixture();
 beforeEach(() => f.setup());
@@ -44,7 +45,7 @@ describe("one D1 round trip for event configuration endpoints", () => {
     await clearSessionAttendanceDays(env.DB, f.eventId);
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO event_days(id,event_id,day_date,label,in_person_capacity,sort_order,created_at,updated_at)
-        VALUES('budget-day',?,'2026-12-01','First day',2,0,?,?)`).bind(
+        VALUES('budget-day',?,'${fixtureDate("2026-12-01")}','First day',2,0,?,?)`).bind(
         f.eventId,
         new Date().toISOString(),
         new Date().toISOString(),
@@ -81,7 +82,11 @@ describe("one D1 round trip for event configuration endpoints", () => {
     expect(response.status).toBe(200);
     const result = eventDaysManagementResponseSchema.parse(await response.json());
     expect(result.days).toEqual([
-      expect.objectContaining({ id: "budget-day", date: "2026-12-01", attendanceCounts: { in_person: 1 } }),
+      expect.objectContaining({
+        id: "budget-day",
+        date: fixtureDate("2026-12-01"),
+        attendanceCounts: { in_person: 1 },
+      }),
     ]);
   });
 

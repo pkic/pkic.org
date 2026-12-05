@@ -9,6 +9,7 @@ import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { mutateBeforeMatchingQuery, mutateBeforeNextBatch } from "./helpers/database-races";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const environment = env as unknown as Env;
 const now = "2026-10-07T09:00:00.000Z";
@@ -105,8 +106,8 @@ beforeEach(async () => {
         occurrences: sessions.map((id, index) => ({
           id,
           title: titles[index],
-          startAt: `2026-12-01T${String(9 + index).padStart(2, "0")}:00:00.000Z`,
-          endAt: `2026-12-01T${String(10 + index).padStart(2, "0")}:00:00.000Z`,
+          startAt: `${fixtureDate("2026-12-01")}T${String(9 + index).padStart(2, "0")}:00:00.000Z`,
+          endAt: `${fixtureDate("2026-12-01")}T${String(10 + index).padStart(2, "0")}:00:00.000Z`,
           roomId: roomA,
           additionalRoomIds: index === 1 ? [roomB] : [],
           visibility: index === 1 ? "private" : "public",

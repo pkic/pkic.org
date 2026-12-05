@@ -3,6 +3,7 @@ import type { DatabaseLike, Env, PagesContext, UserBackedAuthAdmin } from "../..
 import type { AdminContext } from "../../functions/_lib/db/context";
 import type { RateLimitBinding } from "../../functions/_lib/rate-limit";
 import { materializeQueuedCapabilityLinks } from "../../functions/_lib/services/capability-links";
+import { fixtureEventWindow } from "./fixture-calendar";
 
 /**
  * Query helper replacing the old `D1DatabaseShim.raw()` method.
@@ -98,7 +99,7 @@ export function createTestRateLimiter(limit: number): RateLimitBinding {
   };
 }
 
-/** Seeds `pqc-2026`; it keeps the schema's default audience unless a test reads it as a public event. */
+/** Seeds `pqc-2026` on the fixture calendar (see `fixture-calendar.ts`); it keeps the schema's default audience unless a test reads it as a public event. */
 export async function seedEventAndAdmin(
   db: DatabaseLike,
   options: { visibility?: "public" } = {},
@@ -110,7 +111,7 @@ export async function seedEventAndAdmin(
     db.prepare(
       `INSERT INTO events (id, slug, name, timezone, starts_at, ends_at, source_path, capacity_in_person, registration_mode, invite_limit_attendee, settings_json, created_at, updated_at)
        VALUES ('${eventId}', 'pqc-2026', 'PQC Conference 2026', 'Europe/Amsterdam',
-       '2026-12-01T08:00:00.000Z', '2026-12-03T18:00:00.000Z',
+       '${fixtureEventWindow.startsAt}', '${fixtureEventWindow.endsAt}',
        'content/events/2026/pqc-conference-amsterdam-nl/_index.md', 1,
        'invite_or_open', 5, '{}', datetime('now'), datetime('now'))`,
     ),

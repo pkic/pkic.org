@@ -35,6 +35,7 @@ import {
   grantGroupLeadershipCapacity,
 } from "./helpers/group-leadership";
 import { seedPersona } from "./personas/seed";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function actor(email: string, role = "user"): Promise<UserBackedAuthAdmin> {
   const id = await insertUser(env.DB, email);
@@ -512,7 +513,7 @@ describe("mailing-list subscriber actions", () => {
     });
     const endpoint = `/api/v1/groups/${group.id}/mailing-lists/${list.id}/subscribers/${person.userId}`;
     await env.DB.prepare(`INSERT INTO google_groups_observed_membership(user_id, google_group_email, confirmed_subscribed_at, unsubscribed_at, unsubscribe_source, suppressed)
-      VALUES (?, ?, '2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z', 'provider_absence', 1)`)
+      VALUES (?, ?, '${fixtureDate("2026-11-01T00:00:00.000Z")}', '${fixtureDate("2026-11-02T00:00:00.000Z")}', 'provider_absence', 1)`)
       .bind(person.userId, list.email)
       .run();
     for (const preference of ["archive_only", "subscribed", "unsubscribed", "inherit"] as const) {
@@ -647,7 +648,7 @@ it.each(["subscribed", "archive_only"] as const)(
     const endpoint = `/api/v1/groups/${group.id}/mailing-lists/${list.id}/subscribers/${person.userId}`;
     expect((await jsonRequest(endpoint, "PUT", { preference }, chair.token!)).status).toBe(200);
     await env.DB.prepare(`INSERT INTO google_groups_observed_membership(user_id, google_group_email, confirmed_subscribed_at, unsubscribed_at, unsubscribe_source, suppressed)
-    VALUES (?, ?, '2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z', 'provider_absence', 1)`)
+    VALUES (?, ?, '${fixtureDate("2026-11-01T00:00:00.000Z")}', '${fixtureDate("2026-11-02T00:00:00.000Z")}', 'provider_absence', 1)`)
       .bind(person.userId, list.email)
       .run();
     const readRoster = () =>

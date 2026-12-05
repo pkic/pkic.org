@@ -7,6 +7,7 @@ import { createAdminSession } from "./helpers/auth";
 import { callApi } from "./helpers/app";
 import { listAgendaOccurrences, getAgendaOccurrence } from "../functions/_lib/services/event-agenda/read";
 import { agendaOccurrenceQuerySchema, agendaOccurrenceListSchema } from "../assets/shared/schemas/event-agenda";
+import { fixtureDate } from "./helpers/fixture-calendar";
 let eventId: string, userId: string, roomA: string, roomB: string, token: string;
 async function occurrence(
   title: string,
@@ -24,7 +25,7 @@ async function occurrence(
   return id;
 }
 const time = (hour: number, minute = 0) =>
-  `2026-12-01T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00.000Z`;
+  `${fixtureDate("2026-12-01")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00.000Z`;
 async function list(query: Record<string, unknown> = {}) {
   return listAgendaOccurrences(env.DB, eventId, agendaOccurrenceQuerySchema.parse({ limit: 100, ...query }));
 }
@@ -171,7 +172,7 @@ describe("Bounded canonical session conflict indicators", () => {
             sourceDigest: "a".repeat(64),
             provenance: "authored_public",
             timeZone: "Europe/Amsterdam",
-            authoredDate: "2026-12-01",
+            authoredDate: fixtureDate("2026-12-01"),
             authoredStart: "16:30",
           },
           archivalCredits: [
@@ -203,9 +204,9 @@ describe("Bounded canonical session conflict indicators", () => {
     });
     const reverse = await list({ sort: "-startAt", limit: 1 });
     expect(reverse.occurrences[0].id).toBe(last);
-    const day = await list({ day: "2026-12-01" });
+    const day = await list({ day: fixtureDate("2026-12-01") });
     expect(day.occurrences.map((item) => item.id)).toEqual([first, archived, last]);
-    expect((await list({ day: "2026-12-02" })).page.total).toBe(0);
+    expect((await list({ day: fixtureDate("2026-12-02") })).page.total).toBe(0);
     expect((await list({ conflict: "clear" })).occurrences.map((item) => item.id)).toEqual([first, last]);
     expect((await list({ conflict: "incomplete" })).occurrences.map((item) => item.id)).toEqual([archived]);
   });

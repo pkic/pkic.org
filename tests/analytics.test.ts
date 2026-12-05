@@ -30,6 +30,7 @@ import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { insertIndividualMember, insertOrganization, insertOrgRepresentative, insertUser } from "./helpers/membership";
 import { seedSessionAttendanceDays } from "./helpers/session-attendance-days";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function call(path: string, token?: string): Promise<Response> {
   return app.fetch(
@@ -107,9 +108,13 @@ describe("analytics", () => {
         .bind(crypto.randomUUID(), eventId, userId, status, crypto.randomUUID(), now, now)
         .run();
     }
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01", "2026-12-02", "2026-12-03"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [
+      fixtureDate("2026-12-01"),
+      fixtureDate("2026-12-02"),
+      fixtureDate("2026-12-03"),
+    ]);
     await env.DB.prepare(
-      "UPDATE registration_day_attendance SET attendance_type='virtual' WHERE event_day_id IN (SELECT id FROM event_days WHERE event_id=? AND day_date='2026-12-03')",
+      `UPDATE registration_day_attendance SET attendance_type='virtual' WHERE event_day_id IN (SELECT id FROM event_days WHERE event_id=? AND day_date='${fixtureDate("2026-12-03")}')`,
     )
       .bind(eventId)
       .run();

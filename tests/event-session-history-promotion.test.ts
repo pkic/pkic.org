@@ -30,6 +30,7 @@ import type { DatabaseLike } from "../functions/_lib/types";
 import { sessionPresentationPublicUrl } from "../assets/shared/session-presentation-public-url";
 import { publicAgendaProjection } from "../functions/_lib/services/event-agenda/public-projection";
 import { agendaContent } from "../assets/shared/public-agenda-content";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function legacyPdfFixture(proven = true) {
   const { eventId } = await seedEventAndAdmin(env.DB);
@@ -133,8 +134,8 @@ describe("session archive and promotion publication", () => {
         expectedRevision: 0,
         title: "Recorded session",
         description: "A substantive archive of a reviewed session about certificate lifecycle.",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         speakerUserIds: [],
         presentationUrl: "/draft-slides.pdf",
@@ -426,8 +427,8 @@ describe("session archive and promotion publication", () => {
         expectedRevision: 0,
         title: "Approved session",
         description: "A substantive session about certificate lifecycle and operational cryptographic systems.",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         speakerUserIds: [admin!.id],
       }),
@@ -619,8 +620,8 @@ describe("session archive and promotion publication", () => {
       agendaOccurrenceCreateSchema.parse({
         expectedRevision: 0,
         title: "Proposal session",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         speakerUserIds: [admin!.id],
       }),

@@ -14,6 +14,7 @@ import {
   promoteEventWaitlistWithNotifications,
   runWaitlistPromotionCycle,
 } from "../functions/_lib/services/registrations/waitlist-promotions";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function seedUsersAndInvites(
   _db: DatabaseLike,
@@ -57,8 +58,8 @@ describe("day waitlist priorities", () => {
       `
       INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
       VALUES
-        ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now')),
-        ('day-2', '${eventId}', '2026-12-02', 'Day 2', 1, 20, datetime('now'), datetime('now'));
+        ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now')),
+        ('day-2', '${eventId}', '${fixtureDate("2026-12-02")}', 'Day 2', 1, 20, datetime('now'), datetime('now'));
     `,
     ).run();
 
@@ -73,7 +74,7 @@ describe("day waitlist priorities", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: seeded["holder@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["holder@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -84,8 +85,8 @@ describe("day waitlist priorities", () => {
       event,
       userId: seeded["continuity@example.test"].userId,
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
       ],
       sourceType: "invite",
       inviteId: seeded["continuity@example.test"].inviteId,
@@ -96,7 +97,7 @@ describe("day waitlist priorities", () => {
     const general = await createRegistration(env.DB, {
       event,
       userId: seeded["general@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["general@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -163,7 +164,7 @@ describe("day waitlist priorities", () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     await env.DB.prepare(
       `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-       VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))`,
+       VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))`,
     ).run();
     const emails = ["holder@example.test", "early@gmail.com", "work@example.test"];
     const seeded = await seedUsersAndInvites(env.DB, eventId, emails);
@@ -173,7 +174,7 @@ describe("day waitlist priorities", () => {
       registrations[email] = await createRegistration(env.DB, {
         event,
         userId: seeded[email].userId,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
         sourceType: "invite",
         inviteId: seeded[email].inviteId,
         confirmationTtlHours: 48,
@@ -218,8 +219,8 @@ describe("day waitlist priorities", () => {
       `
       INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
       VALUES
-        ('d1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now')),
-        ('d2', '${eventId}', '2026-12-02', 'Day 2', 1, 20, datetime('now'), datetime('now'));
+        ('d1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now')),
+        ('d2', '${eventId}', '${fixtureDate("2026-12-02")}', 'Day 2', 1, 20, datetime('now'), datetime('now'));
     `,
     ).run();
 
@@ -235,7 +236,7 @@ describe("day waitlist priorities", () => {
     const holderOne = await createRegistration(env.DB, {
       event,
       userId: seeded["holder-one@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["holder-one@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -245,7 +246,7 @@ describe("day waitlist priorities", () => {
     const holderTwo = await createRegistration(env.DB, {
       event,
       userId: seeded["holder-two@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["holder-two@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -256,8 +257,8 @@ describe("day waitlist priorities", () => {
       event,
       userId: seeded["multi@example.test"].userId,
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
       ],
       sourceType: "invite",
       inviteId: seeded["multi@example.test"].inviteId,
@@ -268,7 +269,7 @@ describe("day waitlist priorities", () => {
     const backup = await createRegistration(env.DB, {
       event,
       userId: seeded["backup@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["backup@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -333,8 +334,8 @@ describe("day waitlist priorities", () => {
       `
       INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
       VALUES
-        ('race-d1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now')),
-        ('race-d2', '${eventId}', '2026-12-02', 'Day 2', 1, 20, datetime('now'), datetime('now'));
+        ('race-d1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now')),
+        ('race-d2', '${eventId}', '${fixtureDate("2026-12-02")}', 'Day 2', 1, 20, datetime('now'), datetime('now'));
     `,
     ).run();
 
@@ -347,7 +348,7 @@ describe("day waitlist priorities", () => {
     const holderOne = await createRegistration(env.DB, {
       event,
       userId: seeded["race-holder-one@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["race-holder-one@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -356,7 +357,7 @@ describe("day waitlist priorities", () => {
     const holderTwo = await createRegistration(env.DB, {
       event,
       userId: seeded["race-holder-two@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-02", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["race-holder-two@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -366,8 +367,8 @@ describe("day waitlist priorities", () => {
       event,
       userId: seeded["race-multi@example.test"].userId,
       dayAttendance: [
-        { dayDate: "2026-12-01", attendanceType: "in_person" },
-        { dayDate: "2026-12-02", attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" },
+        { dayDate: fixtureDate("2026-12-02"), attendanceType: "in_person" },
       ],
       sourceType: "invite",
       inviteId: seeded["race-multi@example.test"].inviteId,
@@ -407,7 +408,7 @@ describe("day waitlist priorities", () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
     await env.DB.prepare(
       `INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-       VALUES ('failure-day', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'))`,
+       VALUES ('failure-day', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'))`,
     ).run();
     const seeded = await seedUsersAndInvites(env.DB, eventId, [
       "failure-holder@example.test",
@@ -417,7 +418,7 @@ describe("day waitlist priorities", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: seeded["failure-holder@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["failure-holder@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -426,7 +427,7 @@ describe("day waitlist priorities", () => {
     const waiting = await createRegistration(env.DB, {
       event,
       userId: seeded["failure-waiting@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["failure-waiting@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -483,7 +484,7 @@ describe("day waitlist priorities", () => {
     await env.DB.prepare(
       `
       INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-      VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'));
+      VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'));
     `,
     ).run();
 
@@ -493,7 +494,7 @@ describe("day waitlist priorities", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: seeded["holder@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["holder@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -503,7 +504,7 @@ describe("day waitlist priorities", () => {
     const waiting = await createRegistration(env.DB, {
       event,
       userId: seeded["waiting@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["waiting@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -553,7 +554,7 @@ describe("day waitlist priorities", () => {
     await env.DB.prepare(
       `
       INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-      VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'));
+      VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'));
     `,
     ).run();
 
@@ -568,7 +569,7 @@ describe("day waitlist priorities", () => {
     const holder = await createRegistration(env.DB, {
       event,
       userId: seeded["holder@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["holder@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -578,7 +579,7 @@ describe("day waitlist priorities", () => {
     await createRegistration(env.DB, {
       event,
       userId: seeded["first-waiting@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["first-waiting@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -588,7 +589,7 @@ describe("day waitlist priorities", () => {
     await createRegistration(env.DB, {
       event,
       userId: seeded["second-waiting@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["second-waiting@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -647,7 +648,7 @@ describe("day waitlist priorities", () => {
     await env.DB.prepare(
       `
       INSERT INTO event_days (id, event_id, day_date, label, in_person_capacity, sort_order, created_at, updated_at)
-      VALUES ('day-1', '${eventId}', '2026-12-01', 'Day 1', 1, 10, datetime('now'), datetime('now'));
+      VALUES ('day-1', '${eventId}', '${fixtureDate("2026-12-01")}', 'Day 1', 1, 10, datetime('now'), datetime('now'));
     `,
     ).run();
 
@@ -669,7 +670,7 @@ describe("day waitlist priorities", () => {
     await createRegistration(env.DB, {
       event,
       userId: seeded["holder@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["holder@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -679,7 +680,7 @@ describe("day waitlist priorities", () => {
     const organizer = await createRegistration(env.DB, {
       event,
       userId: seeded["organizer@example.test"].userId,
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       sourceType: "invite",
       inviteId: seeded["organizer@example.test"].inviteId,
       confirmationTtlHours: 48,
@@ -702,7 +703,7 @@ describe("day waitlist priorities", () => {
     await updateRegistrationDayAttendance(env.DB, {
       event,
       registrationId: organizer.registration.id,
-      change: { action: "waitlist", dayDates: ["2026-12-01"] },
+      change: { action: "waitlist", dayDates: [fixtureDate("2026-12-01")] },
       appBaseUrl: "https://example.test",
       actorUserId: admin.id,
     });
@@ -722,8 +723,8 @@ describe("day waitlist priorities", () => {
     await updateRegistrationByManageToken(env.DB, {
       manageToken: organizer.manageToken,
       action: "update",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
-      claimDayWaitlistOffers: ["2026-12-01"],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
+      claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
       signingSecret: "test-signing-secret",
     });
     await expect(

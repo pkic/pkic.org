@@ -21,6 +21,7 @@ import { queryAll } from "./helpers/context";
 import { insertIndividualMember } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 import { webPushFixture } from "./helpers/web-push";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -50,8 +51,8 @@ async function fixture(additionalRoomCount: number) {
       expectedRevision: snapshot.revision,
       title: "Multi-room workshop",
       description: "A substantive workshop on interoperable certificate operations and lifecycle management.",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: rooms[0],
       additionalRoomIds: rooms.slice(1, additionalRoomCount + 1),
     }),
@@ -64,8 +65,8 @@ async function fixture(additionalRoomCount: number) {
       expectedRevision: snapshot.revision,
       title: "Unchanged afternoon session",
       description: "An independent afternoon session on interoperable certificate operations and lifecycle management.",
-      startAt: "2026-12-01T11:00:00.000Z",
-      endAt: "2026-12-01T12:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T11:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T12:00:00.000Z"),
       roomId: rooms[0],
     }),
   );

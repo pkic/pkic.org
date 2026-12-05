@@ -1,4 +1,5 @@
 import { createRegistration } from "../../functions/_lib/services/registrations";
+import { fixtureDate } from "./fixture-calendar";
 
 /** Test fixture for registration scenarios that do not otherwise care about the event schedule. */
 export async function createScheduledRegistration(
@@ -10,7 +11,7 @@ export async function createScheduledRegistration(
     .prepare("SELECT day_date FROM event_days WHERE event_id=? ORDER BY day_date LIMIT 1")
     .bind(payload.event.id)
     .first<{ day_date: string }>();
-  const dayDate = day?.day_date ?? "2026-12-01";
+  const dayDate = day?.day_date ?? fixtureDate("2026-12-01");
   if (!day) {
     const now = new Date().toISOString();
     await db

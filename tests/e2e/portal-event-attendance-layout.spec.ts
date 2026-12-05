@@ -6,6 +6,7 @@ import { createRegistrationEvent, registerStateAttendee } from "./helpers/partic
 import { eventRegistrationsListResponseSchema } from "../../assets/shared/schemas/event-registrations";
 import { groupEventDaysResponseSchema, groupEventDaysReplaceSchema } from "../../assets/shared/schemas/group-events";
 import { signInToPortal } from "./helpers/portal-auth";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 test("attendance charts fit their panels and keep labels readable", async ({ page }, testInfo) => {
   await signInToPortal(page, e2eAdminEmail("portal-analytics"));
@@ -15,7 +16,7 @@ test("attendance charts fit their panels and keep labels readable", async ({ pag
   response.attendanceChanges.changedAttendees = 69;
   response.attendanceChanges.byDay = [
     {
-      day_date: "2026-12-01",
+      day_date: fixtureDate("2026-12-01"),
       sort_order: 1,
       label: "Tuesday 1 December 2026",
       changed_attendees: 69,
@@ -72,7 +73,7 @@ test("attendance charts fit their panels and keep labels readable", async ({ pag
 test("waitlist admission refuses a full option and succeeds after a place opens", async ({ page, browser }, info) => {
   await signInToPortal(page, e2eAdminEmail("portal-waitlist-admission"));
   const fixture = await createRegistrationEvent(page, "waitlist-admission", {
-    date: "2027-09-10",
+    date: fixtureDate("2027-09-10"),
     startTime: "09:00",
     endTime: "17:00",
     attendanceOptions: [{ value: "in_person", label: "In person", accessMode: "physical", capacity: 1 }],
@@ -119,7 +120,7 @@ test("waitlist admission refuses a full option and succeeds after a place opens"
         configuration: {
           days: [
             {
-              date: "2027-09-10",
+              date: fixtureDate("2027-09-10"),
               label: "Workshop day",
               startTime: "09:00",
               endTime: "17:00",

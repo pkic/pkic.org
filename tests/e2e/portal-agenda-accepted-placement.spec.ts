@@ -17,6 +17,7 @@ import {
   readPlacementAgenda,
   startPlacementDrag,
 } from "./helpers/agenda-placement-interactions";
+import { fixtureDate } from "../helpers/fixture-calendar";
 test.use({ hasTouch: false, viewport: { width: 1280, height: 900 }, actionTimeout: 20_000 });
 const group = "20000000-0000-4000-8000-000000000003";
 test("accepted sources place and move between times and rooms through native pointer, keyboard and touch", async ({
@@ -32,8 +33,8 @@ test("accepted sources place and move between times and rooms through native poi
       slug,
       name: "Accepted placement browser journey",
       timezone: "UTC",
-      startsAt: "2027-09-10T09:00:00.000Z",
-      endsAt: "2027-09-10T17:00:00.000Z",
+      startsAt: fixtureDate("2027-09-10T09:00:00.000Z"),
+      endsAt: fixtureDate("2027-09-10T17:00:00.000Z"),
       profileKey: "workshop",
       registrationPolicy: "no_registration",
       links: [],
@@ -131,8 +132,8 @@ test("accepted sources place and move between times and rooms through native poi
     const title = page
       .getByRole("region", { name: "Session sources", exact: true })
       .getByRole("heading", { name: `Accepted placement ${index}`, exact: true });
-    const startAt = `2027-09-10T${index === 1 ? "09" : "10"}:00:00.000Z`;
-    const endAt = `2027-09-10T${index === 1 ? "10" : "11"}:00:00.000Z`;
+    const startAt = `${fixtureDate("2027-09-10")}T${index === 1 ? "09" : "10"}:00:00.000Z`;
+    const endAt = `${fixtureDate("2027-09-10")}T${index === 1 ? "10" : "11"}:00:00.000Z`;
     await startPlacementDrag(page, title);
     const destination = page
       .getByRole("button", {
@@ -172,12 +173,12 @@ test("accepted sources place and move between times and rooms through native poi
     page,
     endpoint,
     "Accepted placement 3",
-    "2027-09-10T12:00:00.000Z",
-    "2027-09-10T13:00:00.000Z",
+    fixtureDate("2027-09-10T12:00:00.000Z"),
+    fixtureDate("2027-09-10T13:00:00.000Z"),
     "keyboard",
   );
-  await movePlacedSession(page, endpoint, "Accepted placement 1", "2027-09-10T11:00:00.000Z", "pointer");
-  await movePlacedSession(page, endpoint, "Accepted placement 2", "2027-09-10T12:00:00.000Z", "keyboard");
+  await movePlacedSession(page, endpoint, "Accepted placement 1", fixtureDate("2027-09-10T11:00:00.000Z"), "pointer");
+  await movePlacedSession(page, endpoint, "Accepted placement 2", fixtureDate("2027-09-10T12:00:00.000Z"), "keyboard");
   // Transfer the real authenticated browser state in memory only; touch keeps its own input context.
   const touchContext = await browser.newContext({
     baseURL: new URL(page.url()).origin,
@@ -201,11 +202,17 @@ test("accepted sources place and move between times and rooms through native poi
       touchPage,
       endpoint,
       "Accepted placement 4",
-      "2027-09-10T14:00:00.000Z",
-      "2027-09-10T15:00:00.000Z",
+      fixtureDate("2027-09-10T14:00:00.000Z"),
+      fixtureDate("2027-09-10T15:00:00.000Z"),
       "touch",
     );
-    await movePlacedSession(touchPage, endpoint, "Accepted placement 3", "2027-09-10T13:00:00.000Z", "touch");
+    await movePlacedSession(
+      touchPage,
+      endpoint,
+      "Accepted placement 3",
+      fixtureDate("2027-09-10T13:00:00.000Z"),
+      "touch",
+    );
     await expect.poll(() => touchPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await touchPage.evaluate(async () => {
       window.scrollTo(0, 0);

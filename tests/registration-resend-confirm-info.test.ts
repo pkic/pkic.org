@@ -31,6 +31,7 @@ import {
 import { eventRegistrationManagementUpdateResponseSchema } from "../assets/shared/schemas/route-contracts-event-registration-management";
 import { createAdminSession, signInRegistrant } from "./helpers/auth";
 import { createPendingRegistration } from "./helpers/registration-confirmation";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const signingSecret = "test-signing-secret";
 
@@ -584,7 +585,7 @@ describe("resend-confirmation endpoint", () => {
       body: JSON.stringify({
         email: "resendtest@pkic.org",
         identityId,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
         sourceType: "direct",
         consents: [
           { termKey: "privacy-policy", version: "v1" },

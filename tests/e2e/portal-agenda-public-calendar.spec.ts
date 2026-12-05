@@ -15,6 +15,7 @@ import {
 } from "../../assets/shared/schemas/event-agenda";
 import { agendaOccurrenceCalendarUid } from "../../assets/shared/event-agenda-calendar-identity";
 import { conferenceProgramSchema } from "../../assets/shared/schemas/conference-program";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const slug = "pqc-conference-amsterdam-nl";
 const title = "Synthetic public calendar lifecycle session";
@@ -78,10 +79,10 @@ test("pre-generated public calendar keeps identity across correction, cancellati
   }
   const firstRoom = snapshot.rooms.find((room) => room.name === "Calendar lifecycle hall")!.id;
   const secondRoom = snapshot.rooms.find((room) => room.name === "Calendar lifecycle moved hall")!.id;
-  const initialStart = "2026-12-02T12:00:00.000Z",
-    initialEnd = "2026-12-02T13:00:00.000Z";
-  const movedStart = "2026-12-02T14:00:00.000Z",
-    movedEnd = "2026-12-02T15:00:00.000Z";
+  const initialStart = fixtureDate("2026-12-02T12:00:00.000Z"),
+    initialEnd = fixtureDate("2026-12-02T13:00:00.000Z");
+  const movedStart = fixtureDate("2026-12-02T14:00:00.000Z"),
+    movedEnd = fixtureDate("2026-12-02T15:00:00.000Z");
   const created = await page.request.post(`/api/v1/events/${slug}/agenda/occurrences`, {
     data: agendaOccurrenceCreateSchema.parse({
       expectedRevision: snapshot.revision,

@@ -7,6 +7,7 @@ import { listGroupEventSpeakerInvites } from "../functions/_lib/services/events/
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { createGroupEventInvitationFixture } from "./helpers/group-event-invitations";
 import { createGroup } from "../functions/_lib/services/groups";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function request(token: string, path: string, body?: unknown): Promise<Response> {
   return callApi(env, path, {
@@ -26,13 +27,13 @@ describe("group event bulk invitations", () => {
 
     const attendeePreview = await request(token, `${base}/attendees/preview`, {
       invites: [{ email: "attendee@example.test", firstName: "Attendee" }],
-      expiresAt: "2027-03-31T09:00:00.000Z",
+      expiresAt: fixtureDate("2027-03-31T09:00:00.000Z"),
     });
     expect(attendeePreview.status, await attendeePreview.clone().text()).toBe(200);
     const attendeeToken = (await attendeePreview.json()) as { previewToken: string; inviteDigest: string };
     const substituted = await request(token, `${base}/attendees/bulk`, {
       invites: [{ email: "substituted@example.test", firstName: "Substituted" }],
-      expiresAt: "2027-03-31T09:00:00.000Z",
+      expiresAt: fixtureDate("2027-03-31T09:00:00.000Z"),
       ...attendeeToken,
     });
     expect(substituted.status, await substituted.clone().text()).toBe(409);
@@ -42,7 +43,7 @@ describe("group event bulk invitations", () => {
 
     const attendeeBulk = await request(token, `${base}/attendees/bulk`, {
       invites: [{ email: "attendee@example.test", firstName: "Attendee" }],
-      expiresAt: "2027-03-31T09:00:00.000Z",
+      expiresAt: fixtureDate("2027-03-31T09:00:00.000Z"),
       ...attendeeToken,
     });
     expect(attendeeBulk.status, await attendeeBulk.clone().text()).toBe(200);

@@ -11,6 +11,7 @@ import { createMemberSession } from "./helpers/auth";
 import { resolveAuthMember } from "./helpers/voting";
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function adminActor(): Promise<UserBackedAuthAdmin> {
   const id = await insertUser(env.DB, `current-votes-admin-${crypto.randomUUID()}@example.test`);
@@ -44,7 +45,7 @@ async function insertVote(
       ownerGroupId,
       createdByUserId,
       overrides.opensAt ?? "2026-01-01T00:00:00.000Z",
-      overrides.closesAt ?? "2027-01-01T00:00:00.000Z",
+      overrides.closesAt ?? fixtureDate("2027-01-01T00:00:00.000Z"),
       overrides.visibility ?? "private",
     )
     .run();
@@ -159,8 +160,8 @@ describe("GET /api/v1/users/current/votes", () => {
     const openVote = await insertVote(group.id, admin.id, { title: "Charter amendment ballot" });
     const scheduledVote = await insertVote(group.id, admin.id, {
       title: "Scheduled for later",
-      opensAt: "2030-01-01T00:00:00.000Z",
-      closesAt: "2031-01-01T00:00:00.000Z",
+      opensAt: fixtureDate("2030-01-01T00:00:00.000Z"),
+      closesAt: fixtureDate("2031-01-01T00:00:00.000Z"),
     });
     const closedVote = await insertVote(group.id, admin.id, {
       title: "Closed long ago",

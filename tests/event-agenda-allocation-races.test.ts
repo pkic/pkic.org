@@ -36,6 +36,7 @@ import { queryAll } from "./helpers/context";
 import { gateNextBatch } from "./helpers/d1-batch-gate";
 import { insertIndividualMember } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -131,8 +132,8 @@ async function fixture(policy: "reservation" | "approval" = "reservation", capac
       agendaSnapshotSchema,
       agendaOccurrencePatchSchema.parse({
         expectedRevision: placement.agenda.revision,
-        startAt: `2026-12-01T${index === 0 ? "09" : "11"}:00:00.000Z`,
-        endAt: `2026-12-01T${index === 0 ? "10" : "12"}:00:00.000Z`,
+        startAt: `${fixtureDate("2026-12-01")}T${index === 0 ? "09" : "11"}:00:00.000Z`,
+        endAt: `${fixtureDate("2026-12-01")}T${index === 0 ? "10" : "12"}:00:00.000Z`,
         roomId: rooms[index],
         admissionPolicy: policy,
         capacity: null,
@@ -168,7 +169,7 @@ async function fixture(policy: "reservation" | "approval" = "reservation", capac
     )
       .bind(crypto.randomUUID(), pilot.eventId, person.userId, crypto.randomUUID(), now, now)
       .run();
-  await seedSessionAttendanceDays(env.DB, pilot.eventId, ["2026-12-01"]);
+  await seedSessionAttendanceDays(env.DB, pilot.eventId, [fixtureDate("2026-12-01")]);
   const adminToken = await createAdminSession(env.DB, pilot.operatorId, crypto.randomUUID());
   async function request(path: string, body: unknown, token: string, db = env.DB as DatabaseLike, method = "PUT") {
     return callApi({ ...env, DB: db }, `${base}${path}`, {
@@ -395,8 +396,8 @@ describe("Prepared allocation transitions retain live capacity invariants", () =
       const draft = await f.draft(
         agendaOccurrencePatchSchema.parse({
           expectedRevision: f.snapshot.revision,
-          startAt: "2026-12-01T09:00:00.000Z",
-          endAt: "2026-12-01T10:00:00.000Z",
+          startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+          endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         }),
         `/occurrences/${f.occurrences[1]}`,
       );
@@ -524,8 +525,8 @@ it("restores a prior schedule only as a freshly validated publication while reta
       changes: f.occurrences.map((id, index) => ({
         ...placement(original, id),
         roomId: f.rooms[0],
-        startAt: `2026-12-01T${index === 0 ? "10" : "09"}:00:00.000Z`,
-        endAt: `2026-12-01T${index === 0 ? "11" : "10"}:00:00.000Z`,
+        startAt: `${fixtureDate("2026-12-01")}T${index === 0 ? "10" : "09"}:00:00.000Z`,
+        endAt: `${fixtureDate("2026-12-01")}T${index === 0 ? "11" : "10"}:00:00.000Z`,
       })),
     }),
   );

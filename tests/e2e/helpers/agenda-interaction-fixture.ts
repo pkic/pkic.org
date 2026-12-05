@@ -9,6 +9,7 @@ import {
 } from "../../../assets/shared/schemas/event-agenda";
 
 import { userCreateSchema, userCreateResponseSchema } from "../../../assets/shared/schemas/user-create";
+import { fixtureDate } from "../../helpers/fixture-calendar";
 
 export const matrixTitle =
   "A practical roadmap for cryptographic agility: coordinating infrastructure, application teams, and standards through a multi-year transition";
@@ -28,8 +29,8 @@ export async function prepareAgendaInteractionFixture(page: Page) {
       visibility: "public",
       registrationPolicy: "no_registration",
       timezone: "UTC",
-      startsAt: "2027-09-10T09:00:00.000Z",
-      endsAt: "2027-09-11T17:00:00.000Z",
+      startsAt: fixtureDate("2027-09-10T09:00:00.000Z"),
+      endsAt: fixtureDate("2027-09-11T17:00:00.000Z"),
       links: [],
     }),
   });
@@ -67,8 +68,8 @@ export async function prepareAgendaInteractionFixture(page: Page) {
         title,
         visibility: "public",
         description: "Explore practical approaches with the PKI community, with time for discussion and questions.",
-        startAt: index ? "2027-09-10T09:57:00.000Z" : "2027-09-10T09:00:00.000Z",
-        endAt: index ? "2027-09-10T12:00:00.000Z" : "2027-09-10T09:45:00.000Z",
+        startAt: index ? fixtureDate("2027-09-10T09:57:00.000Z") : fixtureDate("2027-09-10T09:00:00.000Z"),
+        endAt: index ? fixtureDate("2027-09-10T12:00:00.000Z") : fixtureDate("2027-09-10T09:45:00.000Z"),
         roomId: index ? workshop.id : room.id,
         speakerUserIds: index ? [] : people.map((person) => person.id),
         speakerRoles: index ? {} : { [people[0]!.id]: "moderator", [people[1]!.id]: "panelist" },
@@ -103,8 +104,8 @@ export async function prepareMatrixStaffing(
         {
           id: shiftId,
           name: shiftName,
-          startAt: "2027-09-10T13:00:00.000Z",
-          endAt: "2027-09-10T13:30:00.000Z",
+          startAt: fixtureDate("2027-09-10T13:00:00.000Z"),
+          endAt: fixtureDate("2027-09-10T13:30:00.000Z"),
           roomId: null,
           roles: [roleId],
           compatibleRolePairs: [],

@@ -17,6 +17,7 @@ import { queryAll } from "./helpers/context";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const ENCRYPTION_SECRET = "test-meeting-encryption-secret-0000000000000000";
 const GROUP_ID = "20000000-0000-4000-8000-000000000003";
@@ -224,7 +225,7 @@ describe("group-owned event series", () => {
 
   it.each([
     { now: "2026-10-01T12:00:00.000Z", created: 0, existing: 1 },
-    { now: "2026-11-06T12:00:00.000Z", created: 1, existing: 0 },
+    { now: fixtureDate("2026-11-06T12:00:00.000Z"), created: 1, existing: 0 },
   ])(
     "materializes an ad-hoc single-occurrence series to exactly its start ($now)",
     async ({ now, created, existing }) => {
@@ -249,7 +250,7 @@ describe("group-owned event series", () => {
         providerType: null,
       });
       const materialization = {
-        through: "2027-10-06T08:00:00.000Z",
+        through: fixtureDate("2027-10-06T08:00:00.000Z"),
         maxOccurrences: 10,
       };
       const result = await materializeSeriesOccurrences(env.DB, admin, GROUP_ID, series.id, materialization);

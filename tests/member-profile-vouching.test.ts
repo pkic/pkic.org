@@ -18,6 +18,7 @@ import {
 } from "../functions/_lib/services/member-profile-writes";
 import { resetDb } from "./helpers/reset-db";
 import { insertIndividualMember } from "./helpers/membership";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const NOW = () => new Date().toISOString();
 
@@ -158,7 +159,7 @@ describe("availability writes", () => {
       rolesSought: "Principal architect",
       servicesOffered: null,
       note: null,
-      availableFrom: "2027-01-01",
+      availableFrom: fixtureDate("2027-01-01"),
       visibility: "members",
     });
     const second = await setMemberAvailability(env.DB, member.userId, {

@@ -18,6 +18,7 @@ import {
   testTicketOrganizations,
 } from "../functions/_lib/services/event-tickets/organization-decisions";
 import type { Env } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 /** A classifier that answers every organization with fixed probabilities. */
 function classifier(probabilities: Record<string, number>): Pick<Env, "AI"> {
@@ -50,7 +51,7 @@ const query = (input: Record<string, unknown> = {}) => eventTicketOrganizationLi
 /** A portal organization with its claimed domains. */
 async function organization(name: string, domains: readonly string[] = []): Promise<string> {
   const id = crypto.randomUUID();
-  const now = "2026-11-01T00:00:00.000Z";
+  const now = fixtureDate("2026-11-01T00:00:00.000Z");
   await env.DB.batch([
     env.DB.prepare(
       "INSERT INTO organizations (id, name, normalized_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -327,7 +328,7 @@ describe("ticket organizations", () => {
       const event = { id: crypto.randomUUID(), timezone: "Europe/Amsterdam" };
       await env.DB.prepare(
         `INSERT INTO events (id, slug, name, timezone, starts_at, ends_at, source_path, capacity_in_person, registration_mode, invite_limit_attendee, settings_json, created_at, updated_at)
-         VALUES (?, ?, ?, 'Europe/Amsterdam', '2026-12-01T08:00:00.000Z', '2026-12-03T18:00:00.000Z', ?, 1, 'invite_or_open', 5, '{}', datetime('now'), datetime('now'))`,
+         VALUES (?, ?, ?, 'Europe/Amsterdam', '${fixtureDate("2026-12-01T08:00:00.000Z")}', '${fixtureDate("2026-12-03T18:00:00.000Z")}', ?, 1, 'invite_or_open', 5, '{}', datetime('now'), datetime('now'))`,
       )
         .bind(event.id, `${prefix}-event`, `${prefix} event`, `content/events/${prefix}/_index.md`)
         .run();

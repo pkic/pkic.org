@@ -16,9 +16,10 @@ import { createAdminSession } from "./helpers/auth";
 import { seedEventAndAdmin } from "./helpers/context";
 import { staffingFixture } from "./helpers/agenda-staffing";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const track = "Trust & identity";
-const day = "2026-12-01";
+const day = fixtureDate("2026-12-01");
 const at = (time: string) => `${day}T${time}:00.000Z`;
 let eventId: string, person: string, token: string;
 let roomA: string, roomB: string, first: string, second: string, otherTrack: string, untracked: string;

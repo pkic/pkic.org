@@ -10,9 +10,12 @@ import { activateTemplateVersion, createTemplateVersion } from "../functions/_li
 import type { Env, StaticAssetsBinding } from "../functions/_lib/types";
 import { seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureYear } from "./helpers/fixture-calendar";
 
 const env = workerEnv as unknown as Env;
-const SPONSORS_PATH = "/events/2026/pqc-2026/sponsors.jpg";
+/** The seeded event's path carries its fixture-calendar year. */
+const EVENT_PATH = `/events/${fixtureYear(2026)}/pqc-2026/`;
+const SPONSORS_PATH = `${EVENT_PATH}sponsors.jpg`;
 
 async function seedTemplate(adminId: string, templateKey: string, content: string): Promise<void> {
   const template = await createTemplateVersion(env.DB, {
@@ -75,7 +78,7 @@ describe("event email variables at delivery", () => {
   it("fills the event's name, link and published sponsor image", async () => {
     const html = await deliver(eventId, publishedAssets([SPONSORS_PATH]));
     expect(html).toContain("PQC Conference 2026 at ");
-    expect(html).toContain("/events/2026/pqc-2026/");
+    expect(html).toContain(EVENT_PATH);
     expect(html).toContain("SPONSORS");
     expect(html).toContain(SPONSORS_PATH);
   });

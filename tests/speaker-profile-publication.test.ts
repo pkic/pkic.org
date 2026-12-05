@@ -10,6 +10,7 @@ import { agendaOccurrenceCreateSchema } from "../assets/shared/schemas/event-age
 import { agendaContent } from "../assets/shared/public-agenda-content";
 import { readSitePublicationSnapshot } from "../functions/_lib/services/site-publication-snapshot";
 import { publishedSpeakerHistory, personProfileRedirects } from "../functions/_lib/services/site-session-history";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -40,8 +41,8 @@ async function approveSessions(
         title,
         description,
         visibility: "public",
-        startAt: `2026-12-01T${String(9 + revision + index).padStart(2, "0")}:00:00.000Z`,
-        endAt: `2026-12-01T${String(9 + revision + index).padStart(2, "0")}:45:00.000Z`,
+        startAt: `${fixtureDate("2026-12-01")}T${String(9 + revision + index).padStart(2, "0")}:00:00.000Z`,
+        endAt: `${fixtureDate("2026-12-01")}T${String(9 + revision + index).padStart(2, "0")}:45:00.000Z`,
         roomId: null,
         speakerUserIds: [credit.userId],
         expectedRevision: current,

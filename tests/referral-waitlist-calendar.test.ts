@@ -13,6 +13,7 @@ import { buildBadgeAttachment } from "../functions/_lib/email/attachments";
 import { PERSONAL_PROMOTION_RENDERER } from "../assets/shared/personal-promotion-image";
 import { queueEmail, processOutboxById } from "../functions/_lib/email/outbox";
 import type { Env } from "../functions/_lib/types";
+import { fixtureYear } from "./helpers/fixture-calendar";
 
 const env = workerEnv as unknown as Env;
 
@@ -38,7 +39,7 @@ describe("referral, waitlist, and calendar flows", () => {
     expect(response.headers.get("content-type")).toContain("text/html");
     const html = await response.text();
     expect(html).toContain('http-equiv="refresh"');
-    expect(html).toContain("/events/2026/pqc-2026/register/?event=pqc-2026");
+    expect(html).toContain(`/events/${fixtureYear(2026)}/pqc-2026/register/?event=pqc-2026`);
     expect(html).toContain(`ref=${code}`);
     expect(html).toContain("source=referral_link");
 

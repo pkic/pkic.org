@@ -21,6 +21,7 @@ import type { DatabaseLike, StatementLike, UserBackedAuthAdmin } from "../functi
 import { createAdminSession, createMemberSession } from "./helpers/auth";
 import { insertUser, insertOrgRepresentative } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 async function request(path: string, token?: string): Promise<Response> {
   return app.fetch(
@@ -54,7 +55,7 @@ async function insertEvent(
     `INSERT INTO events
        (id, slug, name, timezone, starts_at, ends_at, registration_mode, visibility,
         settings_json, links_json, owner_group_id, profile_key, source_mode, base_path, created_at, updated_at)
-     VALUES (?, ?, ?, 'UTC', '2027-01-01T10:00:00.000Z', '2027-01-01T12:00:00.000Z',
+     VALUES (?, ?, ?, 'UTC', '${fixtureDate("2027-01-01T10:00:00.000Z")}', '${fixtureDate("2027-01-01T12:00:00.000Z")}',
              'optional', ?, ?, ?, ?, 'workshop', ?, ?, datetime('now'), datetime('now'))`,
   )
     .bind(
@@ -232,7 +233,7 @@ describe("event audience visibility", () => {
     await env.DB.prepare(
       `INSERT INTO invites
          (id, event_id, invitee_email, invite_type, link_secret, status, expires_at, created_at)
-       SELECT ?, ?, normalized_email, 'attendee', ?, 'sent', '2027-01-01T10:00:00.000Z', datetime('now')
+       SELECT ?, ?, normalized_email, 'attendee', ?, 'sent', '${fixtureDate("2027-01-01T10:00:00.000Z")}', datetime('now')
          FROM users WHERE id = ?`,
     )
       .bind(crypto.randomUUID(), invitationEventId, crypto.randomUUID(), member.userId)
@@ -285,7 +286,7 @@ describe("event audience visibility", () => {
     await env.DB.prepare(
       `INSERT INTO event_series
          (id, event_id, starts_at, recurrence_rule, timezone, duration_minutes, active, created_at, updated_at)
-       VALUES (?, ?, '2027-01-01T10:00:00.000Z', 'FREQ=MONTHLY', 'UTC', 60, 1, datetime('now'), datetime('now'))`,
+       VALUES (?, ?, '${fixtureDate("2027-01-01T10:00:00.000Z")}', 'FREQ=MONTHLY', 'UTC', 60, 1, datetime('now'), datetime('now'))`,
     )
       .bind(crypto.randomUUID(), meetingId)
       .run();
@@ -445,9 +446,9 @@ describe("event audience viewer state", () => {
     const eventId = await insertEvent("day-event", "invitation_only");
     const registrationId = await registerUserForEvent(eventId, member.userId, "registered");
 
-    const dayOne = await insertEventDay(eventId, "2027-03-01", 0);
-    const dayTwo = await insertEventDay(eventId, "2027-03-02", 1);
-    const dayThree = await insertEventDay(eventId, "2027-03-03", 2);
+    const dayOne = await insertEventDay(eventId, fixtureDate("2027-03-01"), 0);
+    const dayTwo = await insertEventDay(eventId, fixtureDate("2027-03-02"), 1);
+    const dayThree = await insertEventDay(eventId, fixtureDate("2027-03-03"), 2);
     await insertDayAttendance(registrationId, dayOne);
     await insertDayAttendance(registrationId, dayTwo);
     await env.DB.prepare("UPDATE event_days SET attendance_options_json=? WHERE id=?")
@@ -459,9 +460,9 @@ describe("event audience viewer state", () => {
     await insertActiveDayWaitlistEntry(eventId, dayTwo, registrationId, member.userId);
 
     const days = [
-      { date: "2027-03-01", attendanceType: "in_person", accessMode: "physical", state: "registered" },
-      { date: "2027-03-02", attendanceType: "in_person", accessMode: "physical", state: "waitlisted" },
-      { date: "2027-03-03", attendanceType: "moon_lounge", accessMode: "remote", state: "registered" },
+      { date: fixtureDate("2027-03-01"), attendanceType: "in_person", accessMode: "physical", state: "registered" },
+      { date: fixtureDate("2027-03-02"), attendanceType: "in_person", accessMode: "physical", state: "waitlisted" },
+      { date: fixtureDate("2027-03-03"), attendanceType: "moon_lounge", accessMode: "remote", state: "registered" },
     ];
     const detail = await requestAudienceDetail("/api/v1/events/day-event", memberToken);
     expect(detail.viewer).toEqual({

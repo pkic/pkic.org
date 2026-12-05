@@ -12,6 +12,7 @@ import {
 } from "../functions/_lib/services/site-publication-snapshot";
 import { prepareSitePublicationRequest } from "../functions/_lib/services/site-publication-requests";
 import { publishedMediaReferences, resolvePublishedMediaKeys } from "../functions/_lib/services/site-publication-media";
+import { fixtureYear } from "./helpers/fixture-calendar";
 
 beforeEach(async () => resetDb());
 
@@ -189,7 +190,7 @@ it("publishes authored legacy event forms while excluding private portal events 
   expect(published.eventFlows).toContainEqual({
     eventName: "PQC Conference 2026",
     flow: "registration",
-    route: "/events/2026/pqc-2026/register/",
+    route: `/events/${fixtureYear(2026)}/pqc-2026/register/`,
   });
   expect(published.publicResources).toHaveProperty(key);
   await env.DB.prepare("UPDATE events SET visibility = 'invitation_only' WHERE id = ?").bind(eventId).run();

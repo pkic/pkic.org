@@ -16,6 +16,7 @@ import { STANDING_REASON_POINTS } from "../assets/shared/member-standing";
 import { insertUser } from "./helpers/membership";
 import { seedPersona } from "./personas/seed";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const at = "2026-10-17T10:00:00.000Z";
 let userId: string;
@@ -76,7 +77,7 @@ describe("atomic standing ledger", () => {
     const second = await prepareUserSession(env.DB, userId, 24 * 100);
     await env.DB.batch([...first.statements, ...second.statements]);
     // The fixture's explicit session covers both sides of this month's UTC boundary.
-    await env.DB.prepare("UPDATE sessions SET expires_at='2027-01-01T00:00:00.000Z' WHERE user_id=?")
+    await env.DB.prepare(`UPDATE sessions SET expires_at='${fixtureDate("2027-01-01T00:00:00.000Z")}' WHERE user_id=?`)
       .bind(userId)
       .run();
     await env.DB.prepare("DELETE FROM user_standing_awards WHERE user_id=?").bind(userId).run();
@@ -94,7 +95,7 @@ describe("atomic standing ledger", () => {
   it("keeps concurrent refresh awards idempotent across the UTC month boundary", async () => {
     const session = await prepareUserSession(env.DB, userId, 24);
     await env.DB.batch(session.statements);
-    await env.DB.prepare("UPDATE sessions SET expires_at='2027-01-01T00:00:00.000Z' WHERE id=?")
+    await env.DB.prepare(`UPDATE sessions SET expires_at='${fixtureDate("2027-01-01T00:00:00.000Z")}' WHERE id=?`)
       .bind(session.sessionId)
       .run();
     await env.DB.prepare("DELETE FROM user_standing_awards WHERE user_id=?").bind(userId).run();
@@ -177,7 +178,7 @@ describe("completed chair terms", () => {
             : i === 1
               ? "2025-12-31T10:00:00.000Z"
               : i === 2
-                ? "2027-01-01T00:00:00.000Z"
+                ? fixtureDate("2027-01-01T00:00:00.000Z")
                 : at,
           i === 3 ? at : null,
           leader.userId,

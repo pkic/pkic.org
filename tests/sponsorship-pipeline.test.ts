@@ -28,6 +28,7 @@ import { getCurrentUserBackedAdmin } from "../functions/_lib/auth/admin";
 import { decorateOpenApiSpec } from "../functions/_lib/openapi/mcp";
 import { openapi } from "../functions/http-router";
 import type { AuthAdmin } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const NOTIFICATIONS = {
   appBaseUrl: "https://app.test",
@@ -193,11 +194,15 @@ describe("Sponsorship sales pipeline", () => {
 
     const updateResponse = await call(adminToken, `/api/v1/sponsors/${created.sponsorship.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ assignedToUserId: adminId, renewalDate: "2027-01-01", notes: "Updated notes" }),
+      body: JSON.stringify({
+        assignedToUserId: adminId,
+        renewalDate: fixtureDate("2027-01-01"),
+        notes: "Updated notes",
+      }),
     });
     expect(updateResponse.status).toBe(200);
     const updated = (await updateResponse.json()) as { sponsorship: { assignedToName: string; renewalDate: string } };
-    expect(updated.sponsorship.renewalDate).toBe("2027-01-01");
+    expect(updated.sponsorship.renewalDate).toBe(fixtureDate("2027-01-01"));
   });
 
   /**

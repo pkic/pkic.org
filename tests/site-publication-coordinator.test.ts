@@ -32,6 +32,7 @@ import { staffingFixture } from "./helpers/agenda-staffing";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { nowIso } from "../functions/_lib/utils/time";
 import { processSitePublicationDispatch } from "../functions/_lib/services/site-publication-dispatch";
+import { fixtureDate } from "./helpers/fixture-calendar";
 beforeEach(resetDb);
 describe("durable global publication fence", () => {
   it("is disabled by default and serializes concurrent global claims", async () => {
@@ -268,8 +269,8 @@ async function approvedActivationAgenda(standaloneStaff = false) {
         title,
         description:
           "Approved certificate operations and lifecycle management with a substantive public session abstract.",
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T10:00:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
         roomId: null,
         capacity: 3,
         remoteCapacity: 3,
@@ -305,8 +306,10 @@ async function approvedActivationAgenda(standaloneStaff = false) {
           {
             id: "operations",
             name: "Operations duty",
-            startAt: standaloneStaff ? "2026-12-01T08:00:00.000Z" : "2026-12-01T09:00:00.000Z",
-            endAt: standaloneStaff ? "2026-12-01T09:00:00.000Z" : "2026-12-01T10:00:00.000Z",
+            startAt: standaloneStaff
+              ? fixtureDate("2026-12-01T08:00:00.000Z")
+              : fixtureDate("2026-12-01T09:00:00.000Z"),
+            endAt: standaloneStaff ? fixtureDate("2026-12-01T09:00:00.000Z") : fixtureDate("2026-12-01T10:00:00.000Z"),
             roomId: null,
             roles: ["operator"],
           },
@@ -423,7 +426,7 @@ describe("approved agenda constraint guards at provider activation", () => {
     )
       .bind(crypto.randomUUID(), fixture.eventId, attendee.userId, crypto.randomUUID(), nowIso(), nowIso())
       .run();
-    await seedSessionAttendanceDays(env.DB, fixture.eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, fixture.eventId, [fixtureDate("2026-12-01")]);
     const token = await createAdminSession(env.DB, attendee.userId, crypto.randomUUID());
     const displayed = await callApi(
       env,

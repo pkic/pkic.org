@@ -16,6 +16,7 @@ import { commitRegistrationSubmission } from "../functions/_lib/services/registr
 import { updateManagedRegistration } from "../functions/_lib/services/registrations/manage-update";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const SIGNING_SECRET = "test-form-revision-guard-secret-32-bytes";
 
@@ -63,7 +64,7 @@ function editFormBeforeCommit(formId: string): DatabaseLike {
 async function prepareRegistration(eventId: string, answer: string) {
   const event = await getEventById(env.DB as unknown as DatabaseLike, eventId);
   await env.DB.prepare(
-    "INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'2026-12-01',?,?)",
+    `INSERT INTO event_days(id,event_id,day_date,created_at,updated_at) VALUES(?,?,'${fixtureDate("2026-12-01")}',?,?)`,
   )
     .bind(crypto.randomUUID(), eventId, new Date().toISOString(), new Date().toISOString())
     .run();
@@ -75,7 +76,7 @@ async function prepareRegistration(eventId: string, answer: string) {
     env.DB as unknown as DatabaseLike,
     {
       email: "form-attendee@example.test",
-      dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+      dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
       customAnswers: { answer },
       consents: [
         { termKey: "privacy-policy", version: "v1" },

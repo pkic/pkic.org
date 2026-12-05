@@ -11,6 +11,7 @@ import {
   sponsorLeadCapturesSchema,
   sponsorLeadDetailSchema,
 } from "../../assets/shared/schemas/event-sponsor-lead-list";
+import { fixtureDate } from "../helpers/fixture-calendar";
 const slug = "pqc-conference-amsterdam-nl";
 const sponsorId = "10000000-0000-4000-8000-000000000041";
 const secondSponsorId = "10000000-0000-4000-8000-000000000043";
@@ -57,8 +58,8 @@ test("sponsor live lead UI searches current contacts, shows capture provenance a
               id: leadId,
               operatorName: "Demo operator",
               note: null,
-              observedAt: "2026-12-01T09:30:00.000Z",
-              receivedAt: "2026-12-01T09:32:00.000Z",
+              observedAt: fixtureDate("2026-12-01T09:30:00.000Z"),
+              receivedAt: fixtureDate("2026-12-01T09:32:00.000Z"),
             },
           ],
           page: pageInfo,
@@ -71,7 +72,7 @@ test("sponsor live lead UI searches current contacts, shows capture provenance a
               email: "synthetic-lead@gmail.com",
               organization: "Selected organization",
               title: "Security engineer",
-              capturedAt: "2026-12-01T09:30:00.000Z",
+              capturedAt: fixtureDate("2026-12-01T09:30:00.000Z"),
               operatorName: "Demo operator",
               note: null,
             },
@@ -88,7 +89,7 @@ test("sponsor live lead UI searches current contacts, shows capture provenance a
                     email: "synthetic-lead@gmail.com",
                     organization: "Selected organization",
                     title: "Security engineer",
-                    capturedAt: "2026-12-01T09:30:00.000Z",
+                    capturedAt: fixtureDate("2026-12-01T09:30:00.000Z"),
                     operatorName: "Demo operator",
                     note: null,
                   },

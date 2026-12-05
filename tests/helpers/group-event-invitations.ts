@@ -4,6 +4,7 @@ import { insertUser } from "./membership";
 import { createGroup } from "../../functions/_lib/services/groups";
 import { createGroupManagedEvent } from "../../functions/_lib/services/events/group-management";
 import type { DatabaseLike, UserBackedAuthAdmin } from "../../functions/_lib/types";
+import { fixtureDate } from "./fixture-calendar";
 
 export type GroupEventInvitationFixture = {
   actor: UserBackedAuthAdmin;
@@ -44,8 +45,8 @@ export async function createGroupEventInvitationFixture(
     name: `${label} event`,
     slug: eventSlug,
     timezone: "UTC",
-    startsAt: overrides.startsAt ?? "2027-04-01T09:00:00.000Z",
-    endsAt: overrides.endsAt ?? "2027-04-01T17:00:00.000Z",
+    startsAt: overrides.startsAt ?? fixtureDate("2027-04-01T09:00:00.000Z"),
+    endsAt: overrides.endsAt ?? fixtureDate("2027-04-01T17:00:00.000Z"),
     profileKey: "workshop",
     registrationPolicy: "no_registration",
     inviteLimitAttendee: overrides.inviteLimitAttendee ?? 5,

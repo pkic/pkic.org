@@ -8,6 +8,7 @@ import { callApi } from "./helpers/app";
 import { recordEngagement } from "../functions/_lib/services/engagement";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { seedSessionAttendanceDays } from "./helpers/session-attendance-days";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("engagement events", () => {
   beforeEach(async () => {
@@ -18,7 +19,7 @@ describe("engagement events", () => {
 
   it("records registration lifecycle points", async () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"], "virtual");
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")], "virtual");
 
     const { headers, identityId } = await signInRegistrant(env.DB, "jamie@pkic.org", {
       firstName: "Jamie",
@@ -31,7 +32,7 @@ describe("engagement events", () => {
       body: JSON.stringify({
         email: "jamie@pkic.org",
         identityId,
-        dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+        dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
         sourceType: "direct",
         consents: [
           { termKey: "privacy-policy", version: "v1" },

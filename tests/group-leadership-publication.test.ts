@@ -16,6 +16,7 @@ import { joinGroup } from "../functions/_lib/services/groups/membership";
 import { assignLocalGroupLeadership } from "../functions/_lib/services/groups/leadership";
 import type { UserBackedAuthAdmin } from "../functions/_lib/types";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let token: string;
 let admin: UserBackedAuthAdmin;
@@ -129,7 +130,7 @@ describe("publication after group leadership changes", () => {
     expect(await requests(f.group.id)).toHaveLength(++count);
     for (const patch of [
       { title: "Co-Chair" },
-      { endsAt: "2027-01-01T00:00:00.000Z" },
+      { endsAt: fixtureDate("2027-01-01T00:00:00.000Z") },
       { endsAt: "2025-02-01T00:00:00.000Z" },
       { endsAt: null },
     ]) {

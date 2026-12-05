@@ -25,6 +25,7 @@ import type { DatabaseLike, Env as AppEnv } from "../functions/_lib/types";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
 import { createGroupEventInvitationFixture } from "./helpers/group-event-invitations";
 import { seedWorkflowEmailTemplates } from "./helpers/event-workflow";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const appEnv = env as unknown as AppEnv;
 
@@ -57,8 +58,8 @@ describe("attendee invite — chunked bulk send", () => {
   beforeEach(async () => {
     await resetDb();
     const fixture = await createGroupEventInvitationFixture(appEnv.DB, "chunked-bulk", {
-      startsAt: "2026-12-01T08:00:00.000Z",
-      endsAt: "2026-12-04T18:00:00.000Z",
+      startsAt: fixtureDate("2026-12-01T08:00:00.000Z"),
+      endsAt: fixtureDate("2026-12-04T18:00:00.000Z"),
     });
     adminId = fixture.actor.id;
     rawToken = fixture.token;
@@ -107,7 +108,7 @@ describe("attendee invite — chunked bulk send", () => {
       queryAll<{ expires_at: string }>(appEnv.DB, "SELECT expires_at FROM invites WHERE invitee_email = ?", [
         "a@example.com",
       ]),
-    ).resolves.toEqual([{ expires_at: "2026-12-01T08:00:00.000Z" }]);
+    ).resolves.toEqual([{ expires_at: fixtureDate("2026-12-01T08:00:00.000Z") }]);
     const outbox = await queryAll<{ payload_json: string }>(
       appEnv.DB,
       "SELECT payload_json FROM email_outbox WHERE recipient_email = ?",

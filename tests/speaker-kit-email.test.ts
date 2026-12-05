@@ -18,6 +18,7 @@ import { eventBase, promotionFixture } from "./helpers/promotion-fixture";
 import { emailPlainText } from "../functions/_lib/email/plain-text";
 import { resetDb } from "./helpers/reset-db";
 import { activateTemplateVersion, createTemplateVersion } from "../functions/_lib/email/templates";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 type Fixture = Awaited<ReturnType<typeof promotionFixture>>;
 
@@ -252,9 +253,12 @@ describe("speaker kit emails", () => {
 
   it("narrows speakers to the sessions on one day of the event", async () => {
     const f = await kitFixture();
-    const onDay = await preview(f, { ...message, filter: { ...message.filter, dayDate: "2026-12-01" } });
+    const onDay = await preview(f, { ...message, filter: { ...message.filter, dayDate: fixtureDate("2026-12-01") } });
     expect(onDay.recipientCount).toBe(1);
-    const otherDay = await preview(f, { ...message, filter: { ...message.filter, dayDate: "2026-12-02" } });
+    const otherDay = await preview(f, {
+      ...message,
+      filter: { ...message.filter, dayDate: fixtureDate("2026-12-02") },
+    });
     expect(otherDay.recipientCount).toBe(0);
   });
 

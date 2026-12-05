@@ -12,6 +12,7 @@ import { signMcpSessionToken } from "../functions/_lib/auth/mcp-session";
 import { requireUserBackedAdminFromRequest } from "../functions/_lib/auth/admin";
 import { updateGroupManagedEventSettings } from "../functions/_lib/services/events/group-management";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const env = { ...workerEnv, INTERNAL_SIGNING_SECRET: "synthetic-oauth-test-signing-secret-32-plus" };
 const { call, callTool, authorize, initialize } = createMcpOauthTestClient(env);
@@ -41,8 +42,8 @@ function eventInput() {
     slug: `mcp-event-${crypto.randomUUID()}`,
     name: "Synthetic MCP conference",
     timezone: "America/Toronto",
-    startsAt: "2031-06-02T14:00:00.000Z",
-    endsAt: "2031-06-04T22:00:00.000Z",
+    startsAt: fixtureDate("2031-06-02T14:00:00.000Z"),
+    endsAt: fixtureDate("2031-06-04T22:00:00.000Z"),
     profileKey: "workshop",
     registrationPolicy: "no_registration",
     inviteLimitAttendee: 0,
@@ -119,7 +120,7 @@ describe("group event operations through delegated MCP", () => {
           {
             days: [
               {
-                date: "2031-06-02",
+                date: fixtureDate("2031-06-02"),
                 startTime: "09:00",
                 endTime: "17:00",
                 attendanceOptions: [{ value: "in_person", label: "In person" }],

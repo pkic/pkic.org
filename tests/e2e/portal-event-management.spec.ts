@@ -21,6 +21,7 @@ import { signInToPortal } from "./helpers/portal-auth";
 import { publishE2eSite } from "./helpers/site-publication";
 import { expectStyledEmailPreview, useEmailPreviewLogoFixture } from "./helpers/email-preview";
 import { openTab } from "./helpers/tabs";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 test.use({ timezoneId: "Europe/Amsterdam" });
 
@@ -154,8 +155,8 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   await page.getByLabel("Event name").fill(eventName);
   await page.getByLabel("Slug").fill(eventSlug);
   await expect(page.getByLabel("Slug")).toHaveValue(eventSlug);
-  await page.getByLabel("Start date").fill("2027-06-10T09:00");
-  await page.getByLabel("End date").fill("2027-06-10T17:00");
+  await page.getByLabel("Start date").fill(fixtureDate("2027-06-10T09:00"));
+  await page.getByLabel("End date").fill(fixtureDate("2027-06-10T17:00"));
   await page.getByLabel("Timezone").fill("Europe/Amsterdam");
   await page.getByLabel("Event profile").selectOption("workshop");
   await page.getByLabel("Visibility", { exact: true }).selectOption("public");
@@ -340,14 +341,14 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   }
   await editWindow();
   // Amsterdam's spring-forward gap must produce a field error, not silently move the opening time.
-  await submissionWindow.getByLabel("Opens", { exact: true }).fill("2027-03-28T02:30");
+  await submissionWindow.getByLabel("Opens", { exact: true }).fill(fixtureDate("2027-03-28T02:30"));
   await submissionWindow.getByRole("button", { name: "Save submission window" }).click();
   await expect(submissionWindow.getByLabel("Opens", { exact: true })).toHaveAttribute("aria-invalid", "true");
-  await submissionWindow.getByLabel("Opens", { exact: true }).fill("2027-06-10T09:00");
-  await submissionWindow.getByLabel("Closes", { exact: true }).fill("2027-06-10T08:00");
+  await submissionWindow.getByLabel("Opens", { exact: true }).fill(fixtureDate("2027-06-10T09:00"));
+  await submissionWindow.getByLabel("Closes", { exact: true }).fill(fixtureDate("2027-06-10T08:00"));
   await submissionWindow.getByRole("button", { name: "Save submission window" }).click();
   await expect(submissionWindow.getByLabel("Closes", { exact: true })).toHaveAttribute("aria-invalid", "true");
-  await submissionWindow.getByLabel("Closes", { exact: true }).fill("2027-06-10T17:00");
+  await submissionWindow.getByLabel("Closes", { exact: true }).fill(fixtureDate("2027-06-10T17:00"));
   const windowSaved = page.waitForResponse(
     (response) => response.url().endsWith("/forms/event_registration") && response.request().method() === "PATCH",
   );
@@ -355,19 +356,19 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   const savedWindow = await windowSaved;
   expect(savedWindow.status()).toBe(200);
   expect(savedWindow.request().postDataJSON()).toMatchObject({
-    opensAt: "2027-06-10T07:00:00.000Z",
-    closesAt: "2027-06-10T15:00:00.000Z",
+    opensAt: fixtureDate("2027-06-10T07:00:00.000Z"),
+    closesAt: fixtureDate("2027-06-10T15:00:00.000Z"),
   });
   await expect(submissionWindow.locator("input")).toHaveCount(0);
   await page.reload();
   await expect(submissionWindow).toBeVisible();
   await editWindow();
-  await expect(submissionWindow.getByLabel("Opens", { exact: true })).toHaveValue("2027-06-10T09:00");
-  await expect(submissionWindow.getByLabel("Closes", { exact: true })).toHaveValue("2027-06-10T17:00");
+  await expect(submissionWindow.getByLabel("Opens", { exact: true })).toHaveValue(fixtureDate("2027-06-10T09:00"));
+  await expect(submissionWindow.getByLabel("Closes", { exact: true })).toHaveValue(fixtureDate("2027-06-10T17:00"));
   await submissionWindow.getByLabel("Opens", { exact: true }).fill("");
   await submissionWindow.getByRole("button", { name: "Cancel", exact: true }).click();
   await editWindow();
-  await expect(submissionWindow.getByLabel("Opens", { exact: true })).toHaveValue("2027-06-10T09:00");
+  await expect(submissionWindow.getByLabel("Opens", { exact: true })).toHaveValue(fixtureDate("2027-06-10T09:00"));
   await submissionWindow.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await openTab(detail, /^Attendance days$/);
@@ -375,7 +376,7 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   await registrationSetup.getByRole("button", { name: "Attendance days actions" }).click();
   await page.getByRole("menuitem", { name: "Edit attendance days", exact: true }).click();
   await registrationSetup.getByRole("button", { name: "Add day" }).click();
-  await registrationSetup.getByLabel("Date").fill("2027-06-10");
+  await registrationSetup.getByLabel("Date").fill(fixtureDate("2027-06-10"));
   await registrationSetup.getByLabel("Starts at").fill("09:00");
   await registrationSetup.getByLabel("Ends at").fill("17:00");
   await registrationSetup.getByRole("button", { name: "Add attendance option" }).click();
@@ -383,7 +384,9 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   await registrationSetup.getByLabel("Label").fill("In person");
   await registrationSetup.getByRole("tab", { name: "Schedule", exact: true }).click();
   await registrationSetup.getByRole("button", { name: "+ Offer", exact: true }).click();
-  await registrationSetup.getByLabel("Capacity for In person on 2027-06-10", { exact: true }).fill("40");
+  await registrationSetup
+    .getByLabel(`Capacity for In person on ${fixtureDate("2027-06-10")}`, { exact: true })
+    .fill("40");
   const daysSaved = page.waitForResponse(
     (response) =>
       response.url().includes(`/api/v1/groups/${GROUP_ID}/events/`) &&
@@ -463,7 +466,7 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   expect(configuration.days.status, JSON.stringify(configuration.days.body)).toBe(200);
   expect(groupEventDaysResponseSchema.parse(configuration.days.body).days).toEqual([
     expect.objectContaining({
-      date: "2027-06-10",
+      date: fixtureDate("2027-06-10"),
       attendanceOptions: [expect.objectContaining({ value: "in_person", label: "In person", capacity: 40 })],
     }),
   ]);

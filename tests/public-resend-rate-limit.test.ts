@@ -7,6 +7,7 @@ import { createScheduledRegistration } from "./helpers/scheduled-registration";
 import { seedSessionAttendanceDays } from "./helpers/session-attendance-days";
 import { findOrCreateUser } from "../functions/_lib/services/users";
 import { signInRegistrant } from "./helpers/auth";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 describe("public resend rate limits", () => {
   beforeEach(async () => {
@@ -97,7 +98,7 @@ describe("public resend rate limits", () => {
 
   it("rate-limits public registration emails before they can become a spam trigger", async () => {
     const { eventId } = await seedEventAndAdmin(env.DB);
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
     const limitedEnv = {
       ...env,
       EMAIL_RATE_LIMITER: createTestRateLimiter(3),
@@ -114,7 +115,7 @@ describe("public resend rate limits", () => {
         body: JSON.stringify({
           email,
           identityId,
-          dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "virtual" }],
+          dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "virtual" }],
           sourceType: "direct",
           consents: [
             { termKey: "privacy-policy", version: "v1" },

@@ -57,6 +57,7 @@ import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { approveMemberThroughReview } from "./helpers/membership";
 import { createRegistrationEvent, registerStateAttendee } from "./helpers/participation-state-fixture";
 import { capturedEmailCount, waitForCapturedEmail, extractEmailUrl } from "./helpers/sendgrid";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -1068,8 +1069,8 @@ test("attendees invite colleagues and confirm a seat release from one day picker
     { value: "on_demand", label: "On demand", accessMode: "none" as const },
   ];
   const fixture = await createRegistrationEvent(page, "share-and-days", [
-    { date: "2027-09-10", startTime: "09:00", endTime: "17:00", attendanceOptions },
-    { date: "2027-09-11", startTime: "09:00", endTime: "17:00", attendanceOptions },
+    { date: fixtureDate("2027-09-10"), startTime: "09:00", endTime: "17:00", attendanceOptions },
+    { date: fixtureDate("2027-09-11"), startTime: "09:00", endTime: "17:00", attendanceOptions },
   ]);
   const actor = userAuthSessionResponseSchema.parse(await (await page.request.get("/api/v1/auth/session")).json());
   const organization = await page.request.post("/api/v1/organizations", {
@@ -1152,7 +1153,7 @@ test("attendees invite colleagues and confirm a seat release from one day picker
   await waitForCapturedEmail(colleague, "invited to");
 
   await page.goto(
-    `/portal/#${eventParticipantRecordPath(fixture.slug, "registration", registrationId)}?day=2027-09-11`,
+    `/portal/#${eventParticipantRecordPath(fixture.slug, "registration", registrationId)}?day=${fixtureDate("2027-09-11")}`,
   );
   const days = page.getByRole("region", { name: "Your days", exact: true });
   await expect(days.getByRole("button", { name: "Save my days", exact: true })).toBeVisible();
@@ -1177,8 +1178,8 @@ test("attendees invite colleagues and confirm a seat release from one day picker
   const updated = await saved;
   expect(updated.status()).toBe(200);
   expect(registrationManageSchema.parse(updated.request().postDataJSON()).dayAttendance).toEqual([
-    { dayDate: "2027-09-10", attendanceType: "in_person" },
-    { dayDate: "2027-09-11", attendanceType: "on_demand" },
+    { dayDate: fixtureDate("2027-09-10"), attendanceType: "in_person" },
+    { dayDate: fixtureDate("2027-09-11"), attendanceType: "on_demand" },
   ]);
   await expect(days.getByRole("button", { name: "Change my days", exact: true })).toBeVisible();
   await expect(days.getByRole("button")).toHaveCount(1);
@@ -1332,7 +1333,7 @@ test("a person who mixes ways of attending pays the highest event price and each
     { value: "lounge", label: "Live stream lounge", description: "Watch together near the venue" },
     { value: "virtual", label: "Virtual", description: "Live stream with Q&A" },
   ];
-  const days = ["2027-09-10", "2027-09-11", "2027-09-12"];
+  const days = [fixtureDate("2027-09-10"), fixtureDate("2027-09-11"), fixtureDate("2027-09-12")];
   const fixture = await createRegistrationEvent(
     page,
     "ticketed-registration",

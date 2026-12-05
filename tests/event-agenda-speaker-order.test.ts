@@ -13,6 +13,7 @@ import {
   agendaOccurrencePatchSchema,
   agendaSnapshotSchema,
 } from "../assets/shared/schemas/event-agenda";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 it("retains authored speaker order after creation, reordering, and reloading", async () => {
@@ -33,8 +34,8 @@ it("retains authored speaker order after creation, reordering, and reloading", a
       expectedRevision: 0,
       title: "Opening",
       roomId: null,
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T09:30:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T09:30:00.000Z"),
       speakerUserIds: ordered,
     }),
   );
@@ -71,8 +72,8 @@ it("finds current credited speakers without proposals or event roles and never t
         expectedRevision: 0,
         title: "Imported speaker",
         roomId: null,
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T09:30:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T09:30:00.000Z"),
         speakerUserIds: [speakerId],
       }),
     ),
@@ -157,8 +158,8 @@ it("saves the selected canonical identity and reads later identity changes witho
         expectedRevision: 0,
         title: "Canonical speakers",
         roomId: null,
-        startAt: "2026-12-01T09:00:00.000Z",
-        endAt: "2026-12-01T09:30:00.000Z",
+        startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+        endAt: fixtureDate("2026-12-01T09:30:00.000Z"),
         speakerUserIds: [speakerId],
         speakerIdentityIds: { [speakerId]: [identityId, defaultIdentity] },
       }),

@@ -14,6 +14,7 @@ import {
 import { getPublicGroupDirectory } from "../functions/_lib/services/groups/public-directory";
 import { readPublishedPeople } from "../functions/_lib/services/people/published-person";
 import { resetDb } from "./helpers/reset-db";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 beforeEach(resetDb);
 
@@ -282,7 +283,7 @@ it.each(["delete", "correct"] as const)(
     const voteId = crypto.randomUUID();
     const ballotId = crypto.randomUUID();
     await env.DB.prepare(`INSERT INTO votes(id,slug,title,vote_type,owner_group_id,electorate_mode,created_by_user_id,threshold_type,opens_at,closes_at,created_at,updated_at)
-    VALUES(?,?,'Protected vote','motion',?,'per_member',?,'simple_majority','2026-01-01T00:00:00.000Z','2027-01-01T00:00:00.000Z',?,?)`)
+    VALUES(?,?,'Protected vote','motion',?,'per_member',?,'simple_majority','2026-01-01T00:00:00.000Z','${fixtureDate("2027-01-01T00:00:00.000Z")}',?,?)`)
       .bind(voteId, voteId, parent, (await createStaffSession()).id, root.at, root.at)
       .run();
     await env.DB.prepare(`INSERT INTO vote_ballots(id,vote_id,user_id,identity_id,member_id,choice,submitted_at,updated_at)

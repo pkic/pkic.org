@@ -7,6 +7,7 @@ import { userRolesListResponseSchema } from "../../assets/shared/schemas/access-
 import { userDetailResponseSchema } from "../../assets/shared/schemas/user-management";
 import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
+import { fixtureDate } from "../helpers/fixture-calendar";
 
 const slug = "pqc-conference-amsterdam-nl";
 const artifacts = process.env.AGENDA_SCREENSHOT_DIR ?? "test-results/agenda-progress";
@@ -58,7 +59,7 @@ test("a real multi-day team keeps a senior pin and reports door staffing shortag
     name,
     roomId: null,
   }));
-  const shifts = ["2026-12-01", "2026-12-02"].flatMap((date, day) =>
+  const shifts = [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")].flatMap((date, day) =>
     [9, 11].map((hour, index) => ({
       id: `${prefix}-shift-${day}-${index}`,
       name: `Day ${day + 1} ${index ? "late morning" : "opening"}`,

@@ -21,9 +21,10 @@ import { readOwnEmailAddress } from "../functions/_lib/services/own-email-addres
 import { usersListResponseSchema, userDetailResponseSchema } from "../assets/shared/schemas/user-management";
 
 import type { SendgridEvent } from "../assets/shared/schemas/email-webhook";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const email = "delivery.owner@example.test";
-const started = "2026-11-01T10:00:00.000Z";
+const started = fixtureDate("2026-11-01T10:00:00.000Z");
 const timestamp = Date.parse(started) / 1000;
 let userId: string;
 beforeEach(async () => {
@@ -109,7 +110,7 @@ describe("address delivery evidence", () => {
       successful = await message();
     await event(successful, { event: "delivered", timestamp: timestamp + 20 });
     await event(failed, { timestamp: timestamp + 10 }); // Old webhook arrives last.
-    expect(await delivery()).toEqual({ status: "delivered", observedAt: "2026-11-01T10:00:20.000Z" });
+    expect(await delivery()).toEqual({ status: "delivered", observedAt: fixtureDate("2026-11-01T10:00:20.000Z") });
     await event(failed, { timestamp: timestamp + 30 });
     expect((await delivery()).status).toBe("bouncing");
     await event(successful, { event: "delivered", timestamp: timestamp + 40 });

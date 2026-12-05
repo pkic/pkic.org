@@ -19,6 +19,7 @@ import { resetDb } from "./helpers/reset-db";
 import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { nowIso } from "../functions/_lib/utils/time";
 import type { Env } from "../functions/_lib/types";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let eventId: string, adminId: string, token: string, alpha: string, beta: string;
 let revision: number;
@@ -94,8 +95,8 @@ describe("Live organizer session demand projection", () => {
     token = await createAdminSession(env.DB, adminId, crypto.randomUUID());
     revision = 0;
     for (const [title, startAt, endAt] of [
-      ["Alpha session", "2026-12-01T09:00:00.000Z", "2026-12-01T10:00:00.000Z"],
-      ["Beta session", "2026-12-02T09:00:00.000Z", "2026-12-02T10:00:00.000Z"],
+      ["Alpha session", fixtureDate("2026-12-01T09:00:00.000Z"), fixtureDate("2026-12-01T10:00:00.000Z")],
+      ["Beta session", fixtureDate("2026-12-02T09:00:00.000Z"), fixtureDate("2026-12-02T10:00:00.000Z")],
     ]) {
       const response = await request("/agenda/occurrences", "POST", {
         expectedRevision: revision,
@@ -180,8 +181,8 @@ describe("Live organizer session demand projection", () => {
             id: "authored-opening",
             name: "Senior door duty",
             roomId,
-            startAt: "2026-12-02T11:00:00.000Z",
-            endAt: "2026-12-02T12:00:00.000Z",
+            startAt: fixtureDate("2026-12-02T11:00:00.000Z"),
+            endAt: fixtureDate("2026-12-02T12:00:00.000Z"),
             roles: ["door"],
           },
         ],
@@ -248,7 +249,7 @@ describe("Live organizer session demand projection", () => {
         "INSERT INTO events(id,slug,name,timezone,visibility,created_at,updated_at) VALUES(?,'private-duty-conflict','Confidential board meeting','UTC','invitation_only',?,?)",
       ).bind(foreignEvent, nowIso(), nowIso()),
       env.DB.prepare(
-        "INSERT INTO event_agenda_occurrences(id,event_id,title,start_at,end_at) VALUES(?,?,'Confidential merger discussion','2026-12-01T09:00:00.000Z','2026-12-01T10:00:00.000Z')",
+        `INSERT INTO event_agenda_occurrences(id,event_id,title,start_at,end_at) VALUES(?,?,'Confidential merger discussion','${fixtureDate("2026-12-01T09:00:00.000Z")}','${fixtureDate("2026-12-01T10:00:00.000Z")}')`,
       ).bind(foreignOccurrence, foreignEvent),
       env.DB.prepare("INSERT INTO event_agenda_occurrence_speakers(occurrence_id,user_id) VALUES(?,?)").bind(
         foreignOccurrence,
@@ -318,7 +319,7 @@ describe("Live organizer session demand projection", () => {
     )
       .bind(crypto.randomUUID(), eventId, userId, crypto.randomUUID(), nowIso(), nowIso())
       .run();
-    await seedSessionAttendanceDays(env.DB, eventId, ["2026-12-01", "2026-12-02"]);
+    await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]);
     const attendeeToken = await createAdminSession(env.DB, userId, crypto.randomUUID());
     for (const [action, confirmed, preferences] of [
       ["save", 0, 1],

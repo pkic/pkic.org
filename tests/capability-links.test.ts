@@ -27,6 +27,7 @@ import {
 } from "../functions/_lib/email/outbox-queue";
 import { createInvite } from "../functions/_lib/services/invites";
 import { prepareRotateUserProposalSpeakerManageSecrets } from "../functions/_lib/services/registrations/manage-capability-revocation";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const signingSecret = "capability-test-signing-secret";
 const textEncoder = new TextEncoder();
@@ -265,7 +266,7 @@ describe("public capability links", () => {
       env.DB,
       `INSERT INTO events
          (id, slug, name, timezone, starts_at, ends_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'UTC', '2027-12-01T08:00:00.000Z', '2027-12-01T18:00:00.000Z', ?, ?)`,
+       VALUES (?, ?, ?, 'UTC', '${fixtureDate("2027-12-01T08:00:00.000Z")}', '${fixtureDate("2027-12-01T18:00:00.000Z")}', ?, ?)`,
       ["event-invite-generation", "event-invite-generation", "Invite generation event", now, now],
     );
     const created = await createInvite(env.DB, {

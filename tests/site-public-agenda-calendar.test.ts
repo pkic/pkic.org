@@ -20,10 +20,11 @@ import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { createAdminSession } from "./helpers/auth";
 import { callApi } from "./helpers/app";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 const publicVisibility = eventVisibilitySchema.parse("public");
 const privateVisibility = eventVisibilitySchema.parse("invitation_only");
-const now = "2026-12-04T00:00:00.000Z";
+const now = fixtureDate("2026-12-04T00:00:00.000Z");
 async function fixture() {
   const { eventId } = await seedEventAndAdmin(env.DB);
   await env.DB.prepare("UPDATE events SET visibility=?,profile_key='conference' WHERE id=?")
@@ -38,8 +39,8 @@ async function fixture() {
     agendaOccurrenceCreateSchema.parse({
       expectedRevision: 0,
       title: "Synthetic public session",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
       roomId: null,
     }),
   );
@@ -124,7 +125,7 @@ describe("native build public calendar history", () => {
       .run();
     const prepare = vi.spyOn(env.DB, "prepare");
     try {
-      const exported = await readPublicAgendaCalendars(env.DB, "2027-03-01T00:00:00.000Z");
+      const exported = await readPublicAgendaCalendars(env.DB, fixtureDate("2027-03-01T00:00:00.000Z"));
       expect(exported["pqc-2026"]!.entries[0]).toMatchObject({ sequence: 0, updatedAt: "2026-10-02T00:00:00.000Z" });
       const historyQueries = prepare.mock.calls
         .map(([sql]) => sql)
@@ -206,7 +207,9 @@ describe("native build public calendar history", () => {
           name: "Withdrawn legacy label",
           timezone: approval.timeZone,
           agenda: {
-            "2026-12-01": [{ time: "10:00", duration: 60, sessions: [{ title: "Withdrawn legacy session" }] }],
+            [fixtureDate("2026-12-01")]: [
+              { time: "10:00", duration: 60, sessions: [{ title: "Withdrawn legacy session" }] },
+            ],
           },
         },
         () => [],

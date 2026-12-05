@@ -24,6 +24,7 @@ import { resetDb } from "./helpers/reset-db";
 import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { createAdminSession } from "./helpers/auth";
 import { callApi } from "./helpers/app";
+import { fixtureDate } from "./helpers/fixture-calendar";
 
 let eventId: string, actorId: string, token: string;
 const root = "/api/v1/events/pqc-2026/agenda";
@@ -225,8 +226,8 @@ describe("authored session tracks", () => {
   it("retains approved track metadata in immutable publication and marks later draft track edits changed", async () => {
     const occurrence = await create({
       track: "Algorithms",
-      startAt: "2026-12-01T09:00:00.000Z",
-      endAt: "2026-12-01T10:00:00.000Z",
+      startAt: fixtureDate("2026-12-01T09:00:00.000Z"),
+      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
     });
     const published = await request("/publications", "POST", { expectedRevision: 1 });
     expect(published.status, await published.clone().text()).toBe(200);
