@@ -4,6 +4,9 @@ linkTitle: Register
 weight: 20
 description: Join us in Toronto for the Post-Quantum Cryptography Conference 2027, where experts from around the world will gather to discuss the latest advancements in Post-Quantum Cryptography.
 
+aliases:
+  - /register
+
 params:
   heroTitle: Registration
   heroDescription: Post-Quantum Cryptography Conference | November 16 - 18, 2027 - Toronto, Canada | Hybrid
