@@ -763,6 +763,17 @@ describe("Vite public-site rendering", () => {
   });
 });
 
+/** The band element's own markup, from its opening tag to the closing tag that matches it. */
+function bandMarkup(html: string): string {
+  const start = html.lastIndexOf("<section", html.indexOf("pk-content-band"));
+  let depth = 0;
+  for (const tag of html.slice(start).matchAll(/<section\b|<\/section>/g)) {
+    depth += tag[0] === "</section>" ? -1 : 1;
+    if (depth === 0) return html.slice(start, start + tag.index + tag[0].length);
+  }
+  throw new Error("The band has no closing tag.");
+}
+
 describe("full-width content bands", () => {
   it("publishes the blocks a band wraps inside it, each exactly once", async () => {
     const html = await renderContentMarkdown(
@@ -786,9 +797,9 @@ describe("full-width content bands", () => {
       { publication: sitePublicationSnapshotSchema.parse(fixturePublication) } as never,
     );
     expect(html).not.toContain("PKICCONTENTCOMPONENT");
-    // The band is the outermost block, so everything up to its last closing tag is inside it.
-    const band = html.slice(html.indexOf("pk-content-band"), html.lastIndexOf("</section>"));
-    expect(html.slice(html.lastIndexOf("</section>"))).not.toMatch(/First card|stat-grid-number|pk-content-cards/);
+    const band = bandMarkup(html);
+    const outside = html.replace(band, "");
+    expect(outside).not.toMatch(/First card|stat-grid-number|pk-content-cards/);
     expect(band).toContain("First card");
     expect(band.split("stat-grid-number").length - 1).toBe(1);
     expect(band.split("pk-content-cards").length - 1).toBe(1);
