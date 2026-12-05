@@ -22,6 +22,7 @@ import type {
 } from "../../../../assets/shared/schemas/live-room-program";
 import type { UserSessionTokenClaims } from "../../auth/user-session-token";
 import { LiveRoomChat, type LiveChatArchiveRow } from "./room-chat";
+import { readLiveRoomActivity, type LiveRoomActivityRow } from "./room-participant-activity";
 import { liveChatErasable, purgeLiveRoom } from "./room-purge";
 import { LiveRoomClassifiers } from "./room-classifiers";
 import { LiveRoomChatActions } from "./room-chat-actions";
@@ -520,6 +521,12 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     for (const removed of await this.chat.eraseAnonymizedAuthors(this.env.DB))
       await this.broadcast.chatRemoved(removed);
     return this.chat.archive();
+  }
+
+  /** Who took part in the room, per session and person, as counts, for the event's participation download. */
+  async participantActivity(): Promise<LiveRoomActivityRow[]> {
+    if (!this.sql.holdsData()) return [];
+    return readLiveRoomActivity(this.sql, this.store.session()?.session.occurrenceId ?? null);
   }
 
   /** Erases both chat channels, keeping the counts; false while the room is still open. */

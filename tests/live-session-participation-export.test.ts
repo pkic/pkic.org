@@ -1,0 +1,64 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import { callApi } from "./helpers/app";
+import { queryAll } from "./helpers/context";
+import { createLiveRoomFixture } from "./helpers/live-session-room";
+
+const f = createLiveRoomFixture();
+
+function download(token = f.tokens.operator) {
+  return callApi(env, `/api/v1/events/${f.eventSlug}/agenda/participation/exports`, {
+    headers: { authorization: `Bearer ${token}`, origin: "https://app.test" },
+  });
+}
+
+/** Rows keyed by person, without the header. */
+function rowsByPerson(csv: string) {
+  const [header, ...rows] = csv
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.split(","));
+  return { header, rows: new Map(rows.map((row) => [row[header.indexOf("User ID")], row])) };
+}
+
+describe("live participation download", () => {
+  beforeEach(() => f.setup());
+
+  it("counts who chatted, reacted, asked and voted in each session, and nothing they wrote", async () => {
+    const author = await f.connectChat("attendee");
+    const reader = await f.connectChat("secondAttendee");
+    author.send({ type: "chat.send", text: "Hello from home" });
+    const { message } = await reader.next("chat.message", (m) => m.message.text === "Hello from home");
+    reader.send({ type: "chat.react", messageId: message.id, reaction: "thumbs_up", on: true });
+    await author.next("chat.reactions");
+
+    const operator = await f.connect({ person: "operator" });
+    const asker = await f.connect({ person: "attendee" });
+    const voter = await f.connect({ person: "secondAttendee" });
+    asker.send({ type: "question.ask", text: "Which algorithms come first?", anonymous: false });
+    const asked = await operator.next("question.changed", (m) => m.question.text === "Which algorithms come first?");
+    operator.send({ type: "question.moderate", questionId: asked.question.id, status: "approved" });
+    await operator.next("question.changed", (m) => m.question.status === "approved");
+    voter.send({ type: "question.vote", questionId: asked.question.id, voted: true });
+    await operator.next("question.changed", (m) => m.question.votes === 1);
+
+    expect((await download(f.tokens.outsider)).status).toBe(403);
+    const response = await download();
+    expect(response.status).toBe(200);
+    const csv = await response.text();
+    expect(csv).not.toContain("Hello from home");
+    expect(csv).not.toContain("Which algorithms");
+    const { header, rows } = rowsByPerson(csv);
+    const counts = (userId: string) =>
+      ["Chat messages", "Chat reactions", "Questions", "Question votes", "Poll answers"].map(
+        (name) => rows.get(userId)?.[header.indexOf(name)],
+      );
+    expect(rows.size).toBe(2);
+    expect(counts(f.users.attendee)).toEqual(["1", "0", "1", "0", "0"]);
+    expect(counts(f.users.secondAttendee)).toEqual(["0", "1", "0", "1", "0"]);
+    expect(rows.get(f.users.attendee)?.[header.indexOf("Email")]).toBe("attendee@example.test");
+    expect(
+      await queryAll(env.DB, "SELECT action FROM audit_log WHERE action='live_session.participation.exported'"),
+    ).toHaveLength(1);
+  });
+});
