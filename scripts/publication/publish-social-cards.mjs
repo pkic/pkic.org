@@ -98,6 +98,8 @@ export async function publicSocialCardPublisher(output, origin = socialCardOrigi
   const revision = digest(
     Buffer.concat([
       await readFile(new URL("./social-card-layout.mjs", import.meta.url)),
+      await readFile(new URL("./social-card-event-layout.mjs", import.meta.url)),
+      await readFile(new URL("./social-card-elements.mjs", import.meta.url)),
       await readFile(new URL("./publish-social-cards.mjs", import.meta.url)),
       ...fonts.map((font) => font.data),
       await readFile(new URL("../../pnpm-lock.yaml", import.meta.url)),
