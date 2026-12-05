@@ -125,6 +125,19 @@
     :is(h2, h3, h4, p, li, a:not(.pk-btn), .pk-content-card__icon, .pk-content-card-header, .pk-content-card-footer) {
     color: inherit;
   }
+  /* A quiet button takes the filled card's foreground, and the theme's ink again on its light hover fill. */
+  .pk-content-cards:is([data-variant="solid"], [data-variant="solid-alt"])
+    > .pk-content-card:not([data-variant])
+    .pk-btn--ghost,
+  .pk-content-card:is([data-variant="solid"], [data-variant="solid-alt"]) .pk-btn--ghost {
+    color: inherit;
+  }
+  .pk-content-cards:is([data-variant="solid"], [data-variant="solid-alt"])
+    > .pk-content-card:not([data-variant])
+    .pk-btn--ghost:hover,
+  .pk-content-card:is([data-variant="solid"], [data-variant="solid-alt"]) .pk-btn--ghost:hover {
+    color: var(--pk-ink);
+  }
   .pk-content-item > :first-child,
   .pk-content-card__content > :first-child {
     margin-block-start: 0;
