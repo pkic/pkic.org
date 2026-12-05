@@ -704,7 +704,7 @@ describe("Vite public-site rendering", () => {
     const relativeAlias = await SELF.fetch("https://app.test/call", { redirect: "manual" });
     expect(relativeAlias.status).toBe(301);
     expect(new URL(relativeAlias.headers.get("location")!, "https://app.test").toString()).toBe(
-      "https://app.test/events/2026/pqc-conference-amsterdam-nl/propose/",
+      "https://app.test/events/2027/pqc-conference-toronto-ca/propose/",
     );
 
     expect(siteRedirectEntries().some((entry) => entry.from === "/call/")).toBe(true);
