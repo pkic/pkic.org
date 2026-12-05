@@ -110,8 +110,6 @@
   }
   .pk-content-cards:is([data-variant="solid"], [data-variant="solid-alt"]) > .pk-content-card:not([data-variant]),
   .pk-content-card:is([data-variant="solid"], [data-variant="solid-alt"]) {
-    --pk-ink: var(--pk-accent-on);
-    --pk-ink-muted: color-mix(in oklab, var(--pk-accent-on) 82%, transparent);
     border-color: transparent;
     background: var(--pk-accent-strong);
     color: var(--pk-accent-on);
@@ -122,9 +120,9 @@
   }
   .pk-content-cards:is([data-variant="solid"], [data-variant="solid-alt"])
     > .pk-content-card:not([data-variant])
-    :is(h2, h3, h4, p, li, a:not(.pk-btn), .pk-content-card__icon),
+    :is(h2, h3, h4, p, li, a:not(.pk-btn), .pk-content-card__icon, .pk-content-card-header, .pk-content-card-footer),
   .pk-content-card:is([data-variant="solid"], [data-variant="solid-alt"])
-    :is(h2, h3, h4, p, li, a:not(.pk-btn), .pk-content-card__icon) {
+    :is(h2, h3, h4, p, li, a:not(.pk-btn), .pk-content-card__icon, .pk-content-card-header, .pk-content-card-footer) {
     color: inherit;
   }
   .pk-content-item > :first-child,
