@@ -1,9 +1,8 @@
 import { agendaSnapshotSchema } from "../../assets/shared/schemas/event-agenda";
 import { sitePublicationSnapshotSchema } from "../../assets/shared/schemas/site-publication";
 import fixture from "./site-publication.json";
-import { fixtureDate } from "../helpers/fixture-calendar";
 
-export const approvedAgendaInstant = fixtureDate("2026-12-01T09:00:00.000Z");
+export const approvedAgendaInstant = "2026-12-01T09:00:00.000Z";
 export const approvedAgendaSnapshot = agendaSnapshotSchema.parse({
   eventSlug: "approved-event",
   timeZone: "Europe/Amsterdam",
@@ -22,7 +21,7 @@ export const approvedAgendaSnapshot = agendaSnapshotSchema.parse({
       title: "Approved session",
       description: "A sufficiently detailed approved description for the public session archive.",
       startAt: approvedAgendaInstant,
-      endAt: fixtureDate("2026-12-01T10:00:00.000Z"),
+      endAt: "2026-12-01T10:00:00.000Z",
       roomId: "hall",
       speakers: [{ userId: "person", displayName: "Current profile name", role: "moderator" }],
       history: {

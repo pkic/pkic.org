@@ -6,7 +6,6 @@ import { DEFAULT_LIVE_SCHEDULE_CONFIG } from "../assets/shared/schemas/live-sess
 import { approvedAgendaSnapshot } from "./fixtures/approved-agenda";
 import { seedEventAndAdmin } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
-import { fixtureDate } from "./helpers/fixture-calendar";
 beforeEach(resetDb);
 it("resolves only the requested event's approved revision despite a newer draft and other event publication", async () => {
   const { eventId, admin } = await seedEventAndAdmin(env.DB),
@@ -52,7 +51,7 @@ it("resolves only the requested event's approved revision despite a newer draft 
     eventId,
     null,
     DEFAULT_LIVE_SCHEDULE_CONFIG,
-    Date.parse(fixtureDate("2026-12-01T08:30:00.000Z")),
+    Date.parse("2026-12-01T08:30:00.000Z"),
   );
   expect(result?.rooms.map((room) => room.title)).toEqual(["Approved session"]);
   expect(JSON.stringify(result)).not.toContain("Foreign");
