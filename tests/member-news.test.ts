@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { XMLParser } from "fast-xml-parser";
-import { memberNewsQuerySchema } from "../assets/shared/schemas/member-news";
+import { memberNewsArticleSchema, memberNewsQuerySchema } from "../assets/shared/schemas/member-news";
+import { MAX_URL_LENGTH } from "../assets/shared/schemas/urls";
 import {
   parseMemberFeed,
   fetchMemberFeed,
@@ -55,6 +56,8 @@ describe("member news feed boundaries", () => {
       parseMemberFeed(rss().replace("https://news.example.test/article-0", "javascript:alert(1)"), feedUrl),
     ).toEqual([]);
     expect(parseMemberFeed(rss().replace("en-US", "nl-NL"), feedUrl)).toEqual([]);
+    const longLink = `https://news.example.test/article-0?${"a".repeat(MAX_URL_LENGTH)}`;
+    expect(parseMemberFeed(rss().replace("https://news.example.test/article-0", longLink), feedUrl)).toEqual([]);
   });
   it("rejects malformed XML, custom entities, oversized feeds, and private URL forms", () => {
     for (const value of [
@@ -106,6 +109,24 @@ describe("D1 member news cache and public rendering", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect((await refreshMemberNews(env.DB)).summary.refreshed).toBe(0);
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it("hides cached articles whose link breaks the article contract", async () => {
+    const { organizationId } = await source();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(rss())),
+    );
+    await refreshMemberNews(env.DB);
+    const longLink = `https://news.example.test/long?${"a".repeat(MAX_URL_LENGTH)}`;
+    await env.DB.prepare(
+      "INSERT INTO member_news_articles (organization_id, feed_url, url, title, summary, published_at) VALUES (?, ?, ?, 'Long', 'A long link summary.', ?)",
+    )
+      .bind(organizationId, feedUrl, longLink, publishedAt)
+      .run();
+    const page = await read();
+    expect(page.page.total).toBe(1);
+    expect(page.articles.map((article) => memberNewsArticleSchema.parse(article).url)).not.toContain(longLink);
+    expect((await readSponsorNews(env.DB)).map((article) => article.url)).not.toContain(longLink);
   });
   it("retains last successful articles after a failure and hides changed feeds and ended members", async () => {
     const f = await source();
