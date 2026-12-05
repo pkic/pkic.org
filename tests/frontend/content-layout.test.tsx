@@ -261,3 +261,70 @@ it("preserves editable resource-card sections and shared button links through sa
   expect(result.querySelectorAll("a.pk-content-button.pk-btn")).toHaveLength(5);
   expect(result.querySelector(".pk-content-button.pk-btn--secondary")?.getAttribute("href")).toBe("/sponsors/sponsor/");
 });
+
+it("draws authored figures to scale and writes every value out", async () => {
+  const { ContentBarChart } = await import("../../assets/ts/site/ContentBarChart");
+  const html = renderToString(
+    <ContentBarChart
+      title="Registrations"
+      series={["Registrations", "In person"]}
+      groups={[
+        { label: "First", values: [100, 50] },
+        { label: "Next", projected: true, values: [200, 80] },
+      ]}
+    />,
+  );
+  const heights = [...html.matchAll(/ height="([\d.]+)"/g)].map((match) => Number(match[1]));
+  expect(heights).toEqual([50, 25, 100, 40]);
+  expect(html).toContain("~200");
+  expect(html).toContain("data-projected");
+});
+
+it("timeline marks upcoming groups and the highlighted event", async () => {
+  const { ContentTimeline } = await import("../../assets/ts/site/ContentTimeline");
+  const html = renderToString(
+    <ContentTimeline
+      groups={[
+        { span: "9 days", label: "Then", items: [{ date: "November 26", title: "First", textHtml: "<em>Note</em>" }] },
+        { upcoming: true, items: [{ date: "November 16", title: "Conference", highlight: true }] },
+      ]}
+    />,
+  );
+  expect(html.match(/class="pk-content-timeline__item"/g)).toHaveLength(2);
+  expect(html).toContain('<strong class="pk-content-timeline__span">9 days</strong>');
+  expect(html).toContain("<em>Note</em>");
+  expect(html.match(/data-upcoming/g)).toHaveLength(1);
+  expect(html.match(/data-highlight/g)).toHaveLength(1);
+});
+
+it("gallery photos link to the full image and load the photo viewer", async () => {
+  const { ContentGallery } = await import("../../assets/ts/site/ContentComponents");
+  const html = renderToString(<ContentGallery images={["/media/main-stage.jpg"]} />);
+  expect(html).toContain('data-module="site/photo-viewer"');
+  expect(html).toContain('href="/media/main-stage.jpg"');
+  expect(html).toContain('aria-label="Enlarge photo: main stage"');
+});
+
+it("tickets show who each ticket is for, the price today, and the later prices", async () => {
+  const { ContentTickets } = await import("../../assets/ts/site/ContentTickets");
+  const html = renderToString(
+    <ContentTickets
+      tickets={[
+        {
+          name: "Attendee",
+          kicker: "In person",
+          textHtml: "Uses <strong>PKI</strong>",
+          pointsHtml: ["Banks"],
+          price: "Free",
+          terms: "until March 19",
+          steps: [{ when: "From March 20", price: "$195" }],
+        },
+        { name: "Vendor", price: "$395" },
+      ]}
+    />,
+  );
+  expect(html.match(/class="pk-content-ticket"/g)).toHaveLength(2);
+  expect(html.match(/data-free/g)).toHaveLength(1);
+  expect(html).toContain("<strong>PKI</strong>");
+  expect(html).toContain("<dt>From March 20</dt><dd>$195</dd>");
+});

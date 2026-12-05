@@ -855,6 +855,11 @@
     background: var(--pk-overlay);
     border-radius: var(--pk-radius);
   }
+  /* The sponsor band owns the lower edge, so the credit moves to the upper corner. */
+  .pkic-hero-media--sponsored > .pkic-hero-media__credit {
+    top: var(--pk-1);
+    bottom: auto;
+  }
   .pkic-hero-media__credit a {
     color: inherit;
   }

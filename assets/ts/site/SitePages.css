@@ -827,15 +827,27 @@
 
   .pk-content-gallery {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(50% - var(--pk-2), 18rem), 1fr));
     gap: var(--pk-4);
     margin-block: var(--pk-6);
   }
 
-  .pk-content-gallery img {
-    width: 100%;
-    aspect-ratio: 5 / 2;
+  .pk-content-gallery__photo {
+    display: block;
+    overflow: hidden;
     border-radius: var(--pk-radius-lg);
+    cursor: zoom-in;
+  }
+
+  /* A responsive picture is `display: contents`, so its sources would take grid cells. */
+  .pk-content-gallery source {
+    display: none;
+  }
+
+  .pk-content-gallery img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
     object-fit: cover;
   }
 

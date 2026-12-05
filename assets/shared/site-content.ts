@@ -89,7 +89,11 @@ export type SiteHeroTone =
 
 export interface SiteHero {
   imageSize?: "default" | "tall" | "full";
+  /** `feature` is the start-aligned hero with headline figures; left out, the centered hero. */
+  layout?: "feature";
   button?: { href: string; label: string };
+  secondaryButton?: { href: string; label: string };
+  stats?: Array<{ label: string; number: string }>;
   /** A working group's glyph and slug, for the hero's watermark and accent. */
   icon?: string;
   wgId?: string;
@@ -98,6 +102,8 @@ export interface SiteHero {
   descriptionHtml?: string;
   eyebrow?: string;
   imageAlt?: string;
+  /** Who made the hero image, with the license it is used under when there is one. */
+  imageCredit?: { name: string; license?: string; licenseUrl?: string };
   imageSrc?: string;
   sponsor?: {
     publishedSponsors?: PublicSponsor[];

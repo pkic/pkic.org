@@ -255,7 +255,8 @@ function sectionListing(document: ContentDocument, page: number): SiteListing | 
         (candidate) =>
           candidate.sourcePath.includes("/content/events/") &&
           /(?:post-quantum|pqc).+conference/i.test(candidate.data.title ?? "") &&
-          candidate.data.draft !== true,
+          candidate.data.draft !== true &&
+          !candidate.data.redirect,
       )
       .sort((a, b) => String(b.data.date ?? "").localeCompare(String(a.data.date ?? "")));
     return {

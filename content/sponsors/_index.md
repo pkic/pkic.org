@@ -20,5 +20,5 @@ menu:
 
 ## Information for Sponsors
 
-Discover sponsorship opportunities by downloading the [Sponsor Brochure](pkic-sponsors.pdf) from the PKI Consortium!
+Discover sponsorship opportunities by downloading the [Sponsor Brochure](/events/2027/pqc-conference-toronto-ca/sponsors/pkic-2027-sponsor-brochure.pdf) from the PKI Consortium!
 

@@ -16,7 +16,8 @@ import { publicationDocumentGrantId } from "../../../assets/shared/schemas/site-
 import { liveRecordingMaterialVersions, recordingEligibilityKey } from "./site-recording-material-eligibility";
 import {
   assertPublicationMachineExtraction,
-  preparePublicationMachineExtractionGuard,
+  publicationManifestBuildId,
+  preparePublicationExtractionGuard,
 } from "./site-publication-machine-extraction";
 
 export type PublishedRecording = Omit<PublicationRecordingAllow, "version">;
@@ -122,18 +123,17 @@ export async function recordPublishedRecordings(
   env: Record<string, string | undefined>,
 ) {
   const machine = await assertPublicationMachineExtraction(db, env);
-  if (!machine) {
-    if (recordings.length) throw new Error("Published recordings require the attested native publication coordinator");
-    return;
-  }
-  if (snapshot.sourceSequence !== machine.sourceSequence) throw new Error("PUBLICATION_EXTRACTION_SOURCE_CHANGED");
+  const buildId = publicationManifestBuildId(machine, env);
+  if (!buildId || (!machine && !recordings.length)) return;
+  if (machine && snapshot.sourceSequence !== machine.sourceSequence)
+    throw new Error("PUBLICATION_EXTRACTION_SOURCE_CHANGED");
   const selections = await resolveSelections(db, snapshot);
   if (
     JSON.stringify(selections.map(({ recording }) => identity(recording)).sort()) !==
     JSON.stringify(recordings.map(identity).sort())
   )
     throw new Error("Published recording bytes do not match the approved snapshot");
-  const statements = [preparePublicationMachineExtractionGuard(db, machine)];
+  const statements = [preparePublicationExtractionGuard(db, machine, snapshot.sourceSequence)];
   for (let offset = 0; offset < selections.length; offset += 100) {
     const page = selections
       .slice(offset, offset + 100)
@@ -162,14 +162,14 @@ export async function recordPublishedRecordings(
         json_extract(value,'$.digest'),json_extract(value,'$.objectEtag'),json_extract(value,'$.grantId') FROM json_each(?) WHERE 1
         ON CONFLICT(build_id,event_id,occurrence_id,material_id) DO NOTHING`,
         )
-        .bind(machine.buildId, snapshot.snapshotId, JSON.stringify(page)),
+        .bind(buildId, snapshot.snapshotId, JSON.stringify(page)),
     );
   }
   statements.push(
     prepareAuthorizationGuard(db, {
       sql: `SELECT 1 WHERE (SELECT COUNT(*) FROM site_publication_recording_manifests WHERE build_id=?)=?
       AND NOT EXISTS(SELECT 1 FROM site_publication_recording_manifests WHERE build_id=? AND snapshot_id<>?)`,
-      bindings: [machine.buildId, recordings.length, machine.buildId, snapshot.snapshotId],
+      bindings: [buildId, recordings.length, buildId, snapshot.snapshotId],
     }),
   );
   await db.batch(statements);

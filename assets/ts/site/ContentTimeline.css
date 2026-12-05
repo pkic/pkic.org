@@ -1,0 +1,117 @@
+/*
+ * The line is the date row's lower edge, so it runs unbroken through every
+ * column; each date drops a marker onto it. A narrow container turns the line
+ * to run down the side instead.
+ */
+@layer components {
+  .pk-content-timeline {
+    container: content-timeline / inline-size;
+    display: grid;
+    gap: var(--pk-7);
+    margin-block: var(--pk-6);
+  }
+  .pk-content-timeline__label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--pk-1) var(--pk-4);
+    margin: 0 0 var(--pk-5);
+    color: var(--pk-ink-muted);
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-sm);
+    font-weight: 600;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+  }
+  .pk-content-timeline__span {
+    color: var(--pk-ink);
+    font-family: var(--pk-font);
+    font-size: var(--pk-text-3xl);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    text-transform: none;
+  }
+  .pk-content-timeline__items {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pk-content-timeline__item {
+    position: relative;
+    margin: 0;
+    padding: 0 0 var(--pk-5) var(--pk-5);
+    border-inline-start: 2px solid var(--pk-line-strong);
+  }
+  .pk-content-timeline__item:last-child {
+    padding-block-end: 0;
+  }
+  .pk-content-timeline__group[data-upcoming] .pk-content-timeline__item {
+    border-inline-start-style: dashed;
+  }
+  .pk-content-timeline__date {
+    position: relative;
+    margin: 0 0 var(--pk-2);
+    color: var(--pk-ink);
+    font-size: var(--pk-text-xl);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .pk-content-timeline__date::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.3em;
+    inset-inline-start: calc(-1 * var(--pk-5) - 1px);
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
+    translate: -50% 0;
+    border: 2px solid var(--pk-ink);
+    border-radius: var(--pk-radius-pill);
+    background: var(--pk-ink);
+  }
+  .pk-content-timeline__item[data-highlight] .pk-content-timeline__date::before {
+    inline-size: 1rem;
+    block-size: 1rem;
+    border-color: var(--pk-accent);
+    background: var(--pk-accent);
+  }
+  .pk-content-timeline__title {
+    margin: 0 0 var(--pk-2);
+    color: var(--pk-ink);
+    font-size: var(--pk-text-md);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .pk-content-timeline__text {
+    margin: 0;
+    color: var(--pk-ink-muted);
+    font-size: var(--pk-text-md);
+    line-height: 1.5;
+  }
+
+  @container content-timeline (min-width: 60rem) {
+    .pk-content-timeline__items {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+    .pk-content-timeline__item {
+      padding: 0 var(--pk-5) 0 0;
+      border-inline-start: 0;
+    }
+    .pk-content-timeline__date {
+      margin-block-end: var(--pk-4);
+      margin-inline-end: calc(-1 * var(--pk-5));
+      padding-block-end: var(--pk-4);
+      border-block-end: 2px solid var(--pk-line-strong);
+    }
+    .pk-content-timeline__group[data-upcoming] .pk-content-timeline__date {
+      border-block-end-style: dashed;
+    }
+    .pk-content-timeline__date::before {
+      inset-block: auto -1px;
+      inset-inline-start: 0;
+      translate: 0 50%;
+    }
+  }
+}

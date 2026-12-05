@@ -35,6 +35,10 @@ import {
 } from "../../../assets/shared/schemas/site-publication";
 import { sponsorPublicationKey, sponsorPublicationQuery } from "../../../assets/shared/sponsor-publication-query";
 
+/** The newest publication request the public source reflects. */
+export const PUBLICATION_HIGHWATER_SQL =
+  "COALESCE((SELECT desired_sequence FROM site_publication_delivery_state WHERE id=1),(SELECT MAX(sequence) FROM site_publication_requests),0)";
+
 async function publicationHighwater(db: DatabaseLike): Promise<number | null> {
   const tables = await first<{ count: number }>(
     db,
@@ -45,11 +49,7 @@ async function publicationHighwater(db: DatabaseLike): Promise<number | null> {
   // to treat a snapshot without a tracked highwater as proven publication.
   if (tables?.count === 0) return null;
   if (tables?.count !== 2) throw new Error("Site publication provenance schema is incomplete");
-  const state = await first<{ sequence: number }>(
-    db,
-    "SELECT COALESCE((SELECT desired_sequence FROM site_publication_delivery_state WHERE id=1),(SELECT MAX(sequence) FROM site_publication_requests),0) AS sequence",
-    [],
-  );
+  const state = await first<{ sequence: number }>(db, `SELECT ${PUBLICATION_HIGHWATER_SQL} AS sequence`, []);
   if (!state) throw new Error("Site publication highwater is unavailable");
   return state.sequence;
 }

@@ -578,9 +578,7 @@
         repeating-linear-gradient(90deg, var(--pk-line-strong) 0 0.25rem, transparent 0.25rem 0.5rem) right center /
           calc(50% - 5rem) 1px no-repeat;
     }
-    .pk-content-agenda[data-agenda-view="list"]
-      .pk-content-agenda__slot[data-agenda-gap]
-      > th.pk-content-agenda__time {
+    .pk-content-agenda[data-agenda-view="list"] .pk-content-agenda__slot[data-agenda-gap] > th.pk-content-agenda__time {
       grid-row: 2;
     }
     .pk-content-agenda[data-agenda-view="list"] .pk-content-agenda__slot > th,

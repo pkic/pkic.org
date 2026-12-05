@@ -1,9 +1,6 @@
-const box = (style, ...children) => ({ type: "div", props: { style: { display: "flex", ...style }, children } });
-const text = (value, style, id) => ({
-  type: "div",
-  props: { id, style: { display: "block", ...style }, children: value },
-});
-const image = (src, style) => ({ type: "img", props: { src, style } });
+import { box, image, rainbow, text } from "./social-card-elements.mjs";
+import { eventSocialCardLayout } from "./social-card-event-layout.mjs";
+
 const COLORS = {
   purple: "#7142b9",
   "working-groups": "#7142b9",
@@ -14,10 +11,10 @@ const COLORS = {
   teal: "#147b82",
   resources: "#147b82",
 };
-const rainbow = "linear-gradient(90deg, #198754, #20c997, #0d6efd, #ffc107, #fd7e14, #dc3545)";
 
 /** A fixed social canvas with a generous crop-safe text area and distinct public variants. */
 export function socialCardLayout(card, assets, fontSize = 60, titleBottom = 350, titleLines, titleTop = 112) {
+  if (card.kind === "event") return eventSocialCardLayout(card, assets, fontSize, titleLines);
   const accent = COLORS[card.accent] ?? "#198754";
   const people = card.kind === "working-group" ? card.leaders : [];
   const visual = assets.visual;
