@@ -438,6 +438,26 @@ describe("Recording manifest binding", () => {
       recordPublishedRecordings(env.DB, source, [{ ...recording, mimeType: "video/webm" }], machineEnv),
     ).rejects.toThrow("approved snapshot");
   });
+  it("records an ordinary deploy build's recording under its own build and refuses a newer source", async () => {
+    const { attempt } = await machine(),
+      source = await snapshot(attempt.sourceSequence);
+    const deployEnv = () => ({ CLOUDFLARE_ENV: "production", WORKERS_CI_BUILD_UUID: crypto.randomUUID() });
+    const builds = async () =>
+      (await env.DB.prepare("SELECT build_id,grant_id FROM site_publication_recording_manifests").all()).results;
+    await recordPublishedRecordings(env.DB, source, [], deployEnv());
+    await recordPublishedRecordings(env.DB, source, [recording], {});
+    expect(await builds()).toEqual([]);
+    const first = deployEnv();
+    await recordPublishedRecordings(env.DB, source, [recording], first);
+    expect(await builds()).toEqual([{ build_id: first.WORKERS_CI_BUILD_UUID, grant_id: recording.grantId }]);
+    const raced = mutateBeforeNextBatch(env.DB, () =>
+      env.DB.prepare("UPDATE site_publication_delivery_state SET desired_sequence=desired_sequence+1 WHERE id=1").run(),
+    );
+    await expect(recordPublishedRecordings(raced, source, [recording], deployEnv())).rejects.toThrow(
+      /authorization_guards|AUTHORIZATION_CONTEXT_CHANGED/u,
+    );
+    expect(await builds()).toHaveLength(1);
+  });
   it.each(["source", "version", "material", "acquisition", "fence"])(
     "atomically refuses a %s change after extraction preflight",
     async (change) => {
@@ -477,8 +497,14 @@ describe("Recording manifest binding", () => {
       .bind(new Date().toISOString(), sourceId)
       .run();
     await expect(resolvePublishedRecordings(env.DB, source)).rejects.toThrow("authority changed");
-    await expect(recordPublishedRecordings(env.DB, source, [recording], {})).rejects.toThrow(
-      "attested native publication coordinator",
+    await expect(
+      recordPublishedRecordings(env.DB, source, [recording], {
+        CLOUDFLARE_ENV: "production",
+        WORKERS_CI_BUILD_UUID: crypto.randomUUID(),
+      }),
+    ).rejects.toThrow("authority changed");
+    expect((await env.DB.prepare("SELECT version_id FROM site_publication_recording_manifests").all()).results).toEqual(
+      [],
     );
   });
 });

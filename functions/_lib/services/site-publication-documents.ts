@@ -14,7 +14,8 @@ import { legacyAgendaDownloadSchema } from "../../../assets/shared/schemas/event
 import type { LegacyAgendaDownload } from "../../../assets/shared/schemas/event-agenda-legacy-fragments";
 import {
   assertPublicationMachineExtraction,
-  preparePublicationMachineExtractionGuard,
+  preparePublicationExtractionGuard,
+  publicationManifestBuildId,
 } from "./site-publication-machine-extraction";
 import { publicationDocumentGrantId } from "../../../assets/shared/schemas/site-publication-documents";
 
@@ -267,7 +268,10 @@ export async function resolveRetainedPublishedDocuments(db: DatabaseLike): Promi
     },
   );
 }
-/** Native extraction writes an immutable selection, activated solely by the existing build receipt. */
+/**
+ * A build writes the immutable selection it publishes, so a later withdrawal finds every grant to deny.
+ * The coordinator's build is also fenced to its attempt; an ordinary deploy build records under its own identifier.
+ */
 export async function recordPublishedDocuments(
   db: DatabaseLike,
   snapshot: SitePublicationSnapshot,
@@ -275,12 +279,10 @@ export async function recordPublishedDocuments(
   env: Record<string, string | undefined>,
 ) {
   const machine = await assertPublicationMachineExtraction(db, env);
-  if (!machine) {
-    if (documents.length && (env.CLOUDFLARE_ENV === "preview" || env.CLOUDFLARE_ENV === "production"))
-      throw new Error("Published PDF manifests require the native publication coordinator");
-    return;
-  }
-  if (snapshot.sourceSequence !== machine.sourceSequence) throw new Error("PUBLICATION_EXTRACTION_SOURCE_CHANGED");
+  const buildId = publicationManifestBuildId(machine, env);
+  if (!buildId || (!machine && !documents.length)) return;
+  if (machine && snapshot.sourceSequence !== machine.sourceSequence)
+    throw new Error("PUBLICATION_EXTRACTION_SOURCE_CHANGED");
   if (documents.length > 10000) throw new Error("Publication document inventory exceeds its bounded extraction limit");
   const { selections, repairGuards } = await resolveDocumentSelections(
     db,
@@ -301,7 +303,7 @@ export async function recordPublishedDocuments(
   const claimed = documents.map(documentIdentity).sort();
   if (JSON.stringify(selected.map(documentIdentity).sort()) !== JSON.stringify(claimed))
     throw new Error("Published PDF selection does not match the approved snapshot");
-  const statements = [preparePublicationMachineExtractionGuard(db, machine), ...repairGuards];
+  const statements = [preparePublicationExtractionGuard(db, machine, snapshot.sourceSequence), ...repairGuards];
   for (let offset = 0; offset < selections.length; offset += 100) {
     const page = selections
       .slice(offset, offset + 100)
@@ -328,12 +330,12 @@ export async function recordPublishedDocuments(
         .prepare(
           `INSERT INTO site_publication_document_manifests(build_id,snapshot_id,event_id,occurrence_id,material_id,version_id,digest,object_etag,legacy_download_json,repair_aliases_json,grant_id) SELECT ?,?,json_extract(value,'$.eventId'),json_extract(value,'$.occurrenceId'),json_extract(value,'$.materialId'),json_extract(value,'$.versionId'),json_extract(value,'$.digest'),json_extract(value,'$.objectEtag'),json_extract(value,'$.legacyDownload'),json_extract(value,'$.repairAliases'),json_extract(value,'$.grantId') FROM json_each(?) WHERE 1 ON CONFLICT(build_id,event_id,occurrence_id,material_id) DO NOTHING`,
         )
-        .bind(machine.buildId, snapshot.snapshotId, JSON.stringify(normalized.slice(offset, offset + 100))),
+        .bind(buildId, snapshot.snapshotId, JSON.stringify(normalized.slice(offset, offset + 100))),
     );
   statements.push(
     prepareAuthorizationGuard(db, {
       sql: `SELECT 1 WHERE (SELECT COUNT(*) FROM site_publication_document_manifests WHERE build_id=?)=? AND NOT EXISTS(SELECT 1 FROM site_publication_document_manifests WHERE build_id=? AND snapshot_id<>?)`,
-      bindings: [machine.buildId, documents.length, machine.buildId, snapshot.snapshotId],
+      bindings: [buildId, documents.length, buildId, snapshot.snapshotId],
     }),
   );
   await db.batch(statements);

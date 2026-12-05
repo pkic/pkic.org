@@ -185,8 +185,6 @@ export async function readPublicationSource() {
     await assertPublicationMachineExtraction(platform.env.DB, process.env);
     await recordPublishedDocuments(platform.env.DB, published, verifiedObjects, process.env);
     await recordPublishedRecordings(platform.env.DB, published, verifiedRecordings, process.env);
-    if ((verifiedObjects.length || verifiedRecordings.length) && !machine)
-      throw new Error("Published PDF projections require the attested native publication coordinator");
     for (const document of [...verifiedObjects, ...verifiedRecordings]) {
       const projection = { ...document };
       if ("legacyDownload" in projection) delete projection.legacyDownload;

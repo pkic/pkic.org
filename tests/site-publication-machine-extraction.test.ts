@@ -307,6 +307,32 @@ describe("native publication document manifest", () => {
       "PUBLICATION_EXTRACTION_AUTHORITY_CHANGED",
     );
   });
+  it("records an ordinary deploy build's selection under its own build, so a withdrawal finds it", async () => {
+    const { snapshot, documents } = await documentBuild();
+    const ordinaryBuildId = crypto.randomUUID();
+    const deployEnv = { CLOUDFLARE_ENV: "production", WORKERS_CI_BUILD_UUID: ordinaryBuildId };
+    const manifests = async () =>
+      (await env.DB.prepare("SELECT build_id,snapshot_id,grant_id FROM site_publication_document_manifests").all())
+        .results;
+    await recordPublishedDocuments(env.DB, snapshot, documents, {});
+    expect(await manifests()).toEqual([]);
+    await expect(
+      recordPublishedDocuments(env.DB, snapshot, documents, { CLOUDFLARE_ENV: "production" }),
+    ).rejects.toThrow("PUBLICATION_BUILD_IDENTIFIER_MISSING");
+    await recordPublishedDocuments(env.DB, snapshot, documents, deployEnv);
+    expect(await manifests()).toMatchObject([{ build_id: ordinaryBuildId, snapshot_id: snapshot.snapshotId }]);
+    expect((await manifests())[0]?.grant_id).toBeTruthy();
+    const raced = mutateBeforeNextBatch(env.DB, () =>
+      env.DB.prepare("UPDATE site_publication_delivery_state SET desired_sequence=desired_sequence+1 WHERE id=1").run(),
+    );
+    await expect(
+      recordPublishedDocuments(raced, snapshot, documents, {
+        ...deployEnv,
+        WORKERS_CI_BUILD_UUID: crypto.randomUUID(),
+      }),
+    ).rejects.toThrow(/authorization_guards|AUTHORIZATION_CONTEXT_CHANGED/u);
+    expect(await manifests()).toHaveLength(1);
+  });
   it.each(["receipt", "selection", "review", "version"])(
     "rolls back the manifest when its exact %s changes after preflight",
     async (change) => {
