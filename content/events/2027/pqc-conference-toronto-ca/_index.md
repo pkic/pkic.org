@@ -200,7 +200,7 @@ For architects, engineers, and operators.
 ![A full breakout room during a session in Amsterdam](/content-media/events/2027/pqc-conference-toronto-ca/photos/breakout-session.jpg)
 
 ### Breakout sessions
-Smaller rooms beside the two tracks.
+Smaller rooms beside the two tracks. Recorded, not streamed live.
 
 - Workshops and hands-on sessions
 - Deep dives on one product or problem
@@ -301,7 +301,7 @@ tickets:
         price: $695
   - name: Online
     kicker: Live and on demand
-    text: "For everyone, anywhere. Follow both tracks live and watch the recordings afterward."
+    text: "For everyone, anywhere. Follow both tracks live, and watch every recording afterward, breakout sessions included."
     price: Free
     terms: always
 {{< /tickets >}}
