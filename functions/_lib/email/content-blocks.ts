@@ -31,8 +31,10 @@ const CARD_STYLES: Record<ContentCardVariant, string> = {
   muted: "padding:20px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;",
   accent: "padding:20px;border:1px solid #e5e9ef;border-top:3px solid #198754;border-radius:8px;background:#ffffff;",
   plain: "padding:0;border:0;background:transparent;",
-  solid: "padding:20px;border:0;border-radius:8px;background:#0f5132;color:#ffffff;",
-  "solid-alt": "padding:20px;border:0;border-radius:8px;background:#20506e;color:#ffffff;",
+  // The layout colors text for a light ground, so a filled card keeps one and carries its color as a rule.
+  solid: "padding:20px;border:1px solid #e5e9ef;border-top:3px solid #0f5132;border-radius:8px;background:#ffffff;",
+  "solid-alt":
+    "padding:20px;border:1px solid #e5e9ef;border-top:3px solid #20506e;border-radius:8px;background:#ffffff;",
 };
 const ASIDE_STYLE = "margin:24px 0;padding:16px 20px;border:1px solid #e5e9ef;border-radius:8px;background:#f8fafc;";
 // Gaps are a share of the width so the cells and their spacers add up to the full row.

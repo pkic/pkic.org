@@ -83,6 +83,7 @@ function PhotoViewer({ gallery, photos }: { gallery: HTMLElement; photos: Photo[
         sources={photos.map((photo) => photo.src)}
         alts={photos.map((photo) => photo.alt)}
         label="Photos"
+        lazy
         viewportRef={viewport}
         onIndexChange={setIndex}
       />

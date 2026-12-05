@@ -65,7 +65,11 @@
     border-block-start: 2px solid;
     border-image: var(--pk-stripe) 1;
   }
-  .pkic-hero-feature__stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .pkic-hero-feature__stats > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+  }
   .pkic-hero-feature__stats dt {
     font-family: var(--pk-font-mono);
     font-size: var(--pk-text-xs);
@@ -82,13 +86,30 @@
     letter-spacing: -0.03em;
   }
   /* In this hero the sponsors follow the figures in the flow instead of overlaying the photograph. */
-  .pkic-hero-feature .pkic-hero-sponsor-band { position: static; background: none; }
-  .pkic-hero-feature > .pkic-hero-media__credit { top: var(--pk-1); bottom: auto; }
+  .pkic-hero-feature .pkic-hero-sponsor-band {
+    position: static;
+    background: none;
+  }
+  .pkic-hero-feature > .pkic-hero-media__credit {
+    top: var(--pk-1);
+    bottom: auto;
+  }
   @media (max-width: 40rem) {
-    .pkic-hero-feature__content { padding-block-start: var(--pk-7); }
-    .pkic-hero-feature__title { font-size: var(--pk-text-display-mobile); }
-    .pkic-hero-feature__lead { font-size: var(--pk-text-xl); }
-    .pkic-hero-feature__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: var(--pk-7); }
-    .pkic-hero-feature__stats dd { font-size: var(--pk-text-3xl); }
+    .pkic-hero-feature__content {
+      padding-block-start: var(--pk-7);
+    }
+    .pkic-hero-feature__title {
+      font-size: var(--pk-text-display-mobile);
+    }
+    .pkic-hero-feature__lead {
+      font-size: var(--pk-text-xl);
+    }
+    .pkic-hero-feature__stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-block-start: var(--pk-7);
+    }
+    .pkic-hero-feature__stats dd {
+      font-size: var(--pk-text-3xl);
+    }
   }
 }

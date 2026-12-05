@@ -786,7 +786,9 @@ describe("full-width content bands", () => {
       { publication: sitePublicationSnapshotSchema.parse(fixturePublication) } as never,
     );
     expect(html).not.toContain("PKICCONTENTCOMPONENT");
-    const band = html.slice(html.indexOf("pk-content-band"));
+    // The band is the outermost block, so everything up to its last closing tag is inside it.
+    const band = html.slice(html.indexOf("pk-content-band"), html.lastIndexOf("</section>"));
+    expect(html.slice(html.lastIndexOf("</section>"))).not.toMatch(/First card|stat-grid-number|pk-content-cards/);
     expect(band).toContain("First card");
     expect(band.split("stat-grid-number").length - 1).toBe(1);
     expect(band.split("pk-content-cards").length - 1).toBe(1);

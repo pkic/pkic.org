@@ -31,6 +31,16 @@ export async function renderContentPriceTable(call: ContentCall): Promise<string
   return render(<ContentPriceTable periods={periods} rows={rows} />);
 }
 
+/** The bar chart's stylesheet colors this many series. */
+const CHART_SERIES_LIMIT = 3;
+
+/** A measurement as written; an empty, boolean, or non-numeric value is not a zero. */
+function chartValue(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim()) return Number(value);
+  return Number.NaN;
+}
+
 /** `{{< bar-chart >}}`: one group of bars per item, one bar per named series. */
 export async function renderContentBarChart(call: ContentCall): Promise<string> {
   const data = objectValue(call.inner);
@@ -39,8 +49,10 @@ export async function renderContentBarChart(call: ContentCall): Promise<string> 
     label: text(group.label),
     note: group.note == null ? undefined : text(group.note),
     projected: group.projected === true,
-    values: list(group.values).map(Number),
+    values: list(group.values).map(chartValue),
   }));
+  if (series.length > CHART_SERIES_LIMIT)
+    throw new Error(`The bar chart has a color for ${CHART_SERIES_LIMIT} series; it was given ${series.length}.`);
   for (const group of groups)
     if (group.values.length !== series.length || group.values.some((value) => !Number.isFinite(value) || value < 0))
       throw new Error(`The bar chart group "${group.label}" needs one number for each of its ${series.length} series.`);

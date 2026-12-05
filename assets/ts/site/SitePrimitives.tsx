@@ -56,7 +56,9 @@ export function SiteHero({ children, hero }: { children?: ComponentChildren; her
         credit={credit}
         hero={hero}
         sponsors={hero.sponsor ? <HeroSponsors sponsor={hero.sponsor} /> : null}
-      />
+      >
+        {children}
+      </SiteHeroFeature>
     );
   if (hero.imageSrc) {
     return (

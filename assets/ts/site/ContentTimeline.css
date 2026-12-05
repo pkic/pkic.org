@@ -44,8 +44,12 @@
     padding: 0 0 var(--pk-5) var(--pk-5);
     border-inline-start: 2px solid var(--pk-line-strong);
   }
-  .pk-content-timeline__item:last-child { padding-block-end: 0; }
-  .pk-content-timeline__group[data-upcoming] .pk-content-timeline__item { border-inline-start-style: dashed; }
+  .pk-content-timeline__item:last-child {
+    padding-block-end: 0;
+  }
+  .pk-content-timeline__group[data-upcoming] .pk-content-timeline__item {
+    border-inline-start-style: dashed;
+  }
   .pk-content-timeline__date {
     position: relative;
     margin: 0 0 var(--pk-2);
@@ -69,8 +73,8 @@
   .pk-content-timeline__item[data-highlight] .pk-content-timeline__date::before {
     inline-size: 1rem;
     block-size: 1rem;
-    border-color: var(--pk-palette-orange);
-    background: var(--pk-palette-orange);
+    border-color: var(--pk-accent);
+    background: var(--pk-accent);
   }
   .pk-content-timeline__title {
     margin: 0 0 var(--pk-2);
@@ -101,7 +105,9 @@
       padding-block-end: var(--pk-4);
       border-block-end: 2px solid var(--pk-line-strong);
     }
-    .pk-content-timeline__group[data-upcoming] .pk-content-timeline__date { border-block-end-style: dashed; }
+    .pk-content-timeline__group[data-upcoming] .pk-content-timeline__date {
+      border-block-end-style: dashed;
+    }
     .pk-content-timeline__date::before {
       inset-block: auto -1px;
       inset-inline-start: 0;

@@ -10,17 +10,27 @@ import "./SiteHeroFeature.css";
  * `heroLayout: feature`; every other page keeps the centered hero.
  */
 export function SiteHeroFeature({
+  children,
   credit,
   hero,
   sponsors,
 }: {
+  /** Page-specific lines under the lead, such as a post's date and authors. */
+  children?: ComponentChildren;
   credit?: ComponentChildren;
   hero: SiteHero;
   sponsors?: ComponentChildren;
 }) {
   return (
     <div class="pk pk-on-solid pkic-hero-feature">
-      <SiteImage class="pkic-hero-feature__image" src={hero.imageSrc ?? ""} alt={hero.imageAlt ?? ""} />
+      <SiteImage
+        class="pkic-hero-feature__image"
+        src={hero.imageSrc ?? ""}
+        alt={hero.imageAlt ?? ""}
+        loading="eager"
+        fetchpriority="high"
+        sizes="100vw"
+      />
       <div class="pkic-hero-feature__scrim">
         <div class="pk-container pkic-hero-feature__content">
           {hero.eyebrow ? <p class="pkic-hero-feature__label">{hero.eyebrow}</p> : null}
@@ -30,11 +40,14 @@ export function SiteHeroFeature({
           ) : hero.description ? (
             <p class="pkic-hero-feature__lead">{hero.description}</p>
           ) : null}
-          {hero.button ? (
+          {children}
+          {hero.button || hero.secondaryButton ? (
             <div class="pk-cluster">
-              <ButtonLink href={hero.button.href} size="lg" variant="primary">
-                {hero.button.label}
-              </ButtonLink>
+              {hero.button ? (
+                <ButtonLink href={hero.button.href} size="lg" variant="primary">
+                  {hero.button.label}
+                </ButtonLink>
+              ) : null}
               {hero.secondaryButton ? (
                 <ButtonLink href={hero.secondaryButton.href} size="lg" variant="secondary">
                   {hero.secondaryButton.label}

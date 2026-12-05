@@ -13,6 +13,6 @@ We start by verifying your email address. After you register, you'll receive a c
 
 Availability and waitlists are shown for each attendance option and day below.
 
-Public registration opens on Tuesday, January 19, 2027. If you received an invitation, use the link in your email to register today. Online attendance is free for everyone; see the [in-person ticket prices](../#tickets).
+Public registration opens on Tuesday, January 19, 2027. If you received an invitation, use the link in your email to register today. Online attendance is free for everyone; see the [in-person ticket prices](../#free-online-free-in-person-if-you-register-early).
 
 {{< event-registration slug="pqc-conference-toronto-ca" >}}

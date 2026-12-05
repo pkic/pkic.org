@@ -26,8 +26,12 @@
     font-weight: 700;
     text-align: start;
   }
-  .pk-content-prices tbody tr:nth-child(3n + 2) th { background: color-mix(in oklab, var(--pk-info) 62%, var(--pk-chrome)); }
-  .pk-content-prices tbody tr:nth-child(3n + 3) th { background: var(--pk-ink-muted); }
+  .pk-content-prices tbody tr:nth-child(3n + 2) th {
+    background: color-mix(in oklab, var(--pk-info) 62%, var(--pk-chrome));
+  }
+  .pk-content-prices tbody tr:nth-child(3n + 3) th {
+    background: color-mix(in oklab, var(--pk-accent-strong) 45%, var(--pk-chrome));
+  }
   .pk-content-prices__note {
     display: block;
     font-size: var(--pk-text-xs);
@@ -46,14 +50,26 @@
   }
 
   /* A narrow page cannot hold the grid: each ticket becomes a block listing its price per period. */
-  .pk-content-prices__frame { container: content-prices / inline-size; }
+  .pk-content-prices__frame {
+    container: content-prices / inline-size;
+  }
   @container content-prices (max-width: 40rem) {
-    .pk-content-prices { display: block; min-inline-size: 0; background: transparent; }
-    .pk-content-prices thead { display: none; }
+    .pk-content-prices {
+      display: block;
+      min-inline-size: 0;
+      background: transparent;
+    }
+    .pk-content-prices thead {
+      display: none;
+    }
     .pk-content-prices tbody,
     .pk-content-prices tr,
-    .pk-content-prices tbody th { display: block; }
-    .pk-content-prices tr + tr { margin-block-start: var(--pk-4); }
+    .pk-content-prices tbody th {
+      display: block;
+    }
+    .pk-content-prices tr + tr {
+      margin-block-start: var(--pk-4);
+    }
     .pk-content-prices td {
       display: flex;
       align-items: baseline;
