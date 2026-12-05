@@ -4,6 +4,7 @@ import { Checkbox } from "../ui/Checkbox";
 import { Button } from "../ui/Button";
 import { EventFlowProgress } from "./EventFlowProgress";
 import { PROPOSAL_COMMITTEE_NOTES_COPY } from "../../shared/proposal-committee-notes-copy";
+import { PROPOSAL_ABSTRACT_COPY } from "../../shared/proposal-abstract-copy";
 
 /** Published proposal controls enhanced by the canonical proposal controller. */
 export function EventProposalForm() {
@@ -45,9 +46,9 @@ export function EventProposalForm() {
           </Field>
           <Field
             id="proposal-abstract"
-            label="Abstract"
+            label={PROPOSAL_ABSTRACT_COPY.label}
             errorSlot="proposal.abstract"
-            help="Aim for 150–500 words. The committee values clarity, novelty, and practical applicability. Avoid promotional language and product names."
+            help={`${PROPOSAL_ABSTRACT_COPY.help} ${PROPOSAL_ABSTRACT_COPY.guidance}`}
             required
           >
             {(control) => <Textarea {...control} name="abstract" rows={8} required minLength={80} maxLength={8000} />}

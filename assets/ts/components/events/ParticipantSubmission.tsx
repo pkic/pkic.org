@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { PROPOSAL_COMMITTEE_NOTES_COPY } from "../../../shared/proposal-committee-notes-copy";
+import { PROPOSAL_ABSTRACT_COPY } from "../../../shared/proposal-abstract-copy";
 import {
   proposalAccessPatchSchema,
   proposalAccessPatchResponseSchema,
@@ -227,14 +228,14 @@ export function ParticipantSubmission({
                     </Select>
                   )}
                 </Field>
-                <Field label="Abstract" {...form.of("abstract")}>
+                <Field label={PROPOSAL_ABSTRACT_COPY.label} help={PROPOSAL_ABSTRACT_COPY.help} {...form.of("abstract")}>
                   {(control) => (
                     <MarkdownEditor
                       disabled={busy}
                       variant="compact"
                       {...control}
                       name="abstract"
-                      label="Abstract"
+                      label={PROPOSAL_ABSTRACT_COPY.label}
                       initialValue={abstract}
                       onChange={setAbstract}
                     />
