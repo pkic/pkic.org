@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
+    "paths": { "cloudflare:email": ["./scripts/cloudflare-email.d.ts"] },
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,

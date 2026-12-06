@@ -81,6 +81,7 @@ module.exports = {
       path: "node_modules",
       dependencyTypes: ["npm", "npm-dev", "npm-optional", "npm-peer", "npm-bundled", "npm-no-pkg"],
     },
+    tsConfig: { fileName: "tsconfig.tools.json" },
     enhancedResolveOptions: {
       exportsFields: ["exports"],
       conditionNames: ["import", "require", "node", "browser", "default", "types"],

@@ -1,3 +1,4 @@
+import type { SendEmail } from "@cloudflare/workers-types";
 import type { LiveStage } from "../../assets/shared/schemas/live-session-room";
 import type { UserSessionTokenClaims } from "./auth/user-session-token";
 import type { LiveProgramSelection, LiveProgramSelectResult } from "../../assets/shared/schemas/live-room-program";

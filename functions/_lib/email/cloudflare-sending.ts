@@ -1,3 +1,4 @@
+import type { EmailSendResult } from "@cloudflare/workers-types";
 import { bytesToBase64 } from "../../../assets/shared/base64";
 import { AppError } from "../errors";
 import type { Env } from "../types";
