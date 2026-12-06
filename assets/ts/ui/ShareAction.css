@@ -9,6 +9,8 @@
   .pk-share-action__status {
     font-size: var(--pk-text-sm);
     color: var(--pk-ink-muted);
+    overflow-wrap: anywhere;
+    user-select: text;
   }
 
   .pk-share-action__status:empty {

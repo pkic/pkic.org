@@ -57,15 +57,16 @@ function recordingOf(url: string): SessionWatchRecording {
   if (!videoId || !/^https?:/iu.test(url)) return { kind: "link", href: url };
   const query = new URL(url).searchParams;
   const start = startSeconds(query.get("t") ?? query.get("start") ?? "");
+  const startsLater = Number.isInteger(start) && start > 0;
   const embedUrl = youtubePrivacyEmbedUrl(
     videoId,
-    Number.isInteger(start) && start > 0 ? { start: String(start), autoplay: "1" } : { autoplay: "1" },
+    startsLater ? { start: String(start), autoplay: "1" } : { autoplay: "1" },
   );
   return {
     kind: "youtube",
     videoId,
     embedUrl,
-    watchUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+    watchUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}${startsLater ? `&t=${start}s` : ""}`,
     posterUrl: `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`,
   };
 }

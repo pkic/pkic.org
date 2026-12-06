@@ -183,8 +183,8 @@ it("links the session details to the session's own page and shares that page, no
   startShareActions(root);
   share.querySelector("button")!.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const linkedin = [...document.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]')].find(
-    (item) => item.textContent === "LinkedIn",
+  const linkedin = [...document.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]')].find((item) =>
+    item.textContent?.startsWith("LinkedIn"),
   );
   expect(linkedin?.href).toContain(encodeURIComponent(`${location.origin}/events/example/sessions/first/`));
 });

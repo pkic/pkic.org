@@ -86,8 +86,9 @@ function appearanceEvents(links: PersonProfileLinks, page: PublishedPersonPage |
     });
     events.set(item.agenda.eventSlug, event);
   }
-  for (const event of events.values()) event.sessions.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  return [...events.values()];
+  // Most recent first, events and their sessions alike, as the person page lists the talks.
+  for (const event of events.values()) event.sessions.sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+  return [...events.values()].sort((a, b) => b.sessions[0]!.startsAt.localeCompare(a.sessions[0]!.startsAt));
 }
 
 function identities(links: PersonProfileLinks, person: PublishedPerson | undefined): PersonProfileIdentity[] {
@@ -134,7 +135,11 @@ export function personProfile(sources: PersonProfileSources): PersonProfile {
       null,
     imageSrc: latest?.imageSrc ?? null,
     headline: headline(publicPersonIdentities(allIdentities), latest),
-    biographyMarkdown: latest?.bioMarkdown ?? "",
+    // A contributor who never spoke still has the biography of a public identity.
+    biographyMarkdown:
+      latest?.bioMarkdown ||
+      publicPersonIdentities(allIdentities).find((identity) => identity.biography)?.biography ||
+      "",
     links: latest?.links ?? [],
     identities: allIdentities,
     events: appearanceEvents(sources.links, sources.page),

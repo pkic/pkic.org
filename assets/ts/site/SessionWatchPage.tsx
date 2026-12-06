@@ -14,7 +14,6 @@ import { ButtonLink } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
 import { Markdown } from "../ui/Markdown";
 import { IconDownload } from "../ui/MediaIcons";
-import { NEW_TAB_ATTRIBUTES } from "../ui/new-tab";
 import { ShareActionHost } from "../ui/ShareAction";
 import { AgendaSpeakerCredit } from "./AgendaSpeaker";
 import { SessionCardGrid } from "./SessionCard";
@@ -35,7 +34,7 @@ function SessionPlayer({ recording, title }: { recording: SessionWatchRecording;
   if (recording.kind === "file") {
     return (
       <div class="pk-session-player">
-        <video src={recording.src} controls playsInline preload="metadata" aria-label={`Recording: ${title}`} />
+        <video src={recording.src} controls playsInline preload="none" aria-label={`Recording: ${title}`} />
       </div>
     );
   }
@@ -50,14 +49,10 @@ function SessionPlayer({ recording, title }: { recording: SessionWatchRecording;
       {recording.kind === "youtube" ? (
         <img class="pk-session-player__poster" src={recording.posterUrl} alt="" decoding="async" />
       ) : null}
-      <a
-        class="pk-session-player__play"
-        href={href}
-        aria-label={`Play recording: ${title}`}
-        {...(recording.kind === "link" ? NEW_TAB_ATTRIBUTES : {})}
-      >
+      {/* Without the page's script the press opens the recording in a new tab; with it, a plain press plays it here. */}
+      <ExternalLink class="pk-session-player__play" href={href} external aria-label={`Play recording: ${title}`}>
         <PlayGlyph />
-      </a>
+      </ExternalLink>
     </div>
   );
 }
@@ -191,7 +186,7 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
             <ul>
               {view.speakers.map(({ speaker, personPath }) => (
                 <li key={speaker.speakerKey ?? speaker.name}>
-                  <AgendaSpeakerCredit speaker={speaker} personPath={personPath} />
+                  <AgendaSpeakerCredit speaker={speaker} personPath={personPath} detail={!personPath} />
                 </li>
               ))}
             </ul>

@@ -87,8 +87,27 @@ function Thumbnail({
       stop();
     };
   }, [deck, pageNumber]);
+  const shown = useRef(false);
   useEffect(() => {
-    if (current) button.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Keep the current page's thumbnail in view by scrolling the strip only, never the page, and not
+    // when the deck first appears.
+    const thumb = button.current;
+    const strip = thumb?.parentElement;
+    if (!current || !thumb || !strip) return;
+    if (!shown.current) {
+      shown.current = true;
+      return;
+    }
+    const vertical = strip.scrollHeight > strip.clientHeight;
+    if (vertical) {
+      const top = thumb.offsetTop; // The strip is positioned, so this is within it.
+      if (top < strip.scrollTop || top + thumb.offsetHeight > strip.scrollTop + strip.clientHeight)
+        strip.scrollTo({ top: top - (strip.clientHeight - thumb.offsetHeight) / 2 });
+    } else {
+      const left = thumb.offsetLeft;
+      if (left < strip.scrollLeft || left + thumb.offsetWidth > strip.scrollLeft + strip.clientWidth)
+        strip.scrollTo({ left: left - (strip.clientWidth - thumb.offsetWidth) / 2 });
+    }
   }, [current]);
   return (
     <button
@@ -150,8 +169,8 @@ export function SlideViewer({ href, title }: { href: string; title: string }) {
       role="group"
       aria-label={`Slides: ${title}`}
       onKeyDown={(event) => {
-        if (event.key === "ArrowRight" || event.key === "PageDown") go(page + 1);
-        else if (event.key === "ArrowLeft" || event.key === "PageUp") go(page - 1);
+        if (event.key === "ArrowRight" || event.key === "PageDown") step(page + 1);
+        else if (event.key === "ArrowLeft" || event.key === "PageUp") step(page - 1);
         else return;
         event.preventDefault();
       }}

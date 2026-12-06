@@ -26,7 +26,7 @@ function copyThroughSelection(text: string): boolean {
   field.className = "pk-sr-only";
   field.setAttribute("aria-hidden", "true");
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  document.body.append(field);
+  document.body.appendChild(field);
   try {
     field.select();
     return document.execCommand("copy");

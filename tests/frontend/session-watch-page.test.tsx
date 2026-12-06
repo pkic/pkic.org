@@ -15,6 +15,7 @@ import { socialShareLinks } from "../../assets/shared/social-share";
 import { sessionPresentationPublicUrl } from "../../assets/shared/session-presentation-public-url";
 import { sitePublicationSnapshotSchema } from "../../assets/shared/schemas/site-publication";
 import { SessionWatchPage } from "../../assets/ts/site/SessionWatchPage";
+import { NEW_TAB_HINT } from "../../assets/ts/ui/new-tab";
 import { initializeSessionWatch } from "../../assets/ts/site/session-watch";
 import { sessionSocialSubject, sessionWatchPageView } from "../../functions/_lib/services/site-session-page";
 import { metaDescription } from "../../assets/shared/markdown-plain-text";
@@ -59,7 +60,7 @@ describe("session media", () => {
     expect(video).toMatchObject({
       kind: "youtube",
       videoId: "dQw4w9WgXcQ",
-      watchUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      watchUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
     });
     expect(video?.kind === "youtube" && video.embedUrl).toMatch(
       /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?.*start=90/,
@@ -198,7 +199,15 @@ describe("session page", () => {
     await act(() => render(<SessionWatchPage view={view} />, host));
     await act(() => host.querySelector<HTMLButtonElement>(".pk-share-action button")!.click());
     const items = [...document.querySelectorAll('[role="menuitem"]')];
-    expect(items.map((item) => item.textContent)).toEqual(["Copy link", "LinkedIn", "X", "Bluesky", "Email"]);
+    // Links that open a new tab say so to screen readers.
+    expect(items.map((item) => item.textContent?.replace(` ${NEW_TAB_HINT}`, ""))).toEqual([
+      "Copy link",
+      "LinkedIn",
+      "X",
+      "Bluesky",
+      "Email",
+    ]);
+    expect(items[1]!.textContent).toContain(NEW_TAB_HINT);
     const linkedin = items[1] as HTMLAnchorElement;
     expect(linkedin.getAttribute("target")).toBe("_blank");
     expect(linkedin.href).toContain(encodeURIComponent(view.share.url));

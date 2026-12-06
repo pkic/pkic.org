@@ -94,8 +94,10 @@
     transition: transform var(--pk-dur-fast) var(--pk-ease);
   }
 
-  .pk-session-player__play:hover {
-    transform: scale(1.06);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .pk-session-player__play:hover {
+      transform: scale(1.06);
+    }
   }
 
   .pk-session-player__play:focus-visible {

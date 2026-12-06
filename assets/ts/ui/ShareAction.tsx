@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { socialShareLinks } from "../../shared/social-share";
+import { copyText } from "../shared/clipboard";
 import { IconBluesky, IconLinkedIn, IconXTwitter } from "../components/icons";
 import { Button } from "./Button";
 import { buttonClasses } from "./button-classes";
@@ -79,19 +80,19 @@ export function ShareAction({ url: address, text }: ShareActionProps) {
     setNative(nativeShareAvailable());
     return () => clearTimeout(clear.current);
   }, []);
-  const say = (message: string) => {
+  const say = (message: string, keep = false) => {
     setStatus(message);
     clearTimeout(clear.current);
-    clear.current = setTimeout(() => setStatus(""), 4000);
+    if (!keep) clear.current = setTimeout(() => setStatus(""), 4000);
   };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      say("Link copied");
-    } catch {
-      say("Couldn't copy the link. Copy it from the address bar.");
-    }
-  };
+  // When nothing reaches the clipboard, the link itself stays on screen to copy by hand: the address bar
+  // may show another page, such as the agenda this control sits on.
+  const copy = () =>
+    copyText(url, {
+      copied: "Link copied",
+      failed: `Copy this link: ${url}`,
+      notify: (message, type) => say(message, type === "error"),
+    });
   const links = socialShareLinks(url, text);
   const items: MenuItem[] = [
     { id: "copy", label: "Copy link", icon: <IconLink />, onSelect: () => void copy() },
@@ -112,8 +113,11 @@ export function ShareAction({ url: address, text }: ShareActionProps) {
         <Button
           variant="secondary"
           onClick={() => {
-            // A dismissed sheet rejects; there is nothing to report.
-            navigator.share({ title: text, url }).catch(() => undefined);
+            navigator.share({ title: text, url }).catch((error: unknown) => {
+              // A dismissed sheet rejects with AbortError; there is nothing to report.
+              if (error instanceof DOMException && error.name === "AbortError") return;
+              void copy();
+            });
           }}
         >
           <IconShare />

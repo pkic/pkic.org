@@ -107,7 +107,7 @@ export function sessionWatchPageView(
       ? {
           startAt: timing.startAt,
           date: formatDateRange(timing.startAt, timing.endAt, agenda.timeZone),
-          times: timing.endAt ? formatTimeRangeInZone(timing.startAt, timing.endAt, contractClock(agenda)) : "",
+          times: formatTimeRangeInZone(timing.startAt, timing.endAt, contractClock(agenda)),
           rooms: agendaOccurrenceRoomIds(session)
             .map((id) => agenda.rooms.find((room) => room.id === id)?.name)
             .filter((name): name is string => Boolean(name)),
