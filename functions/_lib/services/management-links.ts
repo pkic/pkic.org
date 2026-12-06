@@ -13,7 +13,9 @@ export type ManagementLink =
   | { kind: "organization-content-reviews" }
   | { kind: "membership-application"; id: string }
   | { kind: "sponsorship-list" }
-  | { kind: "sponsorship"; id: string };
+  | { kind: "sponsorship"; id: string }
+  | { kind: "event-proposal"; eventSlug: string; proposalId: string }
+  | { kind: "event-proposals-missing-slides"; eventSlug: string };
 
 function portalHashUrl(appBaseUrl: string, path: string): URL {
   const url = new URL(PORTAL_UI_PATH, appBaseUrl);
@@ -42,5 +44,16 @@ export function buildManagementLink(appBaseUrl: string, link: ManagementLink): s
       return portalHashUrl(appBaseUrl, "/sponsors").toString();
     case "sponsorship":
       return portalHashUrl(appBaseUrl, `/sponsors/${encodeURIComponent(link.id)}`).toString();
+    case "event-proposal":
+      return portalHashUrl(
+        appBaseUrl,
+        `/events/${encodeURIComponent(link.eventSlug)}/proposals/detail/${encodeURIComponent(link.proposalId)}`,
+      ).toString();
+    case "event-proposals-missing-slides":
+      return portalHashUrlWithQuery(
+        appBaseUrl,
+        `/events/${encodeURIComponent(link.eventSlug)}/proposals`,
+        new URLSearchParams({ "proposals.f.presentation": "missing", "proposals.f.status": "accepted" }),
+      ).toString();
   }
 }

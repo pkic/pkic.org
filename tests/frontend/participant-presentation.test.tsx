@@ -36,13 +36,14 @@ it.each(["submitted", "declined"] as const)("withholds presentation controls whi
   expect(host.querySelector('input[type="file"]')).toBeNull();
 });
 
-it("keeps the current download available after the upload deadline", async () => {
+it("keeps uploads and the current download available after the initial due date", async () => {
   const data = acceptedSpeaker();
   data.proposal.presentationUploaded = true;
   data.proposal.presentationDeadline = "2000-01-01T00:00:00.000Z";
   await act(() => render(<ParticipantPresentation data={data} reload={async () => {}} />, host));
-  expect(host.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
-  expect(host.textContent).toContain("The presentation upload deadline has passed.");
+  expect(host.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(false);
+  expect(host.textContent).toContain("You can still upload or replace them");
+  expect(host.textContent).toContain("cannot guarantee that a late version will be used");
   expect(host.querySelector('a[aria-label="Download current presentation"]')?.getAttribute("href")).toBe(
     `/api/v1/proposals/${data.proposal.id}/participation/presentation`,
   );

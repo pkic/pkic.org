@@ -5,6 +5,7 @@ import { z } from "zod";
 import { httpOrSameOriginUrlSchema, httpUrlSchema } from "./urls";
 import { proposalSessionTypesSchema } from "./proposal-management";
 import { eventIdSchema, slugPattern, trimmedString, utcInstantSchema } from "./api-common";
+import { eventPresentationSettingsSchema } from "../event-presentation-settings";
 import { eventDayDateSchema } from "./event-read-models";
 import {
   eventProfileKeySchema,
@@ -113,6 +114,7 @@ export const eventSettingsSchema = z.object({
   city: eventCitySchema.nullable().optional(),
   country: countryCodeSchema.nullable().optional(),
   sessionTypes: proposalSessionTypesSchema.nullable().optional(),
+  ...eventPresentationSettingsSchema.shape,
   registrationFormKey: z
     .string()
     .trim()

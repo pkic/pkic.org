@@ -3,6 +3,7 @@ import {
   groupEventDetailResponseSchema,
 } from "../../../../../../../shared/schemas/group-events";
 import { instantToDateTimeLocal, dateTimeLocalToIso } from "../../../../../../../shared/timezone";
+import { readEventPresentationSettings } from "../../../../../../../shared/event-presentation-settings";
 import { confirmEventContactClosure } from "./confirmEventContactClosure";
 import { confirmAction } from "../../../../../../components/ConfirmDialog";
 import { useContractForm } from "../../../../../../hooks/useContractForm";
@@ -31,6 +32,7 @@ import { EventScheduleFields } from "../../../../../../components/EventScheduleF
 import { EventPlaceFields } from "../../../../../../components/EventPlaceFields";
 import { EventFormLinkSelect } from "./EventFormLinkSelect";
 import { SessionTypeEditor } from "./SessionTypeEditor";
+import { PresentationPreparationFields } from "./PresentationPreparationFields";
 import { EventHeroImageField } from "./EventHeroImageField";
 import {
   eventHeroImageFormSchema,
@@ -107,6 +109,16 @@ export function GeneralTab({
   const [city, setCity] = useState(event.city ?? "");
   const [country, setCountry] = useState<string>(event.country ?? "");
   const [sessionTypes, setSessionTypes] = useState(event.sessionTypes ?? [{ label: "", requiresPresentation: true }]);
+  const initialPresentation = readEventPresentationSettings(event.settings);
+  const [presentationDeadline, setPresentationDeadline] = useState(
+    toLocalDateTime(initialPresentation.presentationDeadline, event.timezone ?? "UTC"),
+  );
+  const [presentationDigestStartsAt, setPresentationDigestStartsAt] = useState(
+    toLocalDateTime(initialPresentation.presentationDigestStartsAt, event.timezone ?? "UTC"),
+  );
+  const [presentationDigestEmail, setPresentationDigestEmail] = useState(
+    initialPresentation.presentationDigestEmail ?? "",
+  );
   const registrationLink = formLinkValue(event.settings, "event_registration");
   const proposalLink = formLinkValue(event.settings, "proposal_submission");
   const [registrationFormKey, setRegistrationFormKey] = useState(
@@ -154,6 +166,16 @@ export function GeneralTab({
     sessionTypes: sessionTypes
       .filter((sessionType) => sessionType.label.trim() || sessionType.name?.trim())
       .map((type) => ({ ...type, name: type.name?.trim() || undefined })),
+    ...(presentationDeadline !== toLocalDateTime(initialPresentation.presentationDeadline, event.timezone ?? "UTC")
+      ? { presentationDeadline: toIso(presentationDeadline) }
+      : {}),
+    ...(presentationDigestStartsAt !==
+    toLocalDateTime(initialPresentation.presentationDigestStartsAt, event.timezone ?? "UTC")
+      ? { presentationDigestStartsAt: toIso(presentationDigestStartsAt) }
+      : {}),
+    ...(presentationDigestEmail.trim() !== (initialPresentation.presentationDigestEmail ?? "")
+      ? { presentationDigestEmail: presentationDigestEmail.trim() || null }
+      : {}),
     ...(portalOwnsRegistration
       ? {}
       : { registrationFormKey: registrationFormMode === "none" ? null : registrationFormKey.trim() || null }),
@@ -163,7 +185,7 @@ export function GeneralTab({
   };
   const sectionFields =
     section === "session-types"
-      ? ["sessionTypes"]
+      ? ["sessionTypes", "presentationDeadline", "presentationDigestStartsAt", "presentationDigestEmail"]
       : section === "registration"
         ? ["visibility", "registrationPolicy", "registrationFormKey", "proposalFormKey"]
         : section === "location"
@@ -272,6 +294,10 @@ export function GeneralTab({
     setCity(event.city ?? "");
     setCountry(event.country ?? "");
     setSessionTypes(event.sessionTypes ?? [{ label: "", requiresPresentation: true }]);
+    const presentation = readEventPresentationSettings(event.settings);
+    setPresentationDeadline(toLocalDateTime(presentation.presentationDeadline, event.timezone ?? "UTC"));
+    setPresentationDigestStartsAt(toLocalDateTime(presentation.presentationDigestStartsAt, event.timezone ?? "UTC"));
+    setPresentationDigestEmail(presentation.presentationDigestEmail ?? "");
     const nextRegistrationLink = formLinkValue(event.settings, "event_registration");
     const nextProposalLink = formLinkValue(event.settings, "proposal_submission");
     setRegistrationFormKey(typeof nextRegistrationLink === "string" ? nextRegistrationLink : "");
@@ -459,20 +485,32 @@ export function GeneralTab({
           )}
 
           {section === "session-types" && (
-            <Panel>
-              <PanelHeader title="Session types" headingLevel={2}>
-                {editActions}
-              </PanelHeader>
-              <PanelBody class="pk-stack">
-                <SessionTypeEditor
-                  sessionTypes={sessionTypes}
-                  savedSessionTypes={event.sessionTypes}
-                  fieldFor={form.of}
-                  durationPath={sessionTypeDurationPath}
-                  onChange={setSessionTypes}
-                />
-              </PanelBody>
-            </Panel>
+            <>
+              <Panel>
+                <PanelHeader title="Session types" headingLevel={2}>
+                  {editActions}
+                </PanelHeader>
+                <PanelBody class="pk-stack">
+                  <SessionTypeEditor
+                    sessionTypes={sessionTypes}
+                    savedSessionTypes={event.sessionTypes}
+                    fieldFor={form.of}
+                    durationPath={sessionTypeDurationPath}
+                    onChange={setSessionTypes}
+                  />
+                </PanelBody>
+              </Panel>
+              <PresentationPreparationFields
+                timezone={timezone}
+                deadline={presentationDeadline}
+                digestStartsAt={presentationDigestStartsAt}
+                teamEmail={presentationDigestEmail}
+                fieldFor={form.of}
+                onDeadlineChange={setPresentationDeadline}
+                onDigestStartsAtChange={setPresentationDigestStartsAt}
+                onTeamEmailChange={setPresentationDigestEmail}
+              />
+            </>
           )}
 
           {section === "registration" && (

@@ -11,7 +11,7 @@ import type { ParticipantAuthority } from "../../../../../../_lib/services/parti
  * human-searchable event and proposal prefix.
  *
  * Each upload creates a new version in presentation_versions; the previous version is retained.
- * Speakers can re-upload until the deadline.
+ * Speakers can re-upload after the initial deadline; late versions are handled on a best-effort basis.
  */
 import { json } from "../../../../../../_lib/http";
 import { getSpeakerByManageToken } from "../../../../../../_lib/services/proposals";
@@ -33,6 +33,8 @@ import {
   speakerPresentationDownloadRouteSchema,
 } from "../../../../../../../assets/shared/schemas/speaker-self-service";
 import { openApiRoute } from "../../../../../../_lib/openapi/route";
+import { resolveAppBaseUrl } from "../../../../../../_lib/config";
+import { processOutboxByIdBackground } from "../../../../../../_lib/email/outbox";
 
 export async function onRequestGet(c: any, token: ParticipantAuthority): Promise<Response> {
   const { speaker, proposal } = await getSpeakerByManageToken(requestDb(c), token, requireInternalSecret(c.env));
@@ -98,7 +100,7 @@ export async function onRequestPut(c: any, authority?: ParticipantAuthority): Pr
     uploadContext,
     {
       actor: { type: "user", userId: speaker.user_id },
-      enforceDeadline: true,
+      appBaseUrl: resolveAppBaseUrl(c.env, c.req.raw),
       authority: {
         speaker: {
           id: speaker.id,
@@ -112,6 +114,9 @@ export async function onRequestPut(c: any, authority?: ParticipantAuthority): Pr
   );
 
   c.executionCtx.waitUntil(checkUploadedPresentation(c.env, uploaded.versionId));
+  if (uploaded.notificationOutboxId) {
+    c.executionCtx.waitUntil(processOutboxByIdBackground(requestDb(c), c.env, uploaded.notificationOutboxId));
+  }
   return json(speakerPresentationUploadResponseSchema.parse({ success: true }));
 }
 

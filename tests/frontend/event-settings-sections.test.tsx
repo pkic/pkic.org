@@ -61,6 +61,23 @@ it("opens session type settings read-only and saves only that section", async ()
   expect(request).toEqual({ expectedUpdatedAt: event.updatedAt, sessionTypes: event.sessionTypes });
 });
 
+it("saves the initial slide target and digest recipient through the shared event contract", async () => {
+  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response("refused", { status: 409 }));
+  vi.stubGlobal("fetch", fetcher);
+  document.body.append(host);
+  await act(() => render(<GeneralTab event={event} onUpdated={() => {}} section="session-types" />, host));
+  await beginRecordEdit(host, "Event settings actions");
+  await typeInto(controlFor(host, "Initial slides due"), "2027-10-17T23:59");
+  await typeInto(controlFor(host, "Program team email"), "contact@pkic.org");
+  await submit();
+  const body = eventSettingsUpdateSchema.parse(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)));
+  expect(body).toMatchObject({
+    presentationDeadline: "2027-10-17T23:59:00.000Z",
+    presentationDigestEmail: "contact@pkic.org",
+  });
+  expect(body).not.toHaveProperty("presentationDigestStartsAt");
+});
+
 it("uses exact group authority and the group settings endpoint for portal session type edits", async () => {
   const groupId = "20000000-0000-4000-8000-000000000001";
   const onSaved = vi.fn();

@@ -64,6 +64,21 @@ test("a manager configures a missing website CFP form and sees the saved selecti
   await expect(page.getByRole("definition").filter({ hasText: form.title })).toBeVisible();
   await page.goto(`${base}/access`);
   await expect(page.getByRole("definition").filter({ hasText: form.key })).toBeVisible();
+  await page.goto(`${base}/session-types`);
+  await page.getByRole("button", { name: "Event settings actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit settings", exact: true }).click();
+  await page.getByLabel("Initial slides due", { exact: true }).fill(fixtureDate("2026-10-17T23:59"));
+  await page.getByLabel("Program team email", { exact: true }).fill("contact@pkic.org");
+  for (const [width, height, device] of [
+    [1280, 900, "desktop"],
+    [375, 812, "phone"],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: info.outputPath(`presentation-preparation-${device}.png`), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByRole("definition").filter({ hasText: "contact@pkic.org" })).toBeVisible();
   await page.goto(`${base}/attendance-days`);
   await page.getByRole("button", { name: "Attendance days actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit attendance days", exact: true }).click();

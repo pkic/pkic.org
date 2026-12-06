@@ -4,6 +4,7 @@ import { runRsvpEnforcer } from "./rsvp-enforcer";
 import { runWaitlistPromotionCycle } from "./registrations/waitlist-promotions";
 import { processPendingStorageDeletions, type StorageDeletionResult } from "./storage-deletion-outbox";
 import { queueOrganizationContentReviewDigests } from "./organization-content";
+import { queuePresentationMissingDigests } from "./presentation-missing-digest";
 import type { Env } from "../types";
 import type { D1QueryBudget } from "../db/query-budget";
 
@@ -246,6 +247,14 @@ export async function runScheduledDueWork(
     );
     if (notificationLimit > 0) {
       await queueOrganizationContentReviewDigests(env.DB, resolveAppBaseUrl(env), notificationLimit);
+    }
+    const presentationDigestBudget = invocationBudget?.d1QueryBudget?.remainingQueries() ?? Number.POSITIVE_INFINITY;
+    if (presentationDigestBudget > REVIEW_DIGEST_D1_RESERVE) {
+      await queuePresentationMissingDigests(
+        env.DB,
+        config.appBaseUrl,
+        Math.min(5, Math.floor((presentationDigestBudget - REVIEW_DIGEST_D1_RESERVE - 1) / 2)),
+      );
     }
     const storageDeletionPass = await processPendingStorageDeletions(env.DB, env, config.scheduledStorageDeletionLimit);
     const durationMs = Date.now() - passStartedAt;

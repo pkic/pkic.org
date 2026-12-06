@@ -4,6 +4,7 @@ import { prepareAuthorizationGuard } from "../db/authorization-guard";
 import { first } from "../db/queries";
 import { AppError } from "../errors";
 import type { AuthAdmin, DatabaseLike, StatementLike } from "../types";
+import { eventCommunicationSettingsSql } from "./events/communication-settings";
 
 export interface PresentationProposalContext {
   id: string;
@@ -12,6 +13,9 @@ export interface PresentationProposalContext {
   updated_at: string;
   title: string;
   event_slug: string;
+  event_name: string;
+  event_timezone: string;
+  event_settings_json: string;
   presentation_deadline: string | null;
 }
 
@@ -31,7 +35,9 @@ export async function getPresentationProposalContext(
 ): Promise<PresentationProposalContext> {
   const proposal = await first<PresentationProposalContext>(
     db,
-    `SELECT sp.id, sp.event_id, sp.status, sp.updated_at, sp.title, sp.presentation_deadline, e.slug AS event_slug
+    `SELECT sp.id, sp.event_id, sp.status, sp.updated_at, sp.title, sp.presentation_deadline,
+            e.slug AS event_slug, e.name AS event_name, e.timezone AS event_timezone,
+            ${eventCommunicationSettingsSql("e.settings_json")} AS event_settings_json
      FROM session_proposals sp
      JOIN events e ON e.id = sp.event_id
      WHERE sp.id = ? AND sp.deleted_at IS NULL`,

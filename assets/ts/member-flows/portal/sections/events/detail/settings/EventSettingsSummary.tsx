@@ -10,7 +10,8 @@ import {
   EVENT_VISIBILITY_LABELS,
 } from "../../../../../../../shared/schemas/event-series";
 import { formatNumber } from "../../../../../../../shared/format-number";
-import { formatDateTimeInZone } from "../../../../../../../shared/format-date";
+import { formatDateTimeInZone, formatDateTimeWithSchedule } from "../../../../../../../shared/format-date";
+import { readEventPresentationSettings } from "../../../../../../../shared/event-presentation-settings";
 import { Alert } from "../../../../../../ui/Alert";
 import { countryName } from "../../../../../../../shared/countries";
 import { eventPlaceNeeded } from "../../../../../../../shared/event-place";
@@ -38,6 +39,7 @@ export function EventSettingsSummary({
   const zone = eventClock({ ...event, timezone: event.timezone ?? "UTC" });
   const date = (value: string | null | undefined) => (value ? formatDateTimeInZone(value, zone) : "Not scheduled");
   const formLabel = (key: string | null | undefined) => (key === null ? "No form" : (key ?? "Default form"));
+  const presentation = readEventPresentationSettings(event.settings);
   return (
     <div class="pk-stack">
       {!canEdit && (
@@ -87,50 +89,76 @@ export function EventSettingsSummary({
         </Panel>
       )}
       {section === "session-types" && (
-        <Panel>
-          <PanelHeader title="Session types" headingLevel={2}>
-            {actions}
-          </PanelHeader>
-          <PanelBody>
-            <DataTable
-              caption="Session types"
-              rows={event.sessionTypes ?? []}
-              rowKey={(type) => type.label}
-              empty="No session types configured."
-              narrowLayout="columns"
-              columns={[
-                {
-                  id: "name",
-                  header: "Name",
-                  width: "primary",
-                  cell: (type) => <span class="pk-table__wrap">{sessionTypeName(type)}</span>,
-                },
-                {
-                  id: "duration",
-                  header: "Minutes",
-                  align: "end",
-                  width: "fit",
-                  cell: (type) => (type.durationMinutes === undefined ? null : formatNumber(type.durationMinutes)),
-                },
-                {
-                  id: "presentation",
-                  header: "Presentation required",
-                  headerIcon: <IconPresentation />,
-                  width: "fit",
-                  align: "center",
-                  cell: (type) =>
-                    type.requiresPresentation ? (
-                      <span class="pk-table__icon" role="img" aria-label="Required">
-                        <IconCheckmark />
-                      </span>
-                    ) : (
-                      <span class="pk-sr-only">Not required</span>
-                    ),
-                },
-              ]}
-            />
-          </PanelBody>
-        </Panel>
+        <>
+          <Panel>
+            <PanelHeader title="Session types" headingLevel={2}>
+              {actions}
+            </PanelHeader>
+            <PanelBody>
+              <DataTable
+                caption="Session types"
+                rows={event.sessionTypes ?? []}
+                rowKey={(type) => type.label}
+                empty="No session types configured."
+                narrowLayout="columns"
+                columns={[
+                  {
+                    id: "name",
+                    header: "Name",
+                    width: "primary",
+                    cell: (type) => <span class="pk-table__wrap">{sessionTypeName(type)}</span>,
+                  },
+                  {
+                    id: "duration",
+                    header: "Minutes",
+                    align: "end",
+                    width: "fit",
+                    cell: (type) => (type.durationMinutes === undefined ? null : formatNumber(type.durationMinutes)),
+                  },
+                  {
+                    id: "presentation",
+                    header: "Presentation required",
+                    headerIcon: <IconPresentation />,
+                    width: "fit",
+                    align: "center",
+                    cell: (type) =>
+                      type.requiresPresentation ? (
+                        <span class="pk-table__icon" role="img" aria-label="Required">
+                          <IconCheckmark />
+                        </span>
+                      ) : (
+                        <span class="pk-sr-only">Not required</span>
+                      ),
+                  },
+                ]}
+              />
+            </PanelBody>
+          </Panel>
+          <Panel>
+            <PanelHeader title="Presentation preparation" headingLevel={2} />
+            <PanelBody>
+              <DescriptionList
+                items={[
+                  {
+                    term: "Initial slides due",
+                    value: presentation.presentationDeadline
+                      ? formatDateTimeWithSchedule(presentation.presentationDeadline, zone)
+                      : "Not set",
+                  },
+                  {
+                    term: "Committee digest starts",
+                    value: presentation.presentationDigestStartsAt
+                      ? formatDateTimeWithSchedule(presentation.presentationDigestStartsAt, zone)
+                      : presentation.presentationDeadline
+                        ? "On the slide due date"
+                        : "Not set",
+                  },
+                  { term: "Program team email", value: presentation.presentationDigestEmail ?? "Not set" },
+                ]}
+              />
+            </PanelBody>
+          </Panel>
+        </>
       )}
       {section === "registration" && (
         <Panel>

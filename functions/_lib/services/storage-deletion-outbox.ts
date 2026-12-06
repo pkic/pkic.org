@@ -171,7 +171,7 @@ export async function withStorageUploadCompensation(input: {
   bucketName: StorageBucketName;
   objectKey: string;
   upload: () => Promise<unknown>;
-  prepareCommitStatements: () => StatementLike[];
+  prepareCommitStatements: () => StatementLike[] | Promise<StatementLike[]>;
   gracePeriodMs?: number;
 }): Promise<D1StatementResult[]> {
   await registerStorageUploadCompensation(input.db, input.objectKey, input.bucketName, input.gracePeriodMs);
@@ -179,7 +179,7 @@ export async function withStorageUploadCompensation(input: {
   try {
     await input.upload();
     return await input.db.batch([
-      ...input.prepareCommitStatements(),
+      ...(await input.prepareCommitStatements()),
       prepareStorageUploadCommitGuard(input.db, input.objectKey, input.bucketName),
     ]);
   } catch (error) {

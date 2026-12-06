@@ -1,7 +1,8 @@
 import { buildEventEmailVariables } from "../../email/event-email-variables";
+import { effectivePresentationDeadline } from "../../../../assets/shared/event-presentation-settings";
 import type { ProposalDecisionStatus } from "../../../../assets/shared/schemas/proposal-status";
 import { first } from "../../db/queries";
-import { emailMarkdownText, emailPlainText } from "../../email/plain-text";
+import { emailInstant, emailMarkdownText, emailPlainText } from "../../email/plain-text";
 import { AppError } from "../../errors";
 import type { AuthAdmin, DatabaseLike } from "../../types";
 import { speakerParticipationPageUrl } from "../frontend-links";
@@ -10,6 +11,7 @@ import { eventSessionTypeRequiresPresentation } from "../event-presentation";
 import type { ProposalDecisionEmailMessage, ProposalDecisionEmailPlan } from "./types";
 import { assertProposalDecisionStateAllowed, assertProposalFinalizeAccess } from "./context";
 import { snapshotProposalDecisionSpeaker } from "./snapshot";
+import { parseJsonSafe } from "../../utils/json";
 
 interface EventEmailSource {
   id: string;
@@ -17,6 +19,7 @@ interface EventEmailSource {
   slug: string;
   base_path: string | null;
   starts_at: string | null;
+  timezone: string;
   settings_json: string;
 }
 
@@ -58,7 +61,7 @@ export async function buildProposalDecisionEmailPlan(
 
   const event = await first<EventEmailSource>(
     db,
-    "SELECT id, name, slug, base_path, starts_at, settings_json FROM events WHERE id = ?",
+    "SELECT id, name, slug, base_path, starts_at, timezone, settings_json FROM events WHERE id = ?",
     [proposal.event_id],
   );
   if (!event) throw new AppError(409, "PROPOSAL_EVENT_NOT_FOUND", "The proposal event no longer exists");
@@ -68,6 +71,10 @@ export async function buildProposalDecisionEmailPlan(
   const presentationReminderUserIds = new Set<string>();
   const proposalManageUrl = await options.resolveProposalManageUrl(event, proposal.id);
   const requiresPresentation = eventSessionTypeRequiresPresentation(event.settings_json, proposal.proposal_type);
+  const presentationDueAt = effectivePresentationDeadline(
+    payload.presentationDeadline ?? proposal.presentation_deadline,
+    parseJsonSafe(event.settings_json, {}),
+  );
 
   for (const speaker of speakers) {
     if (speaker.user_id === proposal.proposer_user_id) {
@@ -133,7 +140,8 @@ export async function buildProposalDecisionEmailPlan(
         firstName: emailPlainText(speaker.first_name ?? ""),
         proposalTitle: emailPlainText(proposal.title),
         uploadUrl: manageUrl,
-        deadline: payload.presentationDeadline ?? proposal.presentation_deadline ?? "",
+        deadline: presentationDueAt ? emailInstant(presentationDueAt, event.timezone) : "",
+        isOverdue: presentationDueAt ? Date.parse(presentationDueAt) < Date.now() : false,
       },
     });
     presentationReminderUserIds.add(speaker.user_id);

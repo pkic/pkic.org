@@ -418,7 +418,7 @@ Want your organization to make a bigger impact? Sponsors help keep our events op
     key: "partial_speaker_confirmation_note",
     subjectTemplate: null,
     contentType: "markdown",
-    content: `Confirming as a speaker doesn't mean the proposal is accepted. The program committee decides that, and the schedule, separately.
+    content: `Your speaker response records your participation only. The program committee's decision is separate; a speaker response does not put a session on the conference program.
 `,
   },
   // ─────────────────────────────────────────────────────────────────────────
@@ -773,18 +773,18 @@ Join security experts, researchers, and industry leaders to explore the latest d
   // ─────────────────────────────────────────────────────────────────────────
   {
     key: "speaker_invite",
-    subjectTemplate: `{{#if isReminder}}{{#if lte daysUntilExpiry "2"}}Last call to speak at {{eventName}}{{else}}Opportunity to speak at {{eventName}}{{/if}}{{else}}Invitation to speak at {{eventName}}{{/if}}`,
+    subjectTemplate: `{{#if isReminder}}{{#if lte daysUntilExpiry "2"}}Last chance to propose a session for {{eventName}}{{else}}Still considering a proposal for {{eventName}}?{{/if}}{{else}}Invitation to propose a session for {{eventName}}{{/if}}`,
     content: `{{> greeting}}
 
 {{#if isReminder}}
-<div class="notice notice-warning">A quick follow-up on your speaker invitation for <strong>{{eventName}}</strong>.{{#if daysUntilExpiry}}{{#if lte daysUntilExpiry "2"}} This opportunity closes in {{daysUntilExpiry}} day(s).{{else}} We'd be excited to feature your perspective in this program.{{/if}}{{/if}}</div>
+<div class="notice notice-warning">A quick follow-up on your invitation to submit a proposal for <strong>{{eventName}}</strong>.{{#if daysUntilExpiry}}{{#if lte daysUntilExpiry "2"}} This opportunity closes in {{daysUntilExpiry}} day(s).{{else}} We'd welcome your perspective for program committee review.{{/if}}{{/if}}</div>
 {{/if}}
 
-{{#if inviterName}}You have been personally nominated by **{{inviterName}}** to speak at **{{eventName}}**, organized by the [PKI Consortium]({{brandBaseUrl}}).{{else}}We would be honored to have you present at **{{eventName}}**, organized by the [PKI Consortium]({{brandBaseUrl}}).{{/if}}
+{{#if inviterName}}**{{inviterName}}** nominated you to submit a speaker proposal for **{{eventName}}**, organized by the [PKI Consortium]({{brandBaseUrl}}).{{else}}We invite you to submit a speaker proposal for **{{eventName}}**, organized by the [PKI Consortium]({{brandBaseUrl}}).{{/if}}
 
-Your expertise would be a valuable addition to the program, and we invite you to submit a proposal for a session, workshop, or roundtable.
+Your experience could make a valuable session proposal. We invite you to submit an idea for a session, workshop, or roundtable. The program committee will review it before deciding what joins the program.
 
-{{#if isReminder}}If this topic matters to you, don't miss the chance to help shape the conversation on stage.{{/if}}
+{{#if isReminder}}If this topic matters to you, please send us your proposal for review.{{/if}}
 
 :::button
 [Submit a proposal →]({{proposalUrl}})
@@ -860,7 +860,7 @@ Thank you for helping us make room for everyone.
     subjectTemplate: "Proposal received: {{proposalTitle}}",
     content: `{{> greeting}}
 
-Thank you for submitting a proposal to **{{eventName}}**. We received it, and the program committee will start reviewing proposals soon.
+We received your proposal for **{{eventName}}**. It is awaiting program committee review. The committee has not made an acceptance decision, and the session is not yet on the conference program. We will email you when a decision is made.
 
 ---
 
@@ -943,12 +943,12 @@ This link is personal and manages only your own speaker profile.
   },
   {
     key: "proposal_speaker_confirmed_by_organizer",
-    subjectTemplate: "You're confirmed as a speaker — {{eventName}}",
+    subjectTemplate: "Your speaker participation was confirmed — {{eventName}}",
     contentType: "markdown",
     messageType: "transactional",
     content: `Hello,
 
-An organizer confirmed, on your behalf, that you will speak on **{{proposalTitle}}** at **{{eventName}}**.
+An organizer confirmed, on your behalf, your willingness to speak on the proposal **{{proposalTitle}}** for **{{eventName}}**.
 
 You speak as **{{speakerName}}**{{#if organizationName}}, {{organizationName}}{{else}}, on your own behalf{{/if}}.
 
@@ -1103,7 +1103,7 @@ Thank you for your interest in contributing to **{{eventName}}**.
 {{speakerLineupText}}
 {{/if}}
 
-Please review the proposal and **let us know whether you will speak**. We'll also ask you to check your speaker profile (bio and headshot), so we can promote the session.
+Please review the proposal and **let us know whether you are willing to speak**. We'll also ask you to check your speaker profile (bio and headshot). Your response concerns your participation; the program committee's decision about the proposal is separate.
 
 {{> speaker_confirmation_note}}
 
@@ -1183,26 +1183,26 @@ You can update your profile at any time before the event.
   // ─────────────────────────────────────────────────────────────────────────
   {
     key: "presentation_upload_request",
-    subjectTemplate: `{{#if isReminder}}{{#if lte daysUntilDeadline "1"}}Final call: upload your presentation today — {{eventName}}{{else}}{{#if lte daysUntilDeadline "3"}}Urgent: upload your presentation — {{eventName}}{{else}}Reminder: upload your presentation — {{eventName}}{{/if}}{{/if}}{{else}}Upload your presentation — {{eventName}}{{/if}}`,
+    subjectTemplate: `{{#if isOverdue}}Slides overdue: please upload your presentation — {{eventName}}{{else}}{{#if isReminder}}Reminder: upload your presentation — {{eventName}}{{else}}Upload your presentation — {{eventName}}{{/if}}{{/if}}`,
     content: `{{> greeting}}
 
 {{#if isReminder}}
-<div class="notice notice-warning">We still need your slides for <strong>{{proposalTitle}}</strong>.{{#if daysUntilDeadline}} {{#if lte daysUntilDeadline "3"}}Only {{daysUntilDeadline}} day(s) left.{{/if}}{{/if}}</div>
+<div class="notice notice-warning">We still need your slides for <strong>{{proposalTitle}}</strong>.</div>
 {{/if}}
 
 We're looking forward to your session **{{proposalTitle}}** at **{{eventName}}**!
 
-Please upload your slides by the deadline below, so we can prepare the AV setup and program materials.
+Please upload your slides{{#if deadline}} by the initial due date below{{/if}} so we can prepare the AV setup and program materials.
 
-{{#if deadline}}<div class="notice notice-warning">&#128197; <strong>Upload deadline: {{deadline}}</strong></div>{{/if}}
+{{#if deadline}}<div class="notice notice-warning">&#128197; <strong>Initial slides due: {{deadline}}</strong></div>{{/if}}
 
-**Accepted formats:** PDF, PPTX, PPT, PPTM, ODP (max 200 MB)
+{{#if isOverdue}}You can still upload or replace your slides. We cannot guarantee that a late version will be used during your session. Please [contact the program team](mailto:{{contactEmail}}) if you upload after the due date.{{else}}You can replace your file after the initial due date too. Late versions are handled on a best-effort basis; please contact the program team when you upload one.{{/if}}
+
+**Accepted formats:** PDF, PPTX, PPT, PPTM, ODP (max 100 MB)
 
 :::button
 [Upload my presentation →]({{uploadUrl}})
 :::
-
-You can replace your file at any time before the deadline.
 
 If you have any questions, please [contact us](mailto:{{contactEmail}}).
 
@@ -1224,9 +1224,11 @@ If you have any questions, please [contact us](mailto:{{contactEmail}}).
 
 We haven't received your slides for **{{proposalTitle}}** at **{{eventName}}** yet.
 
-{{#if daysRemaining}}<div class="notice notice-warning">&#9201; <strong>{{daysRemaining}} {{#if eq daysRemaining "1"}}day{{else}}days{{/if}} remaining</strong> — deadline: {{deadline}}</div>{{else}}{{#if deadline}}<div class="notice notice-danger">&#128680; <strong>Deadline: {{deadline}}</strong>. Please upload your slides as soon as you can.</div>{{/if}}{{/if}}
+{{#if daysRemaining}}<div class="notice notice-warning">&#9201; <strong>{{daysRemaining}} {{#if eq daysRemaining "1"}}day{{else}}days{{/if}} remaining</strong> — initial slides due: {{deadline}}</div>{{else}}{{#if deadline}}<div class="notice notice-warning"><strong>Initial slides due: {{deadline}}</strong>. Please upload your slides as soon as you can.</div>{{/if}}{{/if}}
 
-**Accepted formats:** PDF, PPTX, PPT, PPTM, ODP (max 200 MB)
+You can still upload or replace your slides after the initial due date. We cannot guarantee that a late version will be used during your session; please contact the program team if you upload late.
+
+**Accepted formats:** PDF, PPTX, PPT, PPTM, ODP (max 100 MB)
 
 :::button
 [Upload my presentation →]({{uploadUrl}})

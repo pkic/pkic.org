@@ -40,7 +40,7 @@ import { acceptConfirmDialog } from "./helpers/confirm-dialog";
 import { clientIpForIdentity, declinePasskeyOffer, openEmailSignIn, signInToPortal } from "./helpers/portal-auth";
 import { eventInvitePreviewResponseSchema } from "../../assets/shared/schemas/event-invite-bulk";
 import { eventAttendeeInvitesListResponseSchema } from "../../assets/shared/schemas/event-invites";
-import { submitProposal, inviteCoSpeaker, decideProposal, PROPOSAL_EVENT_SLUG } from "./helpers/proposals";
+import { submitProposal, inviteCoSpeaker, PROPOSAL_EVENT_SLUG } from "./helpers/proposals";
 import { registerInBrowser } from "./helpers/registration";
 import { completeIndependentCapacityDisclosure } from "./helpers/independent-capacity";
 
@@ -1274,8 +1274,17 @@ test("a speaker reopens accepted terms and manages a presentation from its own p
       ),
     ).toBeVisible();
     await expect(speaker.getByLabel("Presentation file", { exact: true })).toHaveCount(0);
-    expect(await decideProposal(page, proposal.proposalId, "accepted")).toBe(200);
+    const accepted = await page.request.post(`/api/v1/proposals/${proposal.proposalId}/decisions`, {
+      data: {
+        finalStatus: "accepted",
+        decisionNote: "Decided by a browser journey.",
+        presentationDeadline: new Date(Date.now() - 86_400_000).toISOString(),
+      },
+    });
+    expect(accepted.status(), await accepted.text()).toBe(200);
     await speaker.reload();
+    await expect(speaker.getByText("Your slides are overdue.", { exact: false })).toBeVisible();
+    await expect(speaker.getByLabel("Presentation file", { exact: true })).toBeEnabled();
     const file = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF");
     // Declining the disclaimer must allow the same file to be selected again.
     await uploadThroughControl(speaker, speaker.getByLabel("Presentation file", { exact: true }), {
@@ -1312,6 +1321,12 @@ test("a speaker reopens accepted terms and manages a presentation from its own p
       await speaker.setViewportSize({ width, height: 900 });
       await speaker.screenshot({ path: info.outputPath(`proposal-presentations-${width}.png`), fullPage: true });
     }
+    await Promise.all([
+      speaker.waitForEvent("filechooser"),
+      speaker.getByLabel("Presentation file", { exact: true }).click(),
+    ]);
+    await speaker.screenshot({ path: info.outputPath("proposal-presentations-phone-upload-control.png") });
+    await speaker.setViewportSize({ width: 1280, height: 900 });
     await tabs.getByRole("link", { name: "Speaker profile", exact: true }).click();
     await expect(speaker.getByLabel("Presentation file", { exact: true })).toHaveCount(0);
     await speaker.screenshot({ path: info.outputPath("saved-speaker-terms-phone.png"), fullPage: true });
