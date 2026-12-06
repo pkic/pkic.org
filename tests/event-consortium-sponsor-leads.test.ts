@@ -69,9 +69,11 @@ async function admitTier(eventId: string, tier = "Titanium") {
 }
 
 /** A registered attendee who agreed to sponsor data sharing, with a badge to scan. */
-async function consentingAttendee(eventId: string) {
+async function consentingAttendee(eventId: string, firstName = "Alex", lastName = "Example") {
   const attendeeId = await insertUser(env.DB, `lead-${crypto.randomUUID()}@synthetic.test`);
-  await env.DB.prepare("UPDATE users SET first_name='Alex',last_name='Example' WHERE id=?").bind(attendeeId).run();
+  await env.DB.prepare("UPDATE users SET first_name=?,last_name=? WHERE id=?")
+    .bind(firstName, lastName, attendeeId)
+    .run();
   const registrationId = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO registrations(id,event_id,user_id,status,source_type,manage_link_secret,created_at,updated_at) VALUES(?,?,?,'registered','test',?,?,?)",
@@ -312,11 +314,19 @@ describe("consortium sponsor lead boundaries", () => {
     await admitTier(eventId);
     const scanner = await sessionFor(representative);
     expect(
-      (await capture(sponsorId, representative.userId, scanner, await consentingAttendee(eventId))).response.status,
+      (await capture(sponsorId, representative.userId, scanner, await consentingAttendee(eventId, "Alex"))).response
+        .status,
     ).toBe(200);
     expect(
-      (await capture(sponsorId, representative.userId, scanner, await consentingAttendee(laterEventId), "pqc-2027"))
-        .response.status,
+      (
+        await capture(
+          sponsorId,
+          representative.userId,
+          scanner,
+          await consentingAttendee(laterEventId, "Bailey"),
+          "pqc-2027",
+        )
+      ).response.status,
     ).toBe(200);
 
     const marketingUserId = await insertUser(env.DB, "marketing@synthetic.test");
@@ -330,13 +340,18 @@ describe("consortium sponsor lead boundaries", () => {
         .run();
     }
 
-    for (const slug of ["pqc-2026", "pqc-2027"]) {
+    for (const [slug, expectedName, otherName] of [
+      ["pqc-2026", "Alex Example", "Bailey Example"],
+      ["pqc-2027", "Bailey Example", "Alex Example"],
+    ]) {
       const leads = await call(`/${slug}/sponsors/${sponsorId}/leads`, marketing);
       expect(leads.status, await leads.clone().text()).toBe(200);
-      expect(sponsorLeadListSchema.parse(await leads.json()).leads).toHaveLength(1);
+      expect(sponsorLeadListSchema.parse(await leads.json()).leads.map((lead) => lead.name)).toEqual([expectedName]);
       const exportResponse = await call(`/${slug}/sponsors/${sponsorId}/leads.csv`, marketing);
       expect(exportResponse.status, await exportResponse.clone().text()).toBe(200);
-      expect(await exportResponse.text()).toContain("Alex Example");
+      const csv = await exportResponse.text();
+      expect(csv).toContain(expectedName);
+      expect(csv).not.toContain(otherName);
     }
   });
 });

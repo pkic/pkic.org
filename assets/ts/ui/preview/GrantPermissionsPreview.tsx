@@ -1,6 +1,7 @@
 /** Gallery specimen: the permissions of an access grant, picked in the role editor's own matrix. */
 import { useState } from "preact/hooks";
 import type { Permission } from "../../../shared/schemas/permissions";
+import type { CollectionLoader } from "../../hooks/useServerCollection";
 import { RolePermissions } from "../../member-flows/portal/sections/access-control/roles/RolePermissions";
 import { TargetPicker, type PickedTarget } from "../../member-flows/portal/sections/access-control/TargetPicker";
 
@@ -23,9 +24,25 @@ export const grantPermissionsSection = {
   render: () => <GrantPermissions />,
 };
 
+const loadGrantTargets: CollectionLoader = async (_url, _signal, schema) =>
+  schema.parse({
+    targets: [
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        type: "event_sponsor",
+        name: "Northstar Trust Association — consortium sponsor",
+      },
+    ],
+    page: { limit: 25, offset: 0, total: 1, hasMore: false },
+  });
+
 function GrantTarget() {
   const [target, setTarget] = useState<PickedTarget>({ targetType: "event_sponsor", targetId: null });
-  return <TargetPicker value={target} onChange={setTarget} />;
+  return (
+    <div data-gallery-open>
+      <TargetPicker value={target} onChange={setTarget} load={loadGrantTargets} />
+    </div>
+  );
 }
 
 export const grantTargetSection = {

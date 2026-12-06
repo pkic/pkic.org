@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { authorizationContextTypeSchema } from "../../../../../shared/schemas/access-control";
 import { ServerSearchSelect } from "../../../../components/ServerSearchSelect";
+import type { CollectionLoader } from "../../../../hooks/useServerCollection";
 import { Field } from "../../../../ui/Field";
 import { Select } from "../../../../ui/TextControl";
 import { permissionTargetCatalog } from "./catalogs";
@@ -34,10 +35,12 @@ export function TargetPicker({
   value,
   onChange,
   disabled,
+  load,
 }: {
   value: PickedTarget;
   onChange: (target: PickedTarget) => void;
   disabled?: boolean;
+  load?: CollectionLoader;
 }) {
   // Read once, so the narrowing survives into the Field's render callback.
   const targetType = value.targetType;
@@ -75,6 +78,7 @@ export function TargetPicker({
               // and page do not carry over into a different catalog.
               key={targetType}
               catalog={permissionTargetCatalog(targetType)}
+              load={load}
               value={value.targetId}
               disabled={disabled}
               placeholder={`Select ${TARGET_LABELS[targetType].toLowerCase()}…`}
