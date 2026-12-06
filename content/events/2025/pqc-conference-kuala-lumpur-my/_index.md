@@ -30,7 +30,6 @@ params:
 data:
   name: Post-Quantum Cryptography Conference
   timezone: Asia/Kuala_Lumpur
-  attendanceMode: https://schema.org/MixedEventAttendanceMode
 
   # Locations with sessions in parallel -----------------------------------------
   locations:
