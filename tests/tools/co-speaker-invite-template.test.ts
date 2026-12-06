@@ -30,7 +30,9 @@ describe("co-speaker invitation template", () => {
     expect(rendered).toContain("**Post-Quantum Migration Strategies**");
     expect(rendered).toContain("A practical guide to migrating enterprise PKI.");
     expect(rendered).toMatch(/willing to speak/i);
-    expect(rendered).toMatch(/speaker response.*program committee.*decision/is);
+    expect(rendered).toMatch(/speaker response.*participation only/i);
+    expect(rendered).toMatch(/program committee.*decision is separate/i);
+    expect(rendered).toMatch(/does not put.*conference program/i);
     expect(rendered).toContain("An organizer then reviews your response");
     expect(rendered).toContain("Review and respond");
     expect(rendered).toContain(

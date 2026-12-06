@@ -22,7 +22,9 @@ describe("speaker response decision emails", () => {
     );
     expect(body).toContain(recipientIsSpeaker ? "View your participation" : "Review the proposal");
     expect(body).not.toContain("confirmed speaking");
-    expect(body).toMatch(/speaker response.*program committee.*decision/is);
+    expect(body).toMatch(/speaker response.*participation only/i);
+    expect(body).toMatch(/program committee.*decision is separate/i);
+    expect(body).toMatch(/does not put.*conference program/i);
   });
   it("addresses the speaker directly when rejecting participation", () => {
     const body = compileSeededBody(template.content, { ...variables, rejected: true, recipientIsSpeaker: true });
