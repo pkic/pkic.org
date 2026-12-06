@@ -40,7 +40,7 @@ params:
       label: Countries expected
     - number: 3 days
       label: Free online, always
-  heroTitle: Post-Quantum Cryptography Conference
+  heroTitle: Post-Quantum Cryptography Conference 2027
 
 data:
   name: Post-Quantum Cryptography Conference
