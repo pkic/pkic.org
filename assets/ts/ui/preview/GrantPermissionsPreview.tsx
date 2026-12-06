@@ -2,6 +2,7 @@
 import { useState } from "preact/hooks";
 import type { Permission } from "../../../shared/schemas/permissions";
 import { RolePermissions } from "../../member-flows/portal/sections/access-control/roles/RolePermissions";
+import { TargetPicker, type PickedTarget } from "../../member-flows/portal/sections/access-control/TargetPicker";
 
 function GrantPermissions() {
   const [selected, setSelected] = useState<ReadonlySet<Permission>>(new Set<Permission>(["events:read", "users:read"]));
@@ -20,4 +21,15 @@ export const grantPermissionsSection = {
   id: "grant-permissions",
   title: "Access grant: permissions",
   render: () => <GrantPermissions />,
+};
+
+function GrantTarget() {
+  const [target, setTarget] = useState<PickedTarget>({ targetType: "event_sponsor", targetId: null });
+  return <TargetPicker value={target} onChange={setTarget} />;
+}
+
+export const grantTargetSection = {
+  id: "grant-target",
+  title: "Access grant: sponsor target",
+  render: () => <GrantTarget />,
 };

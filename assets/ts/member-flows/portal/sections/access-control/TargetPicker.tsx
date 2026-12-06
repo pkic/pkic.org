@@ -26,7 +26,7 @@ export const TARGET_LABELS: Record<TargetType, string> = {
   event: "Event",
   group: "Group",
   organization: "Organization",
-  event_sponsor: "Event sponsor",
+  event_sponsor: "Sponsor",
 };
 
 /** Resource-target picker for permission grants and user-role assignments. */

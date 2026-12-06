@@ -303,6 +303,42 @@ describe("consortium sponsor lead boundaries", () => {
     });
     expect(note.status).toBe(404);
   });
+
+  it("lets a designated marketing contact view and export this consortium sponsor's leads at every admitted event", async () => {
+    const { eventId } = await seedUpcomingEvent();
+    const laterEventId = await secondEvent("pqc-2027");
+    const representative = await insertOrgRepresentative(env.DB);
+    const sponsorId = await sponsorship("consortium", representative.organizationId, null);
+    await admitTier(eventId);
+    const scanner = await sessionFor(representative);
+    expect(
+      (await capture(sponsorId, representative.userId, scanner, await consentingAttendee(eventId))).response.status,
+    ).toBe(200);
+    expect(
+      (await capture(sponsorId, representative.userId, scanner, await consentingAttendee(laterEventId), "pqc-2027"))
+        .response.status,
+    ).toBe(200);
+
+    const marketingUserId = await insertUser(env.DB, "marketing@synthetic.test");
+    const marketing = await createAdminSession(env.DB, marketingUserId, crypto.randomUUID());
+    expect((await call(`/pqc-2026/sponsors/${sponsorId}/leads`, marketing)).status).toBe(403);
+    for (const permission of ["agenda:leads_view", "agenda:leads_export"]) {
+      await env.DB.prepare(
+        "INSERT INTO permission_grants(id,user_id,permission,context_type,context_id,created_at) VALUES(?, ?, ?, 'event_sponsor', ?, ?)",
+      )
+        .bind(crypto.randomUUID(), marketingUserId, permission, sponsorId, now)
+        .run();
+    }
+
+    for (const slug of ["pqc-2026", "pqc-2027"]) {
+      const leads = await call(`/${slug}/sponsors/${sponsorId}/leads`, marketing);
+      expect(leads.status, await leads.clone().text()).toBe(200);
+      expect(sponsorLeadListSchema.parse(await leads.json()).leads).toHaveLength(1);
+      const exportResponse = await call(`/${slug}/sponsors/${sponsorId}/leads.csv`, marketing);
+      expect(exportResponse.status, await exportResponse.clone().text()).toBe(200);
+      expect(await exportResponse.text()).toContain("Alex Example");
+    }
+  });
 });
 
 describe("sponsor lead notes", () => {
