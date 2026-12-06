@@ -3,6 +3,7 @@ import { z } from "zod";
 import { eventSlugParamsSchema, jsonErrorResponse } from "./api-common";
 import { databaseIdSchema } from "./identifiers";
 import { eventManagementDetailResponseSchema, eventSettingsUpdateSchema } from "./event-management";
+import { eventBasePathUpdateSchema } from "./event-base-path";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES } from "./images";
 
 export const EVENT_HERO_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -25,7 +26,10 @@ export const eventHeroImageSaveSchema = eventSettingsUpdateSchema
     slug: true,
     confirmSlugChange: true,
   })
-  .extend({ groupId: databaseIdSchema.optional() });
+  .extend({
+    groupId: databaseIdSchema.optional(),
+    basePath: z.preprocess((value) => (value === "" ? null : value), eventBasePathUpdateSchema),
+  });
 export type EventHeroImageSave = z.infer<typeof eventHeroImageSaveSchema>;
 export const eventHeroImageFormSchema = eventHeroImageSaveSchema
   .extend({

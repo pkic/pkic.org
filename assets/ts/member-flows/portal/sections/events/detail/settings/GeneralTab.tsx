@@ -95,6 +95,7 @@ export function GeneralTab({
   const groupTarget = groupSettings;
   const canWrite = groupTarget ? groupTarget.canEdit : event.capabilities.includes("write");
   const [slug, setSlug] = useState(event.slug);
+  const [basePath, setBasePath] = useState(event.basePath ?? "");
   const [name, setName] = useState(event.name ?? "");
   const [timezone, setTimezone] = useState(event.timezone ?? "UTC");
   const [startsAt, setStartsAt] = useState(toLocalDateTime(event.startsAt, event.timezone ?? "UTC"));
@@ -135,6 +136,11 @@ export function GeneralTab({
   const draft: Record<string, unknown> = {
     name: name.trim(),
     ...(slug.trim() !== event.slug ? { slug: slug.trim() } : {}),
+    ...(groupTarget &&
+    event.sourceMode === "portal" &&
+    (basePath.trim() !== (event.basePath ?? "") || slug.trim() !== event.slug)
+      ? { basePath: basePath.trim() || null }
+      : {}),
     timezone: timezone.trim() || "UTC",
     ...(portalOwnsRegistration ? {} : { registrationPolicy: mode }),
     visibility,
@@ -162,7 +168,7 @@ export function GeneralTab({
         ? ["visibility", "registrationPolicy", "registrationFormKey", "proposalFormKey"]
         : section === "location"
           ? ["timezone", "startsAt", "endsAt", "venue", "city", "country"]
-          : ["name", "slug", "heroImageUrl"];
+          : ["name", "slug", "basePath", "heroImageUrl"];
   const body = Object.fromEntries(
     Object.entries(draft).filter(([field]) => field === "expectedUpdatedAt" || sectionFields.includes(field)),
   );
@@ -218,7 +224,7 @@ export function GeneralTab({
           ...settings,
           ...(groupTarget ? { groupId: groupTarget.groupId } : {}),
         });
-        const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
+        const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value ?? "")]));
         const response = await uploadFile(
           `/api/v1/events/${encodeURIComponent(event.slug)}/images/hero?${params}`,
           heroFile,
@@ -254,6 +260,7 @@ export function GeneralTab({
   }
   const resetDraft = useCallback(() => {
     setSlug(event.slug);
+    setBasePath(event.basePath ?? "");
     setName(event.name ?? "");
     setTimezone(event.timezone ?? "UTC");
     setStartsAt(toLocalDateTime(event.startsAt, event.timezone ?? "UTC"));
@@ -377,6 +384,23 @@ export function GeneralTab({
                         />
                       )}
                     </Field>
+                    {groupTarget && event.sourceMode === "portal" && (
+                      <Field
+                        {...form.of("basePath")}
+                        label="Event website path"
+                        help="Use /events/slug/ or /events/year/slug/, ending with this event's slug."
+                      >
+                        {(control) => (
+                          <TextInput
+                            {...control}
+                            name="basePath"
+                            class="pk-mono"
+                            value={basePath}
+                            onInput={(inputEvent) => setBasePath((inputEvent.target as HTMLInputElement).value)}
+                          />
+                        )}
+                      </Field>
+                    )}
                   </div>
                 )}
 

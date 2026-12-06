@@ -140,6 +140,32 @@ async function submit() {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
+it("shows and saves the event website path for a portal event manager", async () => {
+  const onSaved = vi.fn();
+  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => groupResponse());
+  vi.stubGlobal("fetch", fetcher);
+  document.body.append(host);
+  await act(() =>
+    render(
+      <GeneralTab
+        event={{ ...event, basePath: "/events/synthetic/" }}
+        onUpdated={() => {}}
+        groupSettings={{ groupId, eventId: event.id, canEdit: true, onSaved }}
+      />,
+      host,
+    ),
+  );
+  expect(host.querySelector('a[href="/events/synthetic/"]')?.textContent).toContain("/events/synthetic/");
+  await beginRecordEdit(host, "Event settings actions");
+  await typeInto(controlFor(host, "Event website path"), "/events/2027/synthetic/");
+  await submit();
+  expect(groupEventSettingsUpdateSchema.parse(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)))).toMatchObject({
+    expectedUpdatedAt: event.updatedAt,
+    basePath: "/events/2027/synthetic/",
+  });
+  expect(onSaved).toHaveBeenCalledOnce();
+});
+
 it("allows an authorized group manager to edit website location without direct write authority", async () => {
   const onSaved = vi.fn();
   const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => groupResponse());

@@ -7,6 +7,7 @@ import { isEventCustomSettingKey, type EventSettingsInput } from "../../../../as
 import { BADGE_TEMPLATE_SETTINGS_MAX_BYTES } from "../../../../assets/shared/schemas/event-badge-template";
 import type { DatabaseLike, StatementLike } from "../../types";
 import { AppError } from "../../errors";
+import { parseEventFlowPath } from "../../../../assets/shared/event-flow-paths";
 import { parseJsonSafe, stringifyJson } from "../../utils/json";
 import { resolveHeroImageSource } from "../../utils/hero-image-url";
 import { nowIso } from "../../utils/time";
@@ -74,6 +75,7 @@ export interface EventSettingsMutationInput {
   allowedHeroImageHosts?: string;
   expectedUpdatedAt?: string;
   links?: readonly string[];
+  basePath?: string | null;
   auditScope?: AuditScope;
   auditDetails?: unknown;
   authorizationGuards?: StatementLike[];
@@ -91,6 +93,19 @@ export function buildEventSettingsMutationStatements(
   input: EventSettingsMutationInput,
 ): StatementLike[] {
   const { event } = input;
+  if (input.basePath !== undefined && event.source_mode !== "portal") {
+    throw new AppError(
+      409,
+      "EVENT_WEBSITE_PATH_SOURCE_CONFLICT",
+      "Only portal-managed events can change their website path here.",
+    );
+  }
+  if (
+    input.basePath &&
+    parseEventFlowPath(`${input.basePath}register/`)?.eventSlug !== (input.settings.slug ?? event.slug)
+  ) {
+    throw new AppError(409, "EVENT_WEBSITE_PATH_SLUG_CONFLICT", "The website path must end with the event slug.");
+  }
   if (input.settings.slug !== undefined && input.settings.slug !== event.slug && !input.settings.confirmSlugChange) {
     throw new AppError(
       409,
@@ -190,12 +205,15 @@ export function buildEventSettingsMutationStatements(
                 ends_at = IIF(? = 1, ends_at, ?),
                 registration_mode = COALESCE(?, registration_mode),
                 visibility = COALESCE(?, visibility),
+                base_path = IIF(? = 1, base_path, ?),
                 links_json = IIF(? = 1, ?, links_json),
                 city = IIF(? = 1, city, ?),
                 country = IIF(? = 1, country, ?),
                 invite_limit_attendee = COALESCE(?, invite_limit_attendee),
                 settings_json = ?, updated_at = ?
-          WHERE id = ? AND (? IS NULL OR strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = strftime('%Y-%m-%dT%H:%M:%fZ', ?))`,
+          WHERE id = ?
+            AND (? IS NULL OR strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) = strftime('%Y-%m-%dT%H:%M:%fZ', ?))
+            AND (? IS NULL OR NOT EXISTS (SELECT 1 FROM events other WHERE other.base_path = ? AND other.id <> events.id))`,
       )
       .bind(
         input.settings.slug ?? null,
@@ -207,6 +225,8 @@ export function buildEventSettingsMutationStatements(
         input.settings.endsAt ?? null,
         input.settings.registrationPolicy ?? null,
         input.settings.visibility ?? null,
+        input.basePath === undefined ? 1 : 0,
+        input.basePath ?? null,
         input.links === undefined ? 0 : 1,
         input.links === undefined ? null : stringifyJson(input.links),
         input.settings.city === undefined ? 1 : 0,
@@ -219,6 +239,8 @@ export function buildEventSettingsMutationStatements(
         event.id,
         input.expectedUpdatedAt ?? null,
         input.expectedUpdatedAt ?? null,
+        input.basePath ?? null,
+        input.basePath ?? null,
       ),
   ];
   if (input.expectedUpdatedAt) {

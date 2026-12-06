@@ -327,6 +327,72 @@ describe("group event management routes", () => {
     });
   });
 
+  it("lets the owning group correct a portal event website path and refuses invalid or mismatched paths", async () => {
+    const fixture = await createFixture();
+    const created = await createGroupEvent(fixture);
+    const path = `/api/v1/groups/${fixture.ownerGroupId}/events/${created.id}/settings`;
+    const stored = await env.DB.prepare("SELECT slug FROM events WHERE id = ?")
+      .bind(created.id)
+      .first<{ slug: string }>();
+    const websitePath = `/events/2027/${stored!.slug}/`;
+    const update = await request(fixture.ownerLeaderToken, path, {
+      method: "PATCH",
+      body: JSON.stringify({ expectedUpdatedAt: created.updatedAt, basePath: websitePath }),
+    });
+    expect(update.status, await update.clone().text()).toBe(200);
+    const updated = (await update.json()) as { event: { basePath: string; updatedAt: string } };
+    expect(updated.event.basePath).toBe(websitePath);
+    expect(await env.DB.prepare("SELECT base_path FROM events WHERE id = ?").bind(created.id).first()).toEqual({
+      base_path: websitePath,
+    });
+
+    for (const invalidPath of ["https://example.test/events/2027/", "/events/../admin/"]) {
+      const invalid = await request(fixture.ownerLeaderToken, path, {
+        method: "PATCH",
+        body: JSON.stringify({ expectedUpdatedAt: updated.event.updatedAt, basePath: invalidPath }),
+      });
+      expect(invalid.status).toBe(400);
+    }
+
+    const mismatched = await request(fixture.ownerLeaderToken, path, {
+      method: "PATCH",
+      body: JSON.stringify({ expectedUpdatedAt: updated.event.updatedAt, basePath: "/events/2027/other-site/" }),
+    });
+    expect(mismatched.status).toBe(409);
+    expect(await mismatched.json()).toMatchObject({ error: { code: "EVENT_WEBSITE_PATH_SLUG_CONFLICT" } });
+
+    const second = await createGroupEvent(fixture);
+    await env.DB.prepare("UPDATE events SET base_path = ? WHERE id = ?").bind(websitePath, second.id).run();
+    const shared = await request(fixture.ownerLeaderToken, path, {
+      method: "PATCH",
+      body: JSON.stringify({ expectedUpdatedAt: updated.event.updatedAt, basePath: websitePath }),
+    });
+    expect(shared.status).toBe(409);
+    expect(await shared.json()).toMatchObject({ error: { code: "EVENT_WEBSITE_PATH_ALREADY_USED" } });
+  });
+
+  it("keeps a Hugo-owned website path outside portal settings", async () => {
+    const fixture = await createFixture();
+    const created = await createGroupEvent(fixture);
+    const original = await env.DB.prepare("SELECT base_path FROM events WHERE id = ?")
+      .bind(created.id)
+      .first<{ base_path: string }>();
+    await env.DB.prepare("UPDATE events SET source_mode = 'hugo' WHERE id = ?").bind(created.id).run();
+    const update = await request(
+      fixture.ownerLeaderToken,
+      `/api/v1/groups/${fixture.ownerGroupId}/events/${created.id}/settings`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ expectedUpdatedAt: created.updatedAt, basePath: "/events/2027/other-site/" }),
+      },
+    );
+    expect(update.status).toBe(409);
+    expect(await update.json()).toMatchObject({ error: { code: "EVENT_WEBSITE_PATH_SOURCE_CONFLICT" } });
+    expect(await env.DB.prepare("SELECT base_path FROM events WHERE id = ?").bind(created.id).first()).toEqual(
+      original,
+    );
+  });
+
   it("allows an explicitly delegated manage capability but not another group leader", async () => {
     const fixture = await createFixture();
     const created = await createGroupEvent(fixture);

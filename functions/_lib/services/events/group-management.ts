@@ -126,6 +126,9 @@ export async function updateGroupManagedEventSettings(
 export function prepareGroupEventSettingsRead(db: DatabaseLike, eventId: string, input: GroupEventSettingsUpdateInput) {
   const at = nowIso();
   const formRead = prepareEventFormSettingsRead(db, eventId, input, at);
+  const websitePathRead = input.basePath
+    ? db.prepare("SELECT id FROM events WHERE base_path = ? AND id <> ? LIMIT 1").bind(input.basePath, eventId)
+    : null;
   const decodeEvent = (result: D1StatementResult) => {
     const event = batchFirst<EventRecord>(result);
     if (!event) throw new AppError(404, "EVENT_NOT_FOUND", "Event not found");
@@ -136,10 +139,14 @@ export function prepareGroupEventSettingsRead(db: DatabaseLike, eventId: string,
     statements: [
       prepareEventById(db, eventId),
       db.prepare("SELECT id FROM event_series WHERE event_id = ? LIMIT 1").bind(eventId),
+      ...(websitePathRead ? [websitePathRead] : []),
       ...formRead.statements,
     ],
     decode(results: D1StatementResult[]) {
       const event = decodeEvent(results[0]);
+      if (websitePathRead && batchFirst(results[2])) {
+        throw new AppError(409, "EVENT_WEBSITE_PATH_ALREADY_USED", "Another event already uses this website path.");
+      }
       if (event.source_mode === "portal" && formRead.statements.length) {
         throw new AppError(
           409,
@@ -147,7 +154,7 @@ export function prepareGroupEventSettingsRead(db: DatabaseLike, eventId: string,
           "Configure portal event forms through the event form settings",
         );
       }
-      const formStatements = formRead.decode(results.slice(2));
+      const formStatements = formRead.decode(results.slice(websitePathRead ? 3 : 2));
       if (event.profile_key === "meeting" || event.profile_key === "board_meeting" || batchFirst(results[1])) {
         throw new AppError(
           409,
@@ -172,7 +179,7 @@ export async function commitGroupEventSettings(
   responseStatements: StatementLike[] = [],
 ) {
   const { event, at, formStatements } = snapshot;
-  const { expectedUpdatedAt, links, ...settings } = input;
+  const { expectedUpdatedAt, links, basePath, ...settings } = input;
   try {
     return await commitEventResourceManagementBatch(db, actor, context, "manage", [
       ...authorizationGuards,
@@ -193,12 +200,14 @@ export async function commitGroupEventSettings(
         actorId: actor.id,
         settings,
         links,
+        basePath,
         expectedUpdatedAt,
         updatedAt: at,
         auditScope: { type: "group", id: context.groupId },
         auditDetails: {
           ...settings,
           ...(links === undefined ? {} : { links }),
+          ...(basePath === undefined ? {} : { basePath }),
         },
         appBaseUrl,
       }),
