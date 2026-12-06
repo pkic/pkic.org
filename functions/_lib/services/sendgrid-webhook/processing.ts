@@ -73,18 +73,17 @@ function normalizeEvent(event: SendgridEvent, sequence: number): EmailDeliveryEv
   return {
     provider: "sendgrid",
     invalidAddress,
-    signal:
-      !event.timestamp || optOutDrop
-        ? null
-        : event.event === "delivered"
-          ? "delivery_delivered_at"
-          : softFailure
-            ? "delivery_delayed_at"
-            : event.event === "bounce" || (event.event === "dropped" && /bounced address/i.test(reason))
-              ? "delivery_bounced_at"
-              : hardFailure
-                ? "delivery_blocked_at"
-                : null,
+    signal: !event.timestamp
+      ? null
+      : event.event === "delivered"
+        ? "delivery_delivered_at"
+        : softFailure
+          ? "delivery_delayed_at"
+          : event.event === "bounce" || (event.event === "dropped" && /bounced address/i.test(reason))
+            ? "delivery_bounced_at"
+            : hardFailure || event.event === "spamreport"
+              ? "delivery_blocked_at"
+              : null,
     baseId,
     outboxId: event.outbox_id ?? null,
     attemptId: event.email_attempt_id ?? null,

@@ -51,7 +51,7 @@ function normalizeCloudflareEvent(event: z.infer<typeof cloudflareEmailEvent>): 
         ? "delivery_bounced_at"
         : eventType === "deferred"
           ? "delivery_delayed_at"
-          : terminalFailure
+          : terminalFailure || complaint
             ? "delivery_blocked_at"
             : null,
     baseId: payload.messageId,
