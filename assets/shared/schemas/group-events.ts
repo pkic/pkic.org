@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { eventBasePathUpdateSchema } from "./event-base-path";
 import {
   eventIdSchema,
   frontendPathPattern,
@@ -154,7 +155,6 @@ type ParsedGroupEventCreateInput = z.infer<typeof groupEventCreateSchema>;
 export type GroupEventCreateInput = Omit<ParsedGroupEventCreateInput, "visibility"> & {
   visibility?: ParsedGroupEventCreateInput["visibility"];
 };
-
 /** Optimistic concurrency keeps two group managers from silently overwriting each other. */
 export const groupEventSettingsUpdateSchema = eventSettingsSchema
   .omit({
@@ -163,11 +163,11 @@ export const groupEventSettingsUpdateSchema = eventSettingsSchema
   })
   .extend({
     links: linksSchema.optional(),
+    basePath: eventBasePathUpdateSchema,
     expectedUpdatedAt: utcInstantSchema,
     proposalSubmissionWindow: eventSettingsUpdateSchema.shape.proposalSubmissionWindow,
   });
 export type GroupEventSettingsUpdateInput = z.infer<typeof groupEventSettingsUpdateSchema>;
-
 export const groupEventsListRouteSchema = {
   ...requiresSession(),
   tags: ["Groups"],

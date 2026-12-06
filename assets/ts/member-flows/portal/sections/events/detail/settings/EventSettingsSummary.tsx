@@ -16,6 +16,7 @@ import { countryName } from "../../../../../../../shared/countries";
 import { eventPlaceNeeded } from "../../../../../../../shared/event-place";
 import { DescriptionList } from "../../../../../../ui/DescriptionList";
 import { Panel, PanelBody, PanelHeader } from "../../../../../../ui/Panel";
+import { ExternalLink } from "../../../../../../ui/ExternalLink";
 
 export function EventSettingsSummary({
   event,
@@ -62,6 +63,14 @@ export function EventSettingsSummary({
                   ? [
                       { term: "Event name", value: event.name },
                       { term: "Slug", value: event.slug },
+                      {
+                        term: "Event website",
+                        value: event.basePath ? (
+                          <ExternalLink href={event.basePath} external>
+                            {event.basePath}
+                          </ExternalLink>
+                        ) : null,
+                      },
                       { term: "Hero image", value: event.heroImageUrl },
                     ]
                   : [

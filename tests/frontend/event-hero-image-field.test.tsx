@@ -79,6 +79,9 @@ describe("event hero image selection", () => {
     );
     expect(parsed.name).toBe(writableEvent.name);
     expect(parsed.expectedUpdatedAt).toBe(writableEvent.updatedAt);
+    expect(
+      eventHeroImageSaveSchema.parse({ expectedUpdatedAt: writableEvent.updatedAt, basePath: "" }).basePath,
+    ).toBeNull();
     expect(init.method).toBe("POST");
     const uploaded = eventHeroImageFormSchema.shape.file.parse(init.body);
     expect(uploaded.type).toBe("image/jpeg");

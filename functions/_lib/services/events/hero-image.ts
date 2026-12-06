@@ -76,7 +76,7 @@ export async function saveEventHeroImage(
   const key = `event-images/${event.id}/${file}`;
   const nextSlug = input.slug ?? slug;
   const heroImageUrl = `/api/v1/events/${encodeURIComponent(nextSlug)}/images/${file}`;
-  const { groupId, ...settings } = input;
+  const { groupId, basePath, ...settings } = input;
   const statements = [
     prepareAuthorizationGuard(guardedDb, auth.authorizationEvidence),
     input.groupId
@@ -90,6 +90,7 @@ export async function saveEventHeroImage(
       event,
       actorId: actor.id,
       settings: { ...settings, heroImageUrl },
+      basePath,
       expectedUpdatedAt: input.expectedUpdatedAt,
       appBaseUrl,
       auditScope: groupId ? { type: "group", id: selectedGroup! } : { type: "event", id: event.id },

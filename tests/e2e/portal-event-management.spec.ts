@@ -21,7 +21,7 @@ import { signInToPortal } from "./helpers/portal-auth";
 import { publishE2eSite } from "./helpers/site-publication";
 import { expectStyledEmailPreview, useEmailPreviewLogoFixture } from "./helpers/email-preview";
 import { openTab } from "./helpers/tabs";
-import { fixtureDate } from "../helpers/fixture-calendar";
+import { fixtureDate, fixtureYear } from "../helpers/fixture-calendar";
 
 test.use({ timezoneId: "Europe/Amsterdam" });
 
@@ -408,6 +408,19 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   await page.getByRole("menuitem", { name: "Edit settings", exact: true }).click();
   await page.getByLabel("City", { exact: true }).fill("Rotterdam");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await page.goto(`/portal/#/groups/${GROUP_ID}/events/${event.id}/settings/general`);
+  await page.getByRole("button", { name: "Event settings actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit settings", exact: true }).click();
+  const websitePath = `/events/${fixtureYear(2027)}/${eventSlug}/`;
+  await page.getByLabel("Event website path").fill(websitePath);
+  await page.getByLabel("Event website path").blur();
+  await expect(page.getByText("Details saved")).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath("event-website-path-desktop.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({ path: testInfo.outputPath("event-website-path-phone.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByRole("link", { name: websitePath })).toHaveAttribute("href", websitePath);
   await openTab(detail, "Overview");
   await expect(detail.getByText("Rotterdam, Netherlands", { exact: true })).toBeVisible();
 
@@ -485,9 +498,9 @@ test("a portal manager creates and edits a group-owned standalone event", async 
     ["propose/presentation/", "data-event-speaker-presentation", true],
     ["invite/decline/", "data-invite-decline", true],
   ] as const;
-  await publishE2eSite(page, `/events/2027/${eventSlug}/register/`);
+  await publishE2eSite(page, `${websitePath}register/`);
   for (const [suffix, marker, privatePage] of publicShells) {
-    const response = await page.request.get(`/events/2027/${eventSlug}/${suffix}`);
+    const response = await page.request.get(`${websitePath}${suffix}`);
     expect(response.status(), suffix).toBe(200);
     expect(response.headers()["cache-control"], suffix).toBe(
       privatePage ? "no-store, max-age=0" : "public, max-age=0, must-revalidate",
@@ -495,14 +508,14 @@ test("a portal manager creates and edits a group-owned standalone event", async 
     expect(await response.text(), suffix).toContain(marker);
   }
 
-  const unknownPage = await page.request.get(`/events/2027/${eventSlug}/unknown/`);
+  const unknownPage = await page.request.get(`${websitePath}unknown/`);
   expect(unknownPage.status()).toBe(404);
 
   // A visitor signs in or starts with their email; the signed-in manager would start on their own details instead.
   const visitor = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
   try {
     const visitorPage = await visitor.newPage();
-    await visitorPage.goto(`/events/2027/${eventSlug}/register/`);
+    await visitorPage.goto(`${websitePath}register/`);
     await expect(visitorPage.locator("[data-event-registration]")).toBeVisible();
     await visitorPage
       .getByRole("region", { name: "Sign in", exact: true })
