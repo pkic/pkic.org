@@ -4,6 +4,14 @@
  * only; no rule here may depend on another site stylesheet.
  */
 @layer components {
+  /* Translucent white on the dark hero, and the dark box behind the log. */
+  .pkic-error,
+  .pkic-error-document {
+    --pkic-error-muted: color-mix(in srgb, var(--pk-on-solid) 65%, transparent);
+    --pkic-error-line: color-mix(in srgb, var(--pk-on-solid) 16%, transparent);
+    --pkic-error-box: var(--pk-public-hero-sponsor-scrim);
+  }
+
   /* The site's 404 hero fills the first screen so the footer stays below it. */
   .pkic-error-hero {
     display: flex;
@@ -23,12 +31,12 @@
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--pkic-error-muted);
   }
 
   .pkic-error__code {
     margin: 0;
-    font-size: clamp(5rem, min(22vw, 18vh), 11rem);
+    font-size: var(--pk-public-text-error-code);
     font-weight: 900;
     line-height: 0.85;
     letter-spacing: -0.05em;
@@ -59,7 +67,7 @@
   .pkic-error__lead {
     margin: 0;
     font-size: var(--pk-text-xl);
-    color: rgba(255, 255, 255, 0.8);
+    color: color-mix(in srgb, var(--pk-on-solid) 80%, transparent);
     text-wrap: pretty;
   }
 
@@ -77,8 +85,8 @@
     font-size: var(--pk-text-md);
     line-height: 1.7;
     color: var(--pk-on-solid);
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--pkic-error-box);
+    border: 1px solid var(--pkic-error-line);
     border-radius: var(--pk-radius-card);
   }
 
@@ -89,7 +97,7 @@
   }
 
   .pkic-error__line--command {
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--pkic-error-muted);
   }
 
   .pkic-error__line--error {
@@ -102,6 +110,6 @@
     font-size: var(--pk-text-sm);
     letter-spacing: 0.06em;
     text-align: center;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--pkic-error-muted);
   }
 }

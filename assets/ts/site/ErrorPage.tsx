@@ -74,22 +74,22 @@ export function CloudflareErrorPage({ kind }: { kind: CloudflareErrorPageKind })
             {copy.retry ? (
               <>
                 {/* An empty address reloads the one that failed. */}
-                <a class="pk-btn pk-btn--primary pk-btn--lg" href="">
+                <ButtonLink href="" size="lg" variant="primary">
                   Try again
-                </a>
-                <a class="pk-btn pk-btn--secondary pk-btn--lg" href="/">
+                </ButtonLink>
+                <ButtonLink href="/" size="lg" variant="secondary">
                   Go to the home page
-                </a>
+                </ButtonLink>
               </>
             ) : (
-              <a class="pk-btn pk-btn--primary pk-btn--lg" href="/">
+              <ButtonLink href="/" size="lg" variant="primary">
                 Go to the home page
-              </a>
+              </ButtonLink>
             )}
             {copy.contact ? (
-              <a class="pk-btn pk-btn--secondary pk-btn--lg" href={ERROR_PAGE_CONTACT}>
+              <ButtonLink href={ERROR_PAGE_CONTACT} size="lg" variant="secondary">
                 Contact us
-              </a>
+              </ButtonLink>
             ) : null}
           </div>
         </ErrorMessage>

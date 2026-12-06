@@ -188,7 +188,8 @@ export const constants = {
    * Public-site sizes.
    *
    * The published site needs a fluid home headline, a statistics figure, a
-   * working-group page title and a large card icon; none of them exist on the
+   * working-group page title, a large card icon and the status code on an
+   * error page; none of them exist on the
    * application scale. Everything else the public site needs is already a step
    * on the shared ramp and reads it directly rather than adding a near
    * duplicate here.
@@ -197,6 +198,7 @@ export const constants = {
   "public-text-stat": "1.6rem",
   "public-text-wg-title": "2rem",
   "public-text-card-icon": "2.25rem",
+  "public-text-error-code": "clamp(5rem, min(22vw, 18vh), 11rem)",
   "public-radius-card-lg": "1.5rem",
 
   "1": "0.25rem",

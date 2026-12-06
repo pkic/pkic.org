@@ -57,8 +57,8 @@
     padding: var(--pk-4) var(--pk-5);
     text-align: start;
     font-size: var(--pk-text-md);
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--pkic-error-box);
+    border: 1px solid var(--pkic-error-line);
     border-radius: var(--pk-radius-card);
   }
 
@@ -76,7 +76,7 @@
     font-family: var(--pk-font-mono);
     font-size: var(--pk-text-sm);
     text-align: center;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--pkic-error-muted);
     border-top: 0.5rem solid transparent;
     border-image: linear-gradient(
         90deg,
