@@ -18,7 +18,9 @@ function rowsByPerson(csv: string) {
     .trim()
     .split(/\r?\n/)
     .map((line) => line.split(","));
-  const keyed = new Map(rows.map((row) => [`${row[header.indexOf("Session")]}:${row[header.indexOf("User ID")]}`, row]));
+  const keyed = new Map(
+    rows.map((row) => [`${row[header.indexOf("Session")]}:${row[header.indexOf("User ID")]}`, row]),
+  );
   expect(keyed.size).toBe(rows.length);
   const byPerson = new Map(rows.map((row) => [row[header.indexOf("User ID")], row]));
   expect(byPerson.size).toBe(rows.length);

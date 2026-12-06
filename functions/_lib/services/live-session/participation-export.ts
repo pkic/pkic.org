@@ -95,7 +95,11 @@ export async function exportEventLiveParticipation(
     ...chats.map((chat) => ({ name: liveLocationChatName(eventId, chat.roomId, chat.day), day: chat.day })),
   ];
   if (rooms.length > LIVE_PARTICIPATION_MAX_ROOMS)
-    throw new AppError(413, "LIVE_PARTICIPATION_TOO_MANY_ROOMS", "This event has too many live rooms for one download.");
+    throw new AppError(
+      413,
+      "LIVE_PARTICIPATION_TOO_MANY_ROOMS",
+      "This event has too many live rooms for one download.",
+    );
   const totals = new Map<string, Total>();
   for (const room of rooms) {
     for (const row of await namespace.getByName(room.name).participantActivity()) {
