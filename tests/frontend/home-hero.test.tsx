@@ -60,13 +60,13 @@ describe("HomeHero", () => {
             href: "/events/webinar/",
             title: "Synthetic webinar",
             date: "2027-03-04T15:00:00.000Z",
-            location: "Online | Synthetic webinar",
+            location: "Online | Synthetic outlook 2027",
           },
         })}
       />,
     );
     expect(html).toContain('data-local-time="2027-03-04T15:00:00.000Z"');
-    expect(html).toContain("Online | Synthetic webinar");
+    expect(html).toContain("Online | Synthetic outlook 2027");
     const conference = render(
       <HomeHero
         hero={hero}

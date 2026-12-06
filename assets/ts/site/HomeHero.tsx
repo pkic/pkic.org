@@ -56,15 +56,19 @@ function HomeUpdate({
   );
 }
 
+/** A hero line that opens with its own dates, such as "Friday March 3, 2023 - Ottawa". */
+const DATED_LINE =
+  /^(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b/;
+
 /**
- * An event's when and where. A conference's hero line already leads with its
- * dates, so it stands alone; any other line, such as a webinar's, follows the
- * start in the reader's zone.
+ * An event's when and where. A conference's hero line opens with its dates at
+ * the venue, so it stands alone; any other line, such as a webinar's, follows
+ * the start in the reader's zone.
  */
 function eventMeta(event: SiteListingItem): ComponentChildren {
   const when = event.date ? <EventTime duration={event.duration} value={event.date} /> : null;
   if (!event.location) return when;
-  if (!when || event.location.includes(event.date!.slice(0, 4))) return event.location;
+  if (!when || DATED_LINE.test(event.location)) return event.location;
   return (
     <>
       {when} · {event.location}
