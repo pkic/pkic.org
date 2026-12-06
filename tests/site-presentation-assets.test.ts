@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createSitePresentation, type SitePresentationDocument } from "../../functions/_lib/services/site-presentation";
+import { createSitePresentation, type SitePresentationDocument } from "../functions/_lib/services/site-presentation";
 
 const parent: SitePresentationDocument = {
   body: "",
