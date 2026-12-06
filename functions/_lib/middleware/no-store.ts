@@ -26,7 +26,7 @@ export async function handleNoStoreRoute(context: MiddlewareContext, next?: () =
     response.headers.set("x-request-id", requestId);
     return response;
   } catch (error) {
-    const response = handleError(error);
+    const response = handleError(error, requestId);
     response.headers.set("cache-control", NO_STORE_CACHE_CONTROL);
     response.headers.set("x-request-id", requestId);
     return response;

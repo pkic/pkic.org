@@ -68,6 +68,19 @@ describe("friendly error copy", () => {
     expect(friendlyErrorMessage(refused(500, "SERVER_ERROR", "Signing secret not configured."))).toBe(OUR_SIDE);
   });
 
+  it("gives a crash a short reference the secretariat can find in the log", () => {
+    const crash = new ApiClientError(
+      { error: { code: "INTERNAL_ERROR", message: "Internal server error" } },
+      500,
+      "3F2A9C1B-0000-4000-8000-000000000001",
+    );
+    expect(friendlyErrorMessage(crash)).toBe(
+      "Something went wrong on our side. Try again. If it keeps happening, ask the secretariat and mention reference 3f2a9c1b.",
+    );
+    const forged = new ApiClientError({ error: { code: "INTERNAL_ERROR", message: "x" } }, 500, "<b>call 555</b>");
+    expect(friendlyErrorMessage(forged)).toBe(OUR_SIDE);
+  });
+
   it("keeps the client's own outage and connection copy", () => {
     const outage = "Online services are temporarily unavailable. Keep this page open.";
     expect(friendlyErrorMessage(refused(503, "HTTP_ERROR", outage))).toBe(outage);
@@ -138,5 +151,20 @@ describe("where failures reach the screen", () => {
     const left = await leaveGroupEntirely({ id: "group-1", name: "Code Signing" } as never);
     expect(left).toBe(false);
     expect(toast).toHaveBeenCalledWith(OUR_SIDE, "error");
+  });
+
+  it("carries the server's request ID from the response to the reader", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } }), {
+            status: 500,
+            headers: { "content-type": "application/json", "x-request-id": "7c4e1d20-0000-4000-8000-000000000002" },
+          }),
+      ),
+    );
+    await leaveGroupEntirely({ id: "group-1", name: "Code Signing" } as never);
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("mention reference 7c4e1d20."), "error");
   });
 });

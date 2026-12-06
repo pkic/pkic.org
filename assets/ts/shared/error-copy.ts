@@ -80,10 +80,25 @@ function friendlyText(raw: string): string {
   return (status && FRIENDLY_BY_STATUS[Number(status)]) || trimmed;
 }
 
+/**
+ * A request ID as a reader can quote it: its first eight characters, enough to
+ * find the log entry. Anything that is not an ID the server issued is left out.
+ */
+function supportReference(requestId: string | null): string | null {
+  return requestId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(requestId) ? requestId.slice(0, 8).toLowerCase() : null;
+}
+
+/** A crash, with the reference that leads to its log entry when the server gave one. */
+function serverFailure(requestId: string | null): string {
+  const reference = supportReference(requestId);
+  if (!reference) return FRIENDLY_BY_STATUS[500]!;
+  return `Something went wrong on our side. Try again. If it keeps happening, ask the secretariat and mention reference ${reference}.`;
+}
+
 function friendlyApiError(error: ApiClientError): string {
   if (CLIENT_WORDED_CODES.has(error.code)) return friendlyText(error.message);
   // An unexpected failure carries nothing a reader can act on, whatever it says.
-  if (error.status === 500) return FRIENDLY_BY_STATUS[500]!;
+  if (error.status === 500) return serverFailure(error.requestId);
   if (exposesInternals(error)) return FRIENDLY_BY_STATUS[error.status] ?? FRIENDLY_BY_STATUS[500]!;
   return friendlyText(error.message);
 }
