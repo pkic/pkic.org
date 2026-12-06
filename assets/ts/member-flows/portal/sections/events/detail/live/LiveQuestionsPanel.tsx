@@ -48,6 +48,7 @@ import { LiveItemPresence } from "./presence/LivePresenceTag";
 import { StudioCreateAction } from "./studio/StudioCreateAction";
 import { StudioItemRow } from "./studio/StudioItemRow";
 import "./LiveQuestionsPanel.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Open questions, most voted first, with moderation and outputs; discussed, ignored and hidden ones leave the list. */
 export function openLiveQuestions(questions: readonly LiveQuestion[]): LiveQuestion[] {
@@ -397,7 +398,10 @@ function PreparedQuestionRow({
               separatorBefore: true,
               onSelect: () =>
                 void remove().catch((error: unknown) =>
-                  toast(error instanceof Error ? error.message : "Could not complete the action.", "error"),
+                  toast(
+                    error instanceof Error ? friendlyErrorMessage(error) : "Could not complete the action.",
+                    "error",
+                  ),
                 ),
             },
           ]}

@@ -15,7 +15,8 @@ import {
   identityPublicProfileUpdateSchema,
   type IdentityPublicProfile,
 } from "../../../../../shared/schemas/identity-public-profile";
-import { ErrorAlert, friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { ErrorAlert } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { Spinner } from "../../../../components/Spinner";
 import { Alert } from "../../../../ui/Alert";
 import { Button, ButtonLink } from "../../../../ui/Button";

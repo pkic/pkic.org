@@ -25,6 +25,7 @@ import { Panel, PanelBody, PanelHeader } from "../../../ui/Panel";
 import { fmt, toast } from "../ui";
 import { ClassifierResultPanel } from "./classifiers/ClassifierResultPanel";
 import { MarkdownEditor } from "../../../components/markdown-editor/MarkdownInput";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 const API_BASE = "/api/v1/organizations/content-reviews";
 type ReviewStatus = (typeof CONTENT_REVIEW_STATUSES)[number];
@@ -76,7 +77,7 @@ function ReviewDetail({ reviewId, onDecided }: { reviewId: string; onDecided: ()
       );
       setDetail(data.review);
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(friendlyErrorMessage(caught));
     } finally {
       setLoading(false);
     }

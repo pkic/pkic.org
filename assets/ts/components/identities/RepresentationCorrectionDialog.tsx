@@ -12,6 +12,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Field } from "../../ui/Field";
 import { Textarea } from "../../ui/TextControl";
 import { RepresentationSelect } from "./RepresentationSelect";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 export function RepresentationCorrectionDialog({
   open,
@@ -59,7 +60,8 @@ export function RepresentationCorrectionDialog({
         if (!cancelled && candidate && !sameOrganization) setSelected(candidate);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load the representation.");
+        if (!cancelled)
+          setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not load the representation.");
       });
     return () => {
       cancelled = true;

@@ -26,6 +26,7 @@ import type { MenuItem } from "../../../../ui/Menu";
 import { toast } from "../../ui";
 import { copyText } from "../../../../shared/clipboard";
 import type { UserDetail as UserRecord } from "./model";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 export interface UserRecordCommandOptions {
   /** The loaded record; while it loads there is nothing to command. */
@@ -105,7 +106,7 @@ export function useUserRecordCommands(options: UserRecordCommandOptions): MenuIt
       toast("User anonymized", "success");
       await reload();
     } catch (cause) {
-      toast((cause as Error).message, "error");
+      toast(friendlyErrorMessage(cause), "error");
     } finally {
       setAnonymizing(false);
     }
@@ -148,7 +149,7 @@ export function useUserRecordCommands(options: UserRecordCommandOptions): MenuIt
       toast("Account deleted", "success");
       onDeleted();
     } catch (cause) {
-      toast((cause as Error).message, "error");
+      toast(friendlyErrorMessage(cause), "error");
     } finally {
       setDeleting(false);
     }

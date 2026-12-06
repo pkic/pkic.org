@@ -32,6 +32,7 @@ import { ActingIdentitySwitcher } from "./ActingIdentitySwitcher";
 import { rememberedSelection, rememberSelection } from "./consent-selection";
 import { type ConsentAccount, McpConsent } from "./McpConsent";
 import { SignedInHeaderMenu } from "./SignedInHeaderMenu";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 const OAUTH_AUTHORIZE_PATH = "/api/v1/auth/oauth/authorize";
 
@@ -151,7 +152,7 @@ export function McpAuthorization({ onSessionExpired }: { onSessionExpired: () =>
               if (!cancelled) setError("Could not refresh your session. Please try again.");
             });
           }
-          setError((err as Error).message);
+          setError(friendlyErrorMessage(err));
         }
       });
     return () => {
@@ -178,7 +179,7 @@ export function McpAuthorization({ onSessionExpired }: { onSessionExpired: () =>
         setError(null);
         if (!data.authenticated) await sessionExpired.current();
       } catch (err) {
-        if (!cancelled) setError((err as Error).message);
+        if (!cancelled) setError(friendlyErrorMessage(err));
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -202,7 +203,7 @@ export function McpAuthorization({ onSessionExpired }: { onSessionExpired: () =>
       setError(null);
       if (!data.authenticated) await onSessionExpired();
     } catch (err) {
-      setError((err as Error).message);
+      setError(friendlyErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -219,7 +220,7 @@ export function McpAuthorization({ onSessionExpired }: { onSessionExpired: () =>
         setConsent(null);
         await onSessionExpired();
       }
-      setError((err as Error).message);
+      setError(friendlyErrorMessage(err));
       setSubmitting(false);
     }
   }

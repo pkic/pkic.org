@@ -27,6 +27,7 @@ import {
 } from "../../../../../../site/AgendaParticipationControls";
 import { SessionActionBar, sessionHasParticipationActions, useOnlineJoinClock } from "./SessionActionBar";
 import { setSessionStar } from "./session-star";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Session = z.infer<typeof personalAgendaSessionSchema>;
 const CHECK_IN_LABEL = "Session check-in";
@@ -154,7 +155,10 @@ export function SessionParticipation({
       void setSessionStar(slug, session.id, !session.saved)
         .then(() => loaded.reload())
         .catch((error: unknown) =>
-          toast(error instanceof Error ? error.message : "Your star could not be updated. Please try again.", "error"),
+          toast(
+            error instanceof Error ? friendlyErrorMessage(error) : "Your star could not be updated. Please try again.",
+            "error",
+          ),
         )
         .finally(() => {
           starRunning.current = false;

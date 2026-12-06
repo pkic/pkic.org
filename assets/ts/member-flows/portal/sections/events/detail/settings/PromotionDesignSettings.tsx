@@ -14,6 +14,7 @@ import { FileInput } from "../../../../../../ui/FileInput";
 import { EditActions } from "../../../../../../ui/EditActions";
 import { Checkbox } from "../../../../../../ui/Checkbox";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 const artworkLabels = {
   logo: "Logo",
   mark: "Background mark",
@@ -45,7 +46,7 @@ export function PromotionDesignSettings({
         : undefined;
       setDesign((current) => ({ ...current, assets: { ...current.assets, [key]: value } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not read artwork.");
+      setError(e instanceof Error ? friendlyErrorMessage(e) : "Could not read artwork.");
     }
   }
   return (

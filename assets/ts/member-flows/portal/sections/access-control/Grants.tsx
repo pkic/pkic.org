@@ -29,6 +29,7 @@ import {
 // component CSS ships in lazy chunks — the surface writing the class name
 // imports the sheet itself.
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** Reserved grants segment that routes to the create page instead of the list. */
 const NEW_GRANT_SEGMENT = "new";
@@ -85,7 +86,7 @@ export function Grants({
       toast("Grant revoked", "success");
       await tableRef.current?.reload();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     }
   }
 

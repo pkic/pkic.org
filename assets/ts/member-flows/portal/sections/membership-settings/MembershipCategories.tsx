@@ -24,6 +24,7 @@ import { getJson, requestJson } from "../../../../shared/api-client";
 import { usePortalHashLocation } from "../../hash-location";
 import { toast } from "../../ui";
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const CATEGORIES_API = "/api/v1/membership/categories";
 const CATEGORIES_PATH = "/settings/membership-categories";
@@ -45,7 +46,7 @@ function useCategoryCatalog() {
       const response = await getJson(CATEGORIES_API, membershipCategoryCatalogResponseSchema);
       setCategories(response.categories);
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(friendlyErrorMessage(caught));
     } finally {
       setLoading(false);
     }
@@ -92,7 +93,7 @@ export function MembershipCategories({
       await load();
       toast(`Category ${category.code} moved ${direction < 0 ? "up" : "down"}`, "success");
     } catch (caught) {
-      setMutationError((caught as Error).message);
+      setMutationError(friendlyErrorMessage(caught));
     } finally {
       setReordering(false);
     }
@@ -123,7 +124,7 @@ export function MembershipCategories({
       toast(`Category ${category.code} deleted`, "success");
       await load();
     } catch (error) {
-      setMutationError((error as Error).message);
+      setMutationError(friendlyErrorMessage(error));
     }
   }
 

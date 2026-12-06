@@ -34,6 +34,7 @@ import "../../../../ui/Content.css";
 // `pk-table__clamp` is defined in the table's own stylesheet, which rides a
 // lazy chunk: a surface that writes the class name pulls the sheet in itself.
 import "../../../../ui/Table.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** The largest selection the process/reset endpoints accept in one request. */
 const MAX_SELECTION = 100;
@@ -191,7 +192,7 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
       setSelected(new Set());
       await actionsRef.current?.reload();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }
@@ -214,7 +215,7 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
       }
       toast(`Added ${staged} campaign recipient${staged === 1 ? "" : "s"} to the outbox.`, "success");
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }

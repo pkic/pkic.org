@@ -17,6 +17,7 @@ import { Panel, PanelBody, PanelHeader } from "../../ui/Panel";
 import { Select, TextInput } from "../../ui/TextControl";
 import { ProposalReviewCard } from "./ProposalReviewCard";
 import { MarkdownEditor } from "../markdown-editor/MarkdownInput";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 /**
  * How the reviewer's verdicts are worded. Total on the contract's vocabulary,
@@ -99,7 +100,7 @@ export function ProposalReviewsPanel({
       // The message stays on the surface the reviewer is looking at as well as
       // reaching the caller's notifier: a toast that has already faded leaves
       // behind a form that silently did not save.
-      setSaveError(error instanceof Error ? error.message : String(error));
+      setSaveError(error instanceof Error ? friendlyErrorMessage(error) : String(error));
       onError(error);
     } finally {
       setSaving(false);

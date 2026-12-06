@@ -9,6 +9,7 @@ import { Checkbox } from "../../../../../../ui/Checkbox";
 import { IconImage, IconSlides } from "../../../../../../ui/MediaIcons";
 import type { ComponentChildren } from "preact";
 import "./PromotionGallery.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export interface PromotionTileSelection {
   checked: boolean;
@@ -75,7 +76,7 @@ export function PromotionTile({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
-          setSlideError(error instanceof Error ? error.message : "Could not load the slides.");
+          setSlideError(error instanceof Error ? friendlyErrorMessage(error) : "Could not load the slides.");
       });
     return () => controller.abort();
   }, [open, hasSlides, slides, attempt]);

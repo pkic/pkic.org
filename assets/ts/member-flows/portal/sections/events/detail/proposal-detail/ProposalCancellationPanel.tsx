@@ -4,6 +4,7 @@ import { postJson } from "../../../../../../shared/api-client";
 import { toast } from "../../../../ui";
 import type { ProposalDetailRecord } from "./model";
 import { proposalResourcePath } from "./proposal-api";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function ProposalCancellationPanel({
   proposalId,
@@ -35,7 +36,7 @@ export function ProposalCancellationPanel({
         );
         onSaved();
       }}
-      onError={(error) => toast((error as Error).message, "error")}
+      onError={(error) => toast(friendlyErrorMessage(error), "error")}
     />
   );
 }

@@ -8,6 +8,7 @@ import {
 import { getJson, postJson, deleteJson } from "../../../shared/api-client";
 import { registerPortalServiceWorker } from "../portal-worker-registration";
 import { pushDeviceId } from "./push-device";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 function supported() {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
 }
@@ -70,7 +71,7 @@ export function useEventPushNotifications(slug: string) {
         }
       } catch (reason) {
         if (!controller.signal.aborted && version === scope.current) {
-          setError(reason instanceof Error ? reason.message : "Unable to load browser notifications.");
+          setError(reason instanceof Error ? friendlyErrorMessage(reason) : "Unable to load browser notifications.");
           setState("error");
         }
       }
@@ -125,7 +126,7 @@ export function useEventPushNotifications(slug: string) {
     } catch (reason) {
       if (created) await created.unsubscribe().catch(() => false);
       if (version === scope.current)
-        setError(reason instanceof Error ? reason.message : "Unable to enable browser notifications.");
+        setError(reason instanceof Error ? friendlyErrorMessage(reason) : "Unable to enable browser notifications.");
     } finally {
       if (version === scope.current) setBusy(false);
     }
@@ -139,7 +140,7 @@ export function useEventPushNotifications(slug: string) {
       if (version === scope.current) setState("off");
     } catch (reason) {
       if (version === scope.current)
-        setError(reason instanceof Error ? reason.message : "Unable to disable browser notifications.");
+        setError(reason instanceof Error ? friendlyErrorMessage(reason) : "Unable to disable browser notifications.");
     } finally {
       if (version === scope.current) setBusy(false);
     }

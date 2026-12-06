@@ -12,6 +12,7 @@ import { TextInput, Select } from "../../../../../../ui/TextControl";
 import { Dialog } from "../../../../../../ui/Dialog";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import type { useAgendaScheduling } from "./useAgendaScheduling";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Choose a destination, then commit the guarded move without leaving the calendar. */
 export function SessionMove({
@@ -69,7 +70,7 @@ export function SessionMove({
       if (result.saved) onClose();
       else setError(result.message);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The session could not be moved.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "The session could not be moved.");
     } finally {
       setBusy(false);
     }

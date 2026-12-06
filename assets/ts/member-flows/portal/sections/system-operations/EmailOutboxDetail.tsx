@@ -5,6 +5,7 @@ import { Alert } from "../../../../ui/Alert";
 import { DescriptionList } from "../../../../ui/DescriptionList";
 import { PageHeader } from "../../../../ui/PageHeader";
 import { Panel, PanelBody } from "../../../../ui/Panel";
+import { ErrorAlert } from "../../../../components/ErrorAlert";
 import { Spinner } from "../../../../components/Spinner";
 import { Badge } from "../../../../components/Badge";
 import { fmt } from "../../ui";
@@ -36,7 +37,7 @@ export function EmailOutboxDetail({ id }: { id: string }) {
         ]}
       />
       {loading && <Spinner />}
-      {error && <Alert tone="danger">{error}</Alert>}
+      <ErrorAlert error={error} />
       {message && (
         <Panel>
           <PanelBody class="pk-stack">

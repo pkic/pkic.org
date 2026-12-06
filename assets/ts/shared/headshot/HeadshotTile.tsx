@@ -13,7 +13,7 @@
  */
 import { useRef } from "preact/hooks";
 import { ApiClientError } from "../api-client";
-import { friendlyErrorMessage } from "../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 import { PictureTile } from "../../components/PictureTile";
 import type { PictureNotifier } from "../../components/usePictureCommands";
 import type { AvatarStatus } from "../../ui/Avatar";

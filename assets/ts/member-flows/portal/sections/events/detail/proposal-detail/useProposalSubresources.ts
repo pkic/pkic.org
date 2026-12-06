@@ -3,9 +3,10 @@ import { toast } from "../../../../ui";
 import type { ProposalReview } from "../../../../../../../shared/schemas/proposal-reviews";
 import type { ProposalAccess } from "../../types";
 import { proposalResourcePath } from "./proposal-api";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 function reportRefreshError(error: unknown): void {
-  toast(error instanceof Error ? error.message : "Could not refresh proposal reviews.", "error");
+  toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not refresh proposal reviews.", "error");
 }
 
 /** Portal adapter for shared review and comment resources. */
@@ -31,7 +32,7 @@ export function useProposalSubresources(
       await reviewComments.addComment(comment);
       return true;
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
       return false;
     }
   }
@@ -40,7 +41,7 @@ export function useProposalSubresources(
     try {
       await reviewComments.loadMoreComments();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     }
   }
 
@@ -48,7 +49,7 @@ export function useProposalSubresources(
     try {
       await reviewComments.loadMoreReviews();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     }
   }
 

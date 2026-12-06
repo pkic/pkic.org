@@ -6,6 +6,7 @@ import { CustomFieldList } from "../../shared/widgets/custom-fields";
 import { Alert } from "../../ui/Alert";
 import { Button } from "../../ui/Button";
 import { useFormAnswers } from "./useFormAnswers";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 /**
  * Answering a form: the questions in the forms respondent controls, validated
@@ -45,7 +46,7 @@ export function FormSubmissionForm({
       // are still marked from the refusal itself.
       const refusal = caught instanceof ApiClientError ? caught : (caught as Error).cause;
       const marked = refusal instanceof ApiClientError ? answers.refuse(refusal) : "";
-      setError(caught instanceof ApiClientError ? marked : (caught as Error).message);
+      setError(caught instanceof ApiClientError ? marked : friendlyErrorMessage(caught));
     } finally {
       setSaving(false);
     }

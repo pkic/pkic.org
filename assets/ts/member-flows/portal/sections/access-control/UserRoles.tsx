@@ -25,6 +25,7 @@ import { roleCatalog } from "./catalogs";
 // component CSS ships in lazy chunks, so the module that names the class
 // imports the sheet rather than relying on the table having pulled it in.
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** People with assigned roles: permissioned users (often community members, not staff). */
 export function UserRoles({ canGrant = true, canRevoke = true }: { canGrant?: boolean; canRevoke?: boolean } = {}) {
@@ -61,7 +62,7 @@ export function UserRoles({ canGrant = true, canRevoke = true }: { canGrant?: bo
       toast("Role revoked", "success");
       await tableRef.current?.reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     }
   }
 

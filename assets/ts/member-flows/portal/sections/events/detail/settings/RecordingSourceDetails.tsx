@@ -23,6 +23,7 @@ import { isAuthed, portalSession } from "../../../../state";
 import { hasEventAgendaPermission } from "../../event-agenda-access";
 import { toast } from "../../../../ui";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function RecordingSourceDetails({
   slug,
@@ -96,7 +97,7 @@ export function RecordingSourceDetails({
       await onRefresh();
     } catch (failure) {
       if (!current()) return;
-      setError(failure instanceof Error ? failure.message : "Recording metadata could not be refreshed.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "Recording metadata could not be refreshed.");
       if (failure instanceof ApiClientError && failure.status === 409) {
         try {
           await onRefresh();
@@ -124,7 +125,9 @@ export function RecordingSourceDetails({
       request.current ??= checked.data;
       setReceipt(await postJson(endpoint, request.current, eventRecordingAcquisitionSchema));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Recording acquisition could not be requested.");
+      setError(
+        failure instanceof Error ? friendlyErrorMessage(failure) : "Recording acquisition could not be requested.",
+      );
     } finally {
       setBusy(false);
     }
@@ -136,7 +139,7 @@ export function RecordingSourceDetails({
     try {
       setReceipt(await getJson(`${endpoint}/${receipt.id}`, eventRecordingAcquisitionSchema));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Recording status is unavailable.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "Recording status is unavailable.");
     } finally {
       setBusy(false);
     }
@@ -200,12 +203,16 @@ export function RecordingSourceDetails({
                     setOperationId(crypto.randomUUID());
                     setReceipt(null);
                   } catch (failure) {
-                    setError(failure instanceof Error ? failure.message : "Recording status is unavailable.");
+                    setError(
+                      failure instanceof Error ? friendlyErrorMessage(failure) : "Recording status is unavailable.",
+                    );
                   } finally {
                     setBusy(false);
                   }
                 })().catch((failure: unknown) =>
-                  setError(failure instanceof Error ? failure.message : "Recording status is unavailable."),
+                  setError(
+                    failure instanceof Error ? friendlyErrorMessage(failure) : "Recording status is unavailable.",
+                  ),
                 );
               }}
             >
@@ -219,7 +226,9 @@ export function RecordingSourceDetails({
           {...form.handlers}
           onSubmit={(event) => {
             void acquire(event).catch((error: unknown) =>
-              setError(error instanceof Error ? error.message : "Recording acquisition could not be requested."),
+              setError(
+                error instanceof Error ? friendlyErrorMessage(error) : "Recording acquisition could not be requested.",
+              ),
             );
           }}
         >

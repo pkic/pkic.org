@@ -90,6 +90,25 @@ afterEach(() => {
 });
 
 describe("portal email outbox message", () => {
+  it("states a server failure in words rather than the server's own message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } }), {
+            status: 500,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    container = document.createElement("div");
+    document.body.append(container);
+    await act(() => render(<EmailOutboxDetail id={campaignRowId} />, container!));
+    await settle();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Something went wrong on our side");
+    expect(container.textContent).not.toContain("Internal server error");
+  });
+
   it("opens from its list row at an address that keeps a campaign row's colon encoded", async () => {
     const { message: row } = message();
     await mount(<EmailOutbox canManage={false} />, () => ({

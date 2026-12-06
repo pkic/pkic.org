@@ -18,6 +18,7 @@ import { groupMembershipMutationResponseSchema } from "../../../../shared/schema
 import type { GroupParticipationCapacity, SelfGroup } from "../../../../shared/schemas/group-participation";
 import { ApiClientError, postJson } from "../../../shared/api-client";
 import { toast } from "../ui";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 /** What a capacity is called where a reader has to choose between them. */
 export function affiliationLabel(capacity: GroupParticipationCapacity): string {
@@ -36,7 +37,7 @@ async function mutate(group: SelfGroup, path: "join" | "leave", body: unknown, s
     toast(success, "success");
     return true;
   } catch (error) {
-    toast(error instanceof ApiClientError ? error.message : `Could not ${path} this group.`, "error");
+    toast(error instanceof ApiClientError ? friendlyErrorMessage(error) : `Could not ${path} this group.`, "error");
     return false;
   }
 }

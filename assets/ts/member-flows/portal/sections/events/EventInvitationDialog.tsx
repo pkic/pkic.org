@@ -30,6 +30,7 @@ import { Markdown } from "../../../../ui/Markdown";
 import { Textarea } from "../../../../ui/TextControl";
 import { usePortalHashLocation } from "../../hash-location";
 import { formatDateRange } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 type EventRow = z.infer<typeof eventsListResponseSchema>["events"][number];
 type ReasonCode = keyof typeof ATTENDEE_DECLINE_REASON_LABELS;
@@ -78,7 +79,7 @@ export function EventInvitationDialog({
       );
       onAnswered();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : String(cause));
       setBusy(false);
     }
   }

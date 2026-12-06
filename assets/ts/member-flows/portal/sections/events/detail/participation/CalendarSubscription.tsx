@@ -15,6 +15,7 @@ import { CalendarPrivateLink, copyCalendarLink } from "./CalendarPrivateLink";
 import type { AgendaCalendar } from "./useAgendaCalendar";
 import type { AgendaCalendarAutosave } from "./useAgendaCalendarAutosave";
 import "./AgendaCalendar.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 const icons: Record<CalendarSubscriptionProvider | "copy", ComponentChildren> = {
   google: <path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3M5.5 9.5h2M5.5 11.5h5" />,
@@ -57,7 +58,7 @@ export function CalendarSubscription({
       else toast("Your calendar link is ready. Choose your calendar again to open it.", "info");
     } catch (error) {
       tab?.close();
-      toast(error instanceof Error ? error.message : "Your calendar link could not be created.", "error");
+      toast(error instanceof Error ? friendlyErrorMessage(error) : "Your calendar link could not be created.", "error");
     } finally {
       setCreating(null);
     }
@@ -67,7 +68,7 @@ export function CalendarSubscription({
     try {
       await copyCalendarLink(url ?? (await calendar.createLink(autosave.settings)));
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Your calendar link could not be created.", "error");
+      toast(error instanceof Error ? friendlyErrorMessage(error) : "Your calendar link could not be created.", "error");
     } finally {
       setCreating(null);
     }

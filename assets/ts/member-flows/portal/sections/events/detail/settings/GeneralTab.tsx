@@ -38,6 +38,7 @@ import {
 } from "../../../../../../../shared/schemas/event-hero-image";
 import { uploadFile } from "../../../../../../shared/file-upload";
 import "../../../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type FormLinkPurpose = "event_registration" | "proposal_submission";
 type FormLinkMode = "unset" | "none" | "explicit";
@@ -332,7 +333,7 @@ export function GeneralTab({
           void handleSubmit(event).catch((error: unknown) =>
             setOutcome({
               tone: "danger",
-              message: error instanceof Error ? error.message : "Could not save event settings.",
+              message: error instanceof Error ? friendlyErrorMessage(error) : "Could not save event settings.",
             }),
           );
         }}

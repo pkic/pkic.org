@@ -10,7 +10,7 @@ import { getJson } from "../shared/api-client";
 import { IdentityCreateDialog } from "./identities/IdentityCreateDialog";
 import { OwnIdentityProfileEditor } from "./identities/OwnIdentityProfileEditor";
 import { Alert } from "../ui/Alert";
-import { friendlyErrorMessage } from "./ErrorAlert";
+import { friendlyErrorMessage } from "../shared/error-copy";
 import { IconPencil } from "./icons";
 import { actingIdentityLabel } from "../shared/acting-identity-catalog";
 import { Button } from "../ui/Button";
@@ -60,7 +60,9 @@ export function RegistrationIdentityField({
   const [draft, setDraft] = useState<SessionActingIdentity | null>(selected);
   const closeWithError = (close: () => Promise<void>) => {
     void close().catch((cause: unknown) => {
-      setRefreshError(friendlyErrorMessage(cause instanceof Error ? cause.message : "Could not close the dialog."));
+      setRefreshError(
+        friendlyErrorMessage(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the dialog."),
+      );
     });
   };
   const canChange = identities.some((identity) => identity.id !== selected?.id);

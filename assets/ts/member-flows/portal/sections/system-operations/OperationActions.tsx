@@ -7,6 +7,7 @@ import { toast } from "../../ui";
 import { emailReminderRunResponseSchema } from "../../../../../shared/schemas/email-reminders";
 
 import { retentionRunResponseSchema } from "../../../../../shared/schemas/retention";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 type CommandKey = "preview" | "reminders" | "retention";
 
@@ -40,7 +41,7 @@ export function OperationActions({
       toast(await action(), "success");
       await reload();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(null);
     }

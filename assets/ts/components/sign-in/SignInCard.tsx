@@ -45,6 +45,7 @@ import { LoginFrame } from "./LoginFrame";
 import { Spinner } from "../../ui/Spinner";
 import type { PortalLoginCopy } from "../../../shared/schemas/portal-login-copy";
 import type { EmailFirstFlow } from "../../../shared/email-first-copy";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 async function requestMagicLink(body: ReturnType<typeof userAuthRequestSchema.parse>): Promise<void> {
   // The route the sign-in interrupted rides along, so the link the email
@@ -182,7 +183,7 @@ export function SignInCard({
       await signInWithPasskey();
       await onSignedIn();
     } catch (err) {
-      magicLink.setError(err instanceof Error ? err.message : "Verification failed. Please try again.");
+      magicLink.setError(err instanceof Error ? friendlyErrorMessage(err) : "Verification failed. Please try again.");
     } finally {
       setPasskeySubmitting(false);
     }

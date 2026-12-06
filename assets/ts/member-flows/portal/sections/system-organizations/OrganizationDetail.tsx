@@ -19,7 +19,8 @@ import {
   organizationManagementUpdateSchema,
 } from "../../../../../shared/schemas/organization-management";
 import { Spinner } from "../../../../components/Spinner";
-import { ErrorAlert, friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { ErrorAlert } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { useContractForm } from "../../../../hooks/useContractForm";
 import { getJson, patchJson } from "../../../../shared/api-client";
 import { Alert } from "../../../../ui/Alert";

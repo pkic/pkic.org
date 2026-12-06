@@ -47,6 +47,7 @@ import { FormSubmissionRecord, FormSubmissionsTable } from "../FormResponseViews
 // chunk: a surface that writes the class name has to import the stylesheet
 // itself, or the identifier renders in the body face once Bootstrap is gone.
 import "../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 type FormTab = "responses" | "statistics" | "edit";
 
@@ -203,7 +204,7 @@ export function FormManagementDetail({
       setStats(nextStats.stats);
       setTotalResponses(nextStats.total);
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setLoading(false);
     }
@@ -496,7 +497,7 @@ export function EventFormResponses({ eventSlug, purpose }: { eventSlug: string; 
         setFormKey(response.form?.key ?? null);
         setAttendanceOptions(purpose === "event_registration" ? collectAttendanceOptions(response.eventDays) : []);
       })
-      .catch((cause) => setPlacementError((cause as Error).message))
+      .catch((cause) => setPlacementError(friendlyErrorMessage(cause)))
       .finally(() => setPlacementLoading(false));
   }, [eventSlug, purpose]);
 

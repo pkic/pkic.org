@@ -200,7 +200,7 @@ describe("proposal and speaker identity step", () => {
     await clickButton(host!, "Edit my details");
     await type(document, "firstName", "Augusta");
     await clickButton(document, "Save my details");
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Please retry saving your name."));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Something went wrong on our side"));
     expect(document.querySelector<HTMLInputElement>('input[name="firstName"]')!.value).toBe("Augusta");
     await clickButton(document, "Save my details");
     await vi.waitFor(() => expect(host!.querySelector(".pk-datalist")?.textContent).toContain("Augusta Ada Lovelace"));

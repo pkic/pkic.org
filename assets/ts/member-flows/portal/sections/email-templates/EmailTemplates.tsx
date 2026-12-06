@@ -37,6 +37,7 @@ import { EMAIL_TEMPLATES_API, getEmailTemplateEditorVersion } from "../../../../
 // module that writes the class has to import it or the text renders in the
 // body face.
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 // ────────────────────────────────────────────────────────
 // Create new template
@@ -364,7 +365,7 @@ export function EmailTemplates({
       toast(`${templateKey} archived`, "success");
       await tableActions.current?.reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     }
   }
 
@@ -386,7 +387,7 @@ export function EmailTemplates({
       toast(`${templateKey} deleted`, "success");
       await tableActions.current?.reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     }
   }
 

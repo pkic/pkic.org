@@ -15,6 +15,7 @@ import { showManageLinkRecoveryForm } from "./shared/widgets/link-recovery";
 import { wireForwardList } from "./invite-decline-forward-list";
 import { ATTENDEE_DECLINE_COPY, ATTENDEE_DECLINE_REASON_LABELS } from "../shared/event-invitation-copy";
 import type { z } from "zod";
+import { friendlyErrorMessage } from "./shared/error-copy";
 
 type DeclineInfo = z.infer<typeof inviteDeclineInfoResponseSchema>;
 type DeclineInfoValid = Extract<DeclineInfo, { status: "valid" }>;
@@ -483,7 +484,8 @@ function boot(): void {
         if (submitBtn) clearButtonBusy(submitBtn);
         const banner = $("[data-error-banner]", root!);
         if (banner) {
-          banner.textContent = error instanceof Error ? error.message : "Something went wrong. Please try again.";
+          banner.textContent =
+            error instanceof Error ? friendlyErrorMessage(error) : "Something went wrong. Please try again.";
           show(banner);
         }
       });

@@ -21,6 +21,7 @@ import { getJson, putJson } from "../../../../shared/api-client";
 import { toast } from "../../ui";
 import { EventFormPlacementEditor } from "./EventFormPlacementEditor";
 import { SectionHeading } from "../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 type RegistrationSettings = z.infer<typeof groupEventRegistrationSettingsResponseSchema>;
 
@@ -58,7 +59,7 @@ export function EventRegistrationSettingsEditor({
       setSettings(response);
       setRegistrationPolicy(response.registrationPolicy);
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setLoading(false);
     }

@@ -15,6 +15,7 @@ import { Panel, PanelBody, PanelHeader } from "../../../ui/Panel";
 import { RowList, RowListItem } from "../../../ui/RowList";
 import type { NotificationPreferences } from "../types";
 import { toast } from "../ui";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 const ENDPOINT = "/api/v1/users/current/notifications/preferences";
 const CHOICES: ReadonlyArray<{ key: keyof NotificationPreferences; label: string; hint?: string }> = [
@@ -36,7 +37,7 @@ export function NotificationPreferencesCard() {
     getJson(ENDPOINT, myNotificationPreferencesSchema)
       .then(setPreferences)
       .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : "Could not load preferences.");
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not load preferences.");
       });
   }, []);
 
@@ -50,7 +51,7 @@ export function NotificationPreferencesCard() {
       setPreferences((current) => (current ? { ...current, [key]: stored[key] } : current));
     } catch (cause) {
       setPreferences((current) => (current ? { ...current, [key]: !checked } : current));
-      toast(cause instanceof Error ? cause.message : "Could not save your choice.", "error");
+      toast(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not save your choice.", "error");
     }
   }
 

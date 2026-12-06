@@ -9,6 +9,7 @@ import { requestJson } from "../../../../../../shared/api-client";
 import { downloadFile } from "../../../../../../shared/download-file";
 import { exportPromotionImages } from "./promotion-browser-export";
 import { type PreparedPromotionArtwork } from "./usePromotionArtwork";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Kit = z.infer<typeof promotionKitSchema>;
 type Format = z.infer<typeof promotionFormatSchema>;
@@ -53,7 +54,9 @@ export function usePromotionDownloads(base: string, kit: Kit | null) {
       downloadFile(content, content.type, `promotion-${format}.${extension}`);
     } catch (cause) {
       if (!signal.aborted)
-        setError(cause instanceof Error ? cause.message : "Could not download these materials. Try again.");
+        setError(
+          cause instanceof Error ? friendlyErrorMessage(cause) : "Could not download these materials. Try again.",
+        );
     } finally {
       if (!signal.aborted && format === "carousel") setPdfPending(false);
     }

@@ -18,7 +18,7 @@ import {
   type MemberAvailability,
 } from "../../../../../shared/schemas/member-profile";
 import { useContractForm } from "../../../../hooks/useContractForm";
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { putJson } from "../../../../shared/api-client";
 import { Checkbox } from "../../../../ui/Checkbox";
 import { Dialog } from "../../../../ui/Dialog";
@@ -98,7 +98,7 @@ export function UserAvailabilityEditor({
       onSaved(saved.availability);
       toast("Availability saved", "success");
     } catch (cause) {
-      toast(form.refuse(cause) || friendlyErrorMessage((cause as Error).message), "error");
+      toast(form.refuse(cause) || friendlyErrorMessage(cause), "error");
     } finally {
       setSaving(false);
     }

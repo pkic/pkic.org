@@ -25,6 +25,7 @@ import { portalEntityHref } from "../entity-links";
 import { patchJson, postJson } from "../../../shared/api-client";
 import { PersonCellPreview } from "../../../components/identities/PersonCellPreview";
 import { toast } from "../ui";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 export interface ActiveActingIdentity {
   identityId: string;
   userId: string;
@@ -164,7 +165,7 @@ export function ActingIdentityDirectory({
       toast("Identity visibility updated", "success");
       await refresh();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusyUserId(null);
     }
@@ -216,7 +217,7 @@ export function ActingIdentityDirectory({
       toast("Invitation cancelled", "success");
       await refresh();
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "Could not cancel the invitation.", "error");
+      toast(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not cancel the invitation.", "error");
     } finally {
       setBusyUserId(null);
     }

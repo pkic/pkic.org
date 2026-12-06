@@ -30,6 +30,7 @@ import { fmtDate, toast } from "../../ui";
 import { SectionHeading } from "../../../../ui/SectionHeading";
 import { OrganizationRecordHero } from "./OrganizationRecordHero";
 import { OrganizationRecordTrail, organizationRecordHref, useOrganizationRecord } from "./OrganizationRecordTrail";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const STATUS: Record<OrganizationDomainStatus, { label: string; tone: BadgeTone }> = {
   claimed: { label: "Claimed", tone: "ok" },
@@ -55,7 +56,7 @@ function DomainsTable({ organization, canWrite }: { organization: OrganizationDe
       toast(`@${domain.domain} is no longer claimed`, "success");
       await actionsRef.current?.reload();
     } catch (caught) {
-      toast(caught instanceof ApiClientError ? caught.message : "Could not remove the claim.", "error");
+      toast(caught instanceof ApiClientError ? friendlyErrorMessage(caught) : "Could not remove the claim.", "error");
     }
   }
 

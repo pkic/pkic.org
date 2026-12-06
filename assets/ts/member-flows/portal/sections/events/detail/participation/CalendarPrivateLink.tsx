@@ -7,6 +7,7 @@ import { confirmAction } from "../../../../../../components/ConfirmDialog";
 import { toast } from "../../../../ui";
 import { copyText } from "../../../../../../shared/clipboard";
 import type { AgendaCalendar } from "./useAgendaCalendar";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Copies a feed link; the disclosure below always shows it for a manual copy when the browser refuses. */
 export function copyCalendarLink(url: string): Promise<boolean> {
@@ -34,7 +35,7 @@ export function CalendarPrivateLink({
       await action();
       toast(done, "success");
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Your calendar link could not be changed.", "error");
+      toast(error instanceof Error ? friendlyErrorMessage(error) : "Your calendar link could not be changed.", "error");
     } finally {
       setBusy(false);
     }

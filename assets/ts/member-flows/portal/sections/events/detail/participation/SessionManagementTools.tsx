@@ -22,6 +22,7 @@ import { Button } from "../../../../../../ui/Button";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { confirmAction } from "../../../../../../components/ConfirmDialog";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 type InvitationAction = z.infer<typeof sessionInvitationRequestSchema>["action"];
 /** The commands the form submits; revoking is its own confirmed action, never a choice in the select. */
 const INVITATION_ACTIONS = {
@@ -75,7 +76,7 @@ export function SessionManagementTools({
       .then(setInfo)
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : "Session management is unavailable.");
+          setError(error instanceof Error ? friendlyErrorMessage(error) : "Session management is unavailable.");
       });
     return () => controller.abort();
   }, [endpoint]);

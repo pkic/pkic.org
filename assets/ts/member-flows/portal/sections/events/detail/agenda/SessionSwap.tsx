@@ -9,6 +9,7 @@ import { Select } from "../../../../../../ui/TextControl";
 import { Dialog } from "../../../../../../ui/Dialog";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import type { useAgendaScheduling } from "./useAgendaScheduling";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Swap the selected pair through the same reviewed atomic scheduling command. */
 export function SessionSwap({
@@ -51,7 +52,7 @@ export function SessionSwap({
       if (result.saved) onClose();
       else setError(result.message);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The sessions could not be swapped.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "The sessions could not be swapped.");
     } finally {
       setBusy(false);
     }

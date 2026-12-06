@@ -22,6 +22,7 @@ import { Panel, PanelBody, PanelHeader } from "../../../../../ui/Panel";
 import { TextInput } from "../../../../../ui/TextControl";
 import { getJson, patchJson } from "../../../../../shared/api-client";
 import { toast } from "../../../ui";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 const TIER_CONFIG_ENDPOINT = "/api/v1/sponsors/tiers";
 
 export function SponsorshipTierConfig({ canWrite }: { canWrite: boolean }) {
@@ -41,7 +42,7 @@ export function SponsorshipTierConfig({ canWrite }: { canWrite: boolean }) {
       const response = await getJson(`${TIER_CONFIG_ENDPOINT}?includeInactive=true`, managedSponsorTiersResponseSchema);
       setTiers(response.tiers);
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setLoading(false);
     }

@@ -19,6 +19,7 @@ import { ErrorAlert } from "../ErrorAlert";
 import { BadgePrintPreview } from "./BadgePrintPreview";
 import type { PrintableBadgePrint } from "./badge-print-artifacts";
 import { loadBadgePrintPopulation, type BadgePrintScope, type BadgePrintPopulationRow } from "./badge-print-population";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 /** Compact data batches; only visual output generates QR artwork. */
 export function RegistrationBadgePrinting({
@@ -136,7 +137,7 @@ export function RegistrationBadgePrinting({
       } catch (cause) {
         if (!controller.signal.aborted) {
           responses.current = [];
-          setError(cause instanceof Error ? cause.message : "Could not load selected labels.");
+          setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not load selected labels.");
         }
       } finally {
         if (!controller.signal.aborted) setBusy(false);
@@ -166,7 +167,7 @@ export function RegistrationBadgePrinting({
       responses.current = [];
       if (active.current) {
         setPrinted([]);
-        setError(cause instanceof Error ? cause.message : "Could not check badge printing access.");
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not check badge printing access.");
       }
       return false;
     }

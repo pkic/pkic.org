@@ -9,6 +9,7 @@ import { getJson, deleteJson } from "../../../../../../shared/api-client";
 import { Button } from "../../../../../../ui/Button";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 export function SessionHolds({
   endpoint,
   onChanged,
@@ -32,7 +33,8 @@ export function SessionHolds({
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal).catch((error) => {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Holds are unavailable.");
+      if (!controller.signal.aborted)
+        setError(error instanceof Error ? friendlyErrorMessage(error) : "Holds are unavailable.");
     });
     return () => controller.abort();
   }, [refresh, refreshKey]);
@@ -47,7 +49,7 @@ export function SessionHolds({
       await refresh();
       onChanged();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "The hold could not be released.");
+      setError(error instanceof Error ? friendlyErrorMessage(error) : "The hold could not be released.");
     } finally {
       setBusy("");
     }

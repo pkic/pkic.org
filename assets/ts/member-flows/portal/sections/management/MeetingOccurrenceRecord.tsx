@@ -45,6 +45,7 @@ import { MeetingGuests } from "./MeetingGuests";
 import { MeetingInvitations } from "./MeetingInvitations";
 import { MeetingOccurrenceSettings } from "./MeetingOccurrenceSettings";
 import { downloadMeetingCalendar } from "./meeting-calendar-actions";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** The record's facets, in the order a manager reads them. */
 const OCCURRENCE_TABS = [
@@ -114,7 +115,7 @@ export function MeetingOccurrenceRecord({
       toast(done, "success");
       await changed();
     } catch (caught) {
-      toast((caught as Error).message, "error");
+      toast(friendlyErrorMessage(caught), "error");
     } finally {
       setBusy(false);
     }

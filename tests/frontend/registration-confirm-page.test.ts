@@ -570,7 +570,9 @@ describe("registration confirmation shell", () => {
 
     const status = root.querySelector<HTMLElement>("[data-flow-status]");
     expect(status?.hidden).toBe(false);
-    expect(status?.textContent).toBe("Something went wrong.");
+    expect(status?.textContent).toBe(
+      "Something went wrong on our side. Try again, and let us know if it keeps happening.",
+    );
     expect(status?.dataset["state"]).toBe("error");
   });
 });

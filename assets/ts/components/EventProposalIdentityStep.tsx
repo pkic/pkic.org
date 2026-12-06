@@ -46,6 +46,7 @@ import {
   type ParticipationPerson,
   type VerifiedProposalEntry,
 } from "./useProposalEntryIdentity";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 export function EventProposalIdentityStep({
   enabled,
@@ -456,7 +457,7 @@ export function EventProposalIdentityStep({
           open={adding}
           onClose={() => {
             void closeAdding().catch((cause: unknown) => {
-              identity.setError(cause instanceof Error ? cause.message : "Could not close the dialog.");
+              identity.setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the dialog.");
             });
           }}
           onCreated={async (identityId) => {

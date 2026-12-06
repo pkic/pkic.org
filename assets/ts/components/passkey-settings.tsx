@@ -23,6 +23,7 @@ import { RowActions } from "../ui/RowActions";
 import { RowList, RowListItem } from "../ui/RowList";
 import { TextInput } from "../ui/TextControl";
 import { Spinner } from "./Spinner";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 function passkeyName(passkey: PasskeySummary): string {
   return passkey.deviceName ?? "Unnamed passkey";
@@ -42,7 +43,7 @@ export function PasskeySettings({ toastTargetId }: { toastTargetId: string }) {
       const response = await getJson("/api/v1/auth/passkeys", passkeysListResponseSchema);
       setPasskeys(response.passkeys);
     } catch (reason) {
-      setError((reason as Error).message);
+      setError(friendlyErrorMessage(reason));
     }
   }, []);
 

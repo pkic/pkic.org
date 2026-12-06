@@ -21,6 +21,7 @@ import type { z } from "zod";
 import { formatNumber } from "../../../../../../../shared/format-number";
 import { attendancePath } from "./attendance-navigation";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 export function AttendanceImport({
   slug,
   timeZone,
@@ -68,7 +69,7 @@ export function AttendanceImport({
         setReview(null);
         setOperationId(crypto.randomUUID());
       }
-      setError(error instanceof Error ? error.message : "Review failed.");
+      setError(error instanceof Error ? friendlyErrorMessage(error) : "Review failed.");
     } finally {
       setBusy(false);
     }
@@ -94,7 +95,7 @@ export function AttendanceImport({
         setReview(null);
         setOperationId(crypto.randomUUID());
       }
-      setError(error instanceof Error ? error.message : "Import failed.");
+      setError(error instanceof Error ? friendlyErrorMessage(error) : "Import failed.");
     } finally {
       setBusy(false);
     }
@@ -177,7 +178,7 @@ export function AttendanceImport({
         {...form.handlers}
         onSubmit={(event) => {
           void prepare(event).catch((error: unknown) =>
-            setError(error instanceof Error ? error.message : "Review failed."),
+            setError(error instanceof Error ? friendlyErrorMessage(error) : "Review failed."),
           );
         }}
         class="pk-stack"
@@ -234,7 +235,7 @@ export function AttendanceImport({
           <Button
             onClick={() => {
               void apply().catch((error: unknown) =>
-                setError(error instanceof Error ? error.message : "Import failed."),
+                setError(error instanceof Error ? friendlyErrorMessage(error) : "Import failed."),
               );
             }}
             loading={busy}

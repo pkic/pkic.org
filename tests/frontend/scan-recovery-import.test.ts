@@ -5,7 +5,10 @@ import { scanRecoverySchema } from "../../assets/shared/schemas/event-scan-recov
 import { scannerDeviceSessionStatusSchema } from "../../assets/shared/schemas/event-scanner-devices";
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
 const mocks = vi.hoisted(() => ({ get: vi.fn(), suspended: vi.fn(), open: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => ({ getJson: mocks.get }));
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...{ getJson: mocks.get },
+}));
 vi.mock("../../assets/ts/shared/pending-user-logout", () => ({ scannerUploadSuspended: mocks.suspended }));
 vi.mock("../../assets/ts/member-flows/portal/sections/events/detail/scanner/outbox-storage", async (original) => ({
   ...(await original<object>()),

@@ -355,7 +355,7 @@ describe("the event form picker", () => {
     );
     await settle();
 
-    expect(page.querySelector('[role="alert"]')?.textContent).toContain("Form catalog unavailable.");
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain("Something went wrong on our side");
   });
 });
 

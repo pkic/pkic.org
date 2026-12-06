@@ -248,4 +248,20 @@ describe("my applications", () => {
       "#/application",
     );
   });
+
+  it("states a refusal that names a permission as a sentence", async () => {
+    stub({
+      detail: () =>
+        json(
+          { error: { code: "PERMISSION_REQUIRED", message: "Missing required permission: applications.read" } },
+          403,
+        ),
+    });
+
+    const root = mount(APPLICATION_ID);
+    await settle();
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("You don't have access to this");
+    expect(root.textContent).not.toContain("applications.read");
+  });
 });

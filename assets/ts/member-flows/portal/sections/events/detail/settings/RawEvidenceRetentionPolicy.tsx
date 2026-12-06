@@ -25,6 +25,7 @@ import { portalHasGlobalPermission } from "../../../../shell/portal-navigation";
 import type { EventDetail } from "../../types";
 import type { GroupEvent } from "../../../../../../../shared/schemas/group-events";
 import { EvidenceRemoval } from "./EvidenceRemoval";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type RetentionEvent = Pick<EventDetail | GroupEvent, "id" | "timezone" | "capabilities">;
 export function RawEvidenceRetentionPolicy({ event }: { event: RetentionEvent }) {
@@ -66,7 +67,7 @@ function PolicyForm({ event, canWrite }: { event: RetentionEvent; canWrite: bool
         setReason(response.policy.holdReasonCode ?? "");
       })
       .catch((error: unknown) => {
-        if (active) setMessage(error instanceof Error ? error.message : "Policy unavailable.");
+        if (active) setMessage(error instanceof Error ? friendlyErrorMessage(error) : "Policy unavailable.");
       });
     return () => {
       active = false;
@@ -108,7 +109,9 @@ function PolicyForm({ event, canWrite }: { event: RetentionEvent; canWrite: bool
       setMessage("Raw evidence policy saved.");
     } catch (error: unknown) {
       form.refuse(error);
-      setMessage(error instanceof Error ? error.message : "Policy could not be saved. Your draft is preserved.");
+      setMessage(
+        error instanceof Error ? friendlyErrorMessage(error) : "Policy could not be saved. Your draft is preserved.",
+      );
     } finally {
       setSaving(false);
     }
@@ -271,7 +274,11 @@ function PolicyForm({ event, canWrite }: { event: RetentionEvent; canWrite: bool
       onSubmit={(event) => {
         void save(event).catch((error: unknown) => {
           setMessageTone("danger");
-          setMessage(error instanceof Error ? error.message : "Policy could not be saved. Your draft is preserved.");
+          setMessage(
+            error instanceof Error
+              ? friendlyErrorMessage(error)
+              : "Policy could not be saved. Your draft is preserved.",
+          );
         });
       }}
     >

@@ -13,6 +13,7 @@ import { ApplicationEditForm, type ApplicationEditFormValue } from "./Applicatio
 // into its own chunk. Without the import the summary renders unstyled and
 // nothing complains.
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * Read-only application summary. Editing — correcting applicant-submitted
@@ -83,7 +84,7 @@ export function ApplicationOverviewCard({
       await onSave(body);
       setEditing(false);
     } catch (cause) {
-      setEditError(cause instanceof Error ? cause.message : "Could not save the application.");
+      setEditError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not save the application.");
     } finally {
       setEditSaving(false);
     }

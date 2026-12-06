@@ -22,6 +22,7 @@ import { DataTable } from "../../../../../../ui/DataTable";
 import { StatCard } from "../../../../../../ui/StatCard";
 import { Badge, statusLabel } from "../../../../../../components/Badge";
 import { formatNumber } from "../../../../../../../shared/format-number";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Preview = z.infer<typeof evidencePurgePreviewSchema>;
 type Review = z.infer<typeof evidencePurgeReviewResponseSchema>;
@@ -95,7 +96,7 @@ export function EvidenceRemoval({ eventId, canRemove }: { eventId: string; canRe
       if (current.activeRunId)
         setRun(await getJson(`${endpoint}/runs/${current.activeRunId}`, evidencePurgeRunResponseSchema));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Removal readiness is unavailable.");
+      setMessage(error instanceof Error ? friendlyErrorMessage(error) : "Removal readiness is unavailable.");
     } finally {
       setBusy(false);
     }
@@ -130,7 +131,9 @@ export function EvidenceRemoval({ eventId, canRemove }: { eventId: string; canRe
       setRunOperation(globalThis.crypto.randomUUID());
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Review could not be recorded. Refresh readiness before retrying.",
+        error instanceof Error
+          ? friendlyErrorMessage(error)
+          : "Review could not be recorded. Refresh readiness before retrying.",
       );
     } finally {
       setBusy(false);
@@ -214,7 +217,9 @@ export function EvidenceRemoval({ eventId, canRemove }: { eventId: string; canRe
       }
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "This step could not be confirmed. Retry preserves its operation ID.",
+        error instanceof Error
+          ? friendlyErrorMessage(error)
+          : "This step could not be confirmed. Retry preserves its operation ID.",
       );
     } finally {
       setBusy(false);

@@ -7,6 +7,7 @@
  */
 import { useState } from "preact/hooks";
 import { confirmAction } from "./ConfirmDialog";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 export type PictureNotifier = (message: string, type: "success" | "error") => void;
 
@@ -49,7 +50,7 @@ export function usePictureCommands(options: PictureCommandOptions) {
     } catch (error) {
       options.toast(
         error instanceof Error && error.message
-          ? error.message
+          ? friendlyErrorMessage(error)
           : uploaded
             ? `${Noun} uploaded, but the page could not refresh. Reload the page.`
             : `Could not upload ${options.noun}. Please try again.`,
@@ -79,7 +80,7 @@ export function usePictureCommands(options: PictureCommandOptions) {
     } catch (error) {
       options.toast(
         error instanceof Error && error.message
-          ? error.message
+          ? friendlyErrorMessage(error)
           : removed
             ? `${Noun} removed, but the page could not refresh. Reload the page.`
             : `Could not remove ${options.noun}. Please try again.`,

@@ -32,6 +32,7 @@ import {
 import "../ui/Content.css";
 
 import "../site/member-directory.css";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 const API_BASE_FALLBACK = "/api/v1";
 
@@ -61,7 +62,7 @@ export function MemberDetailPage({ apiBase, directoryHref }: { apiBase: string; 
       .then((data) => setMember(data))
       .catch((e) => {
         if ((e as { status?: number }).status === 404) setNotFound(true);
-        else setError((e as Error).message);
+        else setError(friendlyErrorMessage(e));
       });
   }, [apiBase]);
 

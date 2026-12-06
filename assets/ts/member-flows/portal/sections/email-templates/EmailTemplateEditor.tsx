@@ -36,6 +36,7 @@ import { EmailTemplateVersionHistory } from "./EmailTemplateVersionHistory";
 // stylesheet, because only the two template editors use it.
 import "../../../../ui/OverlayEditor.css";
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 const EMAIL_LAYOUT_TEMPLATE_KEY = "email_layout";
 
 export function TemplateEditor({
@@ -235,7 +236,7 @@ export function TemplateEditor({
       toast(`Saved as draft v${result.version.version}`, "success");
       await historyRef.current?.reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     } finally {
       setSaving(false);
     }
@@ -252,7 +253,7 @@ export function TemplateEditor({
       toast(`v${version} is now active`, "success");
       await historyRef.current?.reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     }
   }
 

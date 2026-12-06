@@ -16,7 +16,7 @@ import {
   orderedForChoice,
   PERSONAL_IDENTITY_LABEL,
 } from "../../../shared/acting-identity-catalog";
-import { friendlyErrorMessage } from "../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 import { Alert } from "../../../ui/Alert";
 import { Avatar } from "../../../ui/Avatar";
 import { Button } from "../../../ui/Button";

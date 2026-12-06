@@ -4,7 +4,10 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn(), deleteJson: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => api);
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...api,
+}));
 vi.mock("../../assets/ts/member-flows/portal/sections/events/detail/scanner/scanner-service-worker?worker&url", () => ({
   default: "/_assets/portal-worker.js",
 }));

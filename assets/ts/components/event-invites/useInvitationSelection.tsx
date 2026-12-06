@@ -8,6 +8,7 @@ import type { ApiTableActions } from "../ApiDataTable";
 import { confirmAction } from "../ConfirmDialog";
 import { BulkBar } from "../../ui/BulkBar";
 import { Button } from "../../ui/Button";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 type Invitation = Pick<EventInviteSummary, "id" | "inviteeEmail" | "actions">;
 type Action = "resend" | "revoke";
@@ -48,7 +49,7 @@ export function useInvitationSelection(
           completed++;
         } catch (error) {
           failures.push(
-            `${row.inviteeEmail}: ${error instanceof Error ? error.message : "Unable to update invitation"}`,
+            `${row.inviteeEmail}: ${error instanceof Error ? friendlyErrorMessage(error) : "Unable to update invitation"}`,
           );
         }
       }

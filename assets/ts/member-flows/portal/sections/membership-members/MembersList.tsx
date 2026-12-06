@@ -31,6 +31,7 @@ import { RowActions } from "../../../../ui/RowActions";
 import { fmtDate, toast } from "../../ui";
 import { usePortalHashLocation } from "../../hash-location";
 import { TableCodedLabel } from "../../../../ui/TableCodedLabel";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * Everyone the consortium counts as a member, one row each.
@@ -85,7 +86,7 @@ export function MembersList({
       toast(status === "inactive" ? "Membership ended" : "Membership reinstated", "success");
       void tableRef.current?.reload();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     }
   }
   return (

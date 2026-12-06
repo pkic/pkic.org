@@ -23,6 +23,7 @@ import {
   eventProposalsResponseSchema,
   type EventProposalSummary,
 } from "../../../../../../../shared/schemas/event-proposals";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Which accepted proposals the sources list: those still to place, or those already on the agenda. */
 export type AcceptedProposalPlacement = "unplaced" | "placed";
@@ -164,7 +165,11 @@ export function AcceptedProposalBacklog({
                           try {
                             onAdd(await acceptedProposalIds(eventSlug, query));
                           } catch (error) {
-                            setError(error instanceof Error ? error.message : "Could not read accepted proposals.");
+                            setError(
+                              error instanceof Error
+                                ? friendlyErrorMessage(error)
+                                : "Could not read accepted proposals.",
+                            );
                           } finally {
                             setBusy(false);
                           }

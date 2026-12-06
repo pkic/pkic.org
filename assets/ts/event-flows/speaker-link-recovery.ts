@@ -11,6 +11,7 @@ import {
 import { showManageLinkRecoveryForm } from "../shared/widgets/link-recovery";
 import { normalizeValidation } from "../shared/form/validation-map";
 import { bootstrap, type FlowBoot } from "./boot";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 export function showSpeakerManageLinkRecovery(
   root: HTMLElement,
@@ -93,7 +94,7 @@ export async function loadSpeakerPageData<T>(options: {
         boot.root,
         boot.apiBase,
         boot.eventSlug,
-        error instanceof Error ? error.message : normalizeValidation(error).globalMessage,
+        error instanceof Error ? friendlyErrorMessage(error) : normalizeValidation(error).globalMessage,
       );
       return null;
     }

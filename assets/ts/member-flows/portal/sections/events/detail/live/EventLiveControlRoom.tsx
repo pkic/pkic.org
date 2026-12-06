@@ -25,6 +25,7 @@ import { liveAgendaDrift, liveAgendaDriftText } from "../../../../../../../share
 import type { StudioNoticeContent } from "./studio/StudioHeader";
 import { LiveSessionDesk } from "./LiveSessionDesk";
 import "./LiveSessionDesk.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function SelectedSessionDesk({
   slug,
@@ -83,7 +84,7 @@ export function SelectedSessionDesk({
       if (!send()) throw new Error("The session is reconnecting. Try again when it is connected.");
       return true;
     } catch (cause) {
-      setFailure(cause instanceof Error ? cause.message : "Could not update the live program.");
+      setFailure(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not update the live program.");
       return false;
     }
   };
@@ -128,7 +129,7 @@ export function SelectedSessionDesk({
                   void program
                     .select(occurrenceId)
                     .catch((cause) =>
-                      setFailure(cause instanceof Error ? cause.message : "Could not load this session."),
+                      setFailure(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not load this session."),
                     );
                 }}
               >

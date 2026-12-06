@@ -23,6 +23,7 @@ import { DescriptionList } from "../../ui/DescriptionList";
 import { EmailAddressCreateForm } from "./EmailAddressCreateForm";
 import { verificationLinkNotice } from "./verification-link-notice";
 import type { ImmediateEmailDelivery } from "../../../shared/schemas/email-outbox";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 const PREVIEW_ENDPOINT = "/api/v1/users/current/identities/preview";
 type Resolved = z.infer<typeof identityAffiliationPreviewResponseSchema>;
@@ -224,12 +225,12 @@ export function SelfIdentityCreateForm({
             );
             await onCreated(result);
           } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Could not add the representation.");
+            setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not add the representation.");
           } finally {
             setBusy(false);
           }
         })().catch((cause: unknown) =>
-          setError(cause instanceof Error ? cause.message : "Could not add the representation."),
+          setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not add the representation."),
         );
       }}
     >

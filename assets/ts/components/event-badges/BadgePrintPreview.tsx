@@ -24,6 +24,7 @@ import {
   type PrintableBadgePrint,
 } from "./badge-print-artifacts";
 import "./BadgePrintPreview.css";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 export function BadgePrintPreview({
   badges,
@@ -86,7 +87,8 @@ export function BadgePrintPreview({
       }
       if ((await beforeRelease()) && live.current) await action();
     } catch (cause) {
-      if (live.current) setError(cause instanceof Error ? cause.message : "Could not check this print document.");
+      if (live.current)
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not check this print document.");
     } finally {
       checking.current = false;
       if (live.current) setBusy(false);
@@ -122,7 +124,8 @@ export function BadgePrintPreview({
         setTab("preview");
       }
     } catch (cause) {
-      if (live.current) setError(cause instanceof Error ? cause.message : "Could not load the badge artwork.");
+      if (live.current)
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not load the badge artwork.");
     } finally {
       checking.current = false;
       if (live.current) setBusy(false);
@@ -141,7 +144,8 @@ export function BadgePrintPreview({
         if (owner.current === owned) downloadBadgeArtifact(archive, "application/zip", "attendee-badge-labels.zip");
       });
     } catch (cause) {
-      if (live.current) setError(cause instanceof Error ? cause.message : "Could not prepare QR downloads.");
+      if (live.current)
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not prepare QR downloads.");
     } finally {
       archiveBuilding.current = false;
       if (live.current) setBusy(false);

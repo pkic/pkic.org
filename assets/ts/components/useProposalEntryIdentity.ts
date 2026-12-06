@@ -20,6 +20,7 @@ import type { identityAffiliationPreviewResponseSchema } from "../../shared/sche
 import { userAuthSessionResponseSchema } from "../../shared/schemas/user-auth";
 import { userDetailResponseSchema } from "../../shared/schemas/user-management";
 import { ApiClientError, getJson, patchJson, postJson } from "../shared/api-client";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 export type VerifiedProposalEntry = {
   token: string;
@@ -288,7 +289,9 @@ export function useProposalEntryIdentity(
       if (currentGeneration === generation.current && caught instanceof ApiClientError && caught.status === 401)
         setNeedsSignIn(true);
       else if (currentGeneration === generation.current)
-        setError(caught instanceof Error ? caught.message : "We could not verify this email. Please try again.");
+        setError(
+          caught instanceof Error ? friendlyErrorMessage(caught) : "We could not verify this email. Please try again.",
+        );
     } finally {
       if (currentGeneration === generation.current) setLoading(false);
     }

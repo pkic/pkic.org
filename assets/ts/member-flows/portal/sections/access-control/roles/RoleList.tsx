@@ -14,6 +14,7 @@ import { deleteJson } from "../../../../../shared/api-client";
 import { successResponseSchema } from "../../../../../../shared/schemas/api-common";
 import { toast } from "../../../ui";
 import { rolesListResponseSchema, type Role } from "../../../../../../shared/schemas/access-control";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 
 const MAX_VISIBLE_PERMISSION_CHIPS = 4;
 const PERMISSION_COUNT_ONLY_THRESHOLD = 8;
@@ -71,7 +72,7 @@ export function RoleList({
       toast("Role deleted", "success");
       await tableRef.current?.reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     }
   }
 

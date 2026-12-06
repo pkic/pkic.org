@@ -7,6 +7,7 @@ import {
 import { postJson } from "../../../../../../shared/api-client";
 import { Dialog } from "../../../../../../ui/Dialog";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function SessionDuplicate({
   snapshot,
@@ -34,7 +35,7 @@ export function SessionDuplicate({
       onSaved(result.agenda);
       onClose();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The session could not be duplicated.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "The session could not be duplicated.");
     } finally {
       setBusy(false);
     }

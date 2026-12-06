@@ -48,6 +48,7 @@ import type { UserGroupParticipation } from "../../../../../shared/schemas/user-
 import { GroupSeatPositions } from "./GroupSeatPositions";
 import { EndRepresentationDialog } from "../../../../components/identities/EndRepresentationDialog";
 import { endRepresentation } from "./end-representation";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * Says where an organization tie comes from when it follows an email domain:
@@ -151,7 +152,7 @@ export function UserAffiliationRow({
       await onChanged();
       return true;
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
       return false;
     } finally {
       setBusy(false);
@@ -171,7 +172,7 @@ export function UserAffiliationRow({
       await onChanged();
       return true;
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
       return false;
     } finally {
       setBusy(false);
@@ -197,7 +198,7 @@ export function UserAffiliationRow({
       toast("Membership ended", "success");
       await onChanged();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }
@@ -248,7 +249,7 @@ export function UserAffiliationRow({
       toast("Identity visibility updated", "success");
       await onChanged();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }

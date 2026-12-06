@@ -14,7 +14,10 @@ import { RegistrationTicketPanel } from "../../assets/ts/member-flows/portal/sec
 import { menuPath } from "./helpers/menu-path";
 
 const { postJson, getJson, putJson } = vi.hoisted(() => ({ postJson: vi.fn(), getJson: vi.fn(), putJson: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => ({ postJson, getJson, putJson }));
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...{ postJson, getJson, putJson },
+}));
 
 const ticket = registrationTicketSchema.parse({
   id: "20000000-0000-4000-8000-0000000000aa",

@@ -14,6 +14,7 @@ import { Field } from "../../../../ui/Field";
 import { TextInput } from "../../../../ui/TextControl";
 import { ActingIdentityDirectory } from "../OrganizationIdentityDirectory";
 import { toast } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** The job title every organization identity is created with: the contract's own field, required. */
 function JobTitleField({
@@ -91,7 +92,7 @@ function useIdentitySubmission(
       try {
         if (await createIdentity(organizationId, form, setError)) await onAdded();
       } catch (error) {
-        setError(error instanceof Error ? error.message : "Could not update identities.");
+        setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not update identities.");
       } finally {
         inFlight.current = false;
         setBusy(false);

@@ -13,6 +13,7 @@ import { patchJson } from "../../../../shared/api-client";
 import { RowActions } from "../../../../ui/RowActions";
 import { Panel, PanelHeader } from "../../../../ui/Panel";
 import { toast } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 export function IdentityInvitationsPanel() {
   const [empty, setEmpty] = useState(false);
@@ -28,7 +29,10 @@ export function IdentityInvitationsPanel() {
       toast(`Identity for ${identity.organizationName ?? "the organization"} accepted`, "success");
       window.location.reload();
     } catch (reason) {
-      toast(reason instanceof Error ? reason.message : "Could not accept the identity invitation.", "error");
+      toast(
+        reason instanceof Error ? friendlyErrorMessage(reason) : "Could not accept the identity invitation.",
+        "error",
+      );
     } finally {
       setAccepting(null);
     }

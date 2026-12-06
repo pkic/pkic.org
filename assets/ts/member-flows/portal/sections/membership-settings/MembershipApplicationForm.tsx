@@ -25,6 +25,7 @@ import { Panel, PanelBody } from "../../../../ui/Panel";
 import { getJson, patchJson } from "../../../../shared/api-client";
 import { toast } from "../../ui";
 import { SectionHeading } from "../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const APPLICATION_FORM_DEFINITION_API = "/api/v1/members/applications/form/definition";
 
@@ -48,7 +49,7 @@ export function MembershipApplicationForm({ canWrite }: { canWrite: boolean }) {
       setPolicyFields(response.policyFields);
       setUpdatedAt(response.form.updatedAt);
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(friendlyErrorMessage(caught));
     } finally {
       setLoading(false);
     }

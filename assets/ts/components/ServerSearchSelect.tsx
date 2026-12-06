@@ -15,6 +15,7 @@ import { usePopupPlacement } from "../ui/popup-placement";
 // component CSS ships in each component's own lazy chunk.
 import "../ui/Menu.css";
 import "./ControlStack.css";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 const SELECTOR_PAGE_SIZE = 25;
 /** Below this many characters a query is noise, so the full first page shows instead. */
@@ -405,7 +406,7 @@ export function ServerSearchSelect<Item, Response>({
           )}
         </div>
       )}
-      {collection.error && <Alert tone="danger">{collection.error.message}</Alert>}
+      {collection.error && <Alert tone="danger">{friendlyErrorMessage(collection.error)}</Alert>}
     </div>
   );
 }

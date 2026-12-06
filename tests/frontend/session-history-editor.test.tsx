@@ -16,7 +16,10 @@ import { tabNamed, tabNames } from "./helpers/tabs";
 import { legacyAgendaDownloadsSchema } from "../../assets/shared/schemas/event-agenda-legacy-fragments";
 import type { z } from "zod";
 const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => api);
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...api,
+}));
 /** Match getJson's canonical transport parsing, including additive response defaults. */
 function mockGetJson(payload: unknown | ((path: string) => Promise<unknown>)) {
   api.getJson.mockImplementation(async (path: string, schema: z.ZodType) =>

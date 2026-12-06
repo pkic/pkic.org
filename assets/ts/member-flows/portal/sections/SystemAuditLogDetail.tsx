@@ -1,10 +1,10 @@
 import { auditLogDetailResponseSchema } from "../../../../shared/schemas/audit-log";
 import { auditActorName } from "../../../components/AuditLogTable";
 import { DetailsSummary } from "../../../components/DetailsSummary";
+import { ErrorAlert } from "../../../components/ErrorAlert";
 import { Spinner } from "../../../components/Spinner";
 import { useData } from "../../../hooks/useData";
 import { getJson } from "../../../shared/api-client";
-import { Alert } from "../../../ui/Alert";
 import { DescriptionList } from "../../../ui/DescriptionList";
 import { PageHeader } from "../../../ui/PageHeader";
 import { Panel, PanelBody, PanelHeader } from "../../../ui/Panel";
@@ -27,7 +27,7 @@ export function SystemAuditLogDetail({ id }: { id: string }) {
         ]}
       />
       {loading && <Spinner />}
-      {error && <Alert tone="danger">{error}</Alert>}
+      <ErrorAlert error={error} />
       {entry && (
         <>
           <Panel aria-label="Audit entry">
