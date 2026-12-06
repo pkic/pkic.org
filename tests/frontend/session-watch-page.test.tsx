@@ -197,6 +197,23 @@ describe("session page", () => {
     expect(heading?.closest("section")?.textContent).toContain("Other talk");
   });
 
+  it("lists every affiliation of a speaker in full instead of crossfading them in one line", async () => {
+    const affiliations = [
+      { title: "Chair", organization: { name: "PKI Consortium" } },
+      { title: "Chief Executive Officer", organization: { name: "Example Trust Services" } },
+    ];
+    const credited = {
+      ...view,
+      speakers: [{ speaker: { name: "Alex Example", affiliations }, personPath: "/people/alex/" }],
+    };
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={credited} />);
+    const speakers = document.querySelector(".pk-session-watch__speakers")!;
+    expect(speakers.querySelector(".pk-affiliation-rotation")).toBeNull();
+    expect(
+      [...speakers.querySelectorAll(".pk-agenda-speaker-affiliations li")].map((item) => item.textContent),
+    ).toEqual(["Chair · PKI Consortium", "Chief Executive Officer · Example Trust Services"]);
+  });
+
   it("loads the player only when the reader presses play", async () => {
     // The slides wait off screen; jsdom has no IntersectionObserver.
     vi.stubGlobal(
@@ -355,6 +372,17 @@ describe("session page view", () => {
     const page = sessionWatchPageView(transcribed, entry, "https://pkic.org");
     expect(page.transcript).toEqual([{ speaker: "Alex Example", seconds: 5, text: "Welcome." }]);
     expect(page.otherMaterials.map((material) => material.title)).not.toContain("Transcript");
+  });
+
+  it("drops the favorite and calendar entries once the session has ended", () => {
+    const entry = publishedSessionHistory(publication).find(({ session }) => session.id === "silent")!;
+    const before = sessionWatchPageView(publication, entry, "https://pkic.org", new Date("2026-12-01T12:00:00.000Z"));
+    expect(before.calendars?.event).toMatch(/calendar\.ics$/u);
+    const after = sessionWatchPageView(publication, entry, "https://pkic.org", new Date("2026-12-01T14:00:00.000Z"));
+    expect(after.participation).toBeUndefined();
+    expect(after.calendars).toBeUndefined();
+    // When and where stay: they are the record of the session.
+    expect(after.schedule?.date).toBe(before.schedule?.date);
   });
 
   it("returns the reader to the talk on its day of the agenda", () => {

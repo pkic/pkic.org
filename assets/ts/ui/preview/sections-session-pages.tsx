@@ -74,14 +74,24 @@ const base: SessionWatchPageView = {
     {
       speaker: {
         name: "Alex Example",
-        affiliations: [{ title: "Chair", organization: { name: "PKI Consortium" } }],
+        moderator: true,
+        affiliations: [
+          { title: "Chair", organization: { name: "PKI Consortium" } },
+          { title: "Chief Executive Officer", organization: { name: "Example Trust Services" } },
+        ],
       },
       personPath: "#alex",
     },
     {
       speaker: {
         name: "Sam Sample",
-        affiliations: [{ title: "Vice Chair", organization: { name: "PKI Consortium" } }],
+        roleLabel: "Panelist",
+        affiliations: [
+          {
+            title: "Program Manager Quantum Secure Cryptography",
+            organization: { name: "Example Ministry of Digital Infrastructure" },
+          },
+        ],
       },
       personPath: "#sam",
     },

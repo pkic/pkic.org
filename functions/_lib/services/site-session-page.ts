@@ -74,6 +74,8 @@ export function sessionWatchPageView(
   publication: SitePublicationSnapshot,
   item: PublishedSession,
   origin: string,
+  /** The build's clock: a session that has ended offers no favorite or calendar entry. */
+  now: Date = new Date(),
 ): SessionWatchPageView {
   const { agenda, session } = item;
   const timing = publicSessionTiming(session);
@@ -86,9 +88,12 @@ export function sessionWatchPageView(
   const soleProfile = item.credits.length === 1 ? item.credits[0]!.personPath : undefined;
   const media = sessionWatchMedia(item.materials);
   const shown = publicSessionMediaUrls(item.materials);
-  const participation = timing?.endNotRecorded
-    ? undefined
-    : eventParticipationLink(agenda.eventSlug, session.id, session.admissionPolicy, session.accessPolicy);
+  // Without a recorded end, a session counts as over once it has started.
+  const ended = timing ? Date.parse(timing.endAt ?? timing.startAt) <= now.getTime() : false;
+  const participation =
+    timing?.endNotRecorded || ended
+      ? undefined
+      : eventParticipationLink(agenda.eventSlug, session.id, session.admissionPolicy, session.accessPolicy);
   const eventHref = publicationAgendaPage(publication, agenda);
   return {
     eventName,
@@ -130,12 +135,14 @@ export function sessionWatchPageView(
           label: participation.label,
         }
       : undefined,
-    calendars: {
-      event: `${agendaPath}calendar.ics`,
-      session: calendar?.entries.some((entry) => entry.occurrenceId === session.id && entry.status === "confirmed")
-        ? publicSessionCalendarPath(agendaPath, session.id)
-        : undefined,
-    },
+    calendars: ended
+      ? undefined
+      : {
+          event: `${agendaPath}calendar.ics`,
+          session: calendar?.entries.some((entry) => entry.occurrenceId === session.id && entry.status === "confirmed")
+            ? publicSessionCalendarPath(agendaPath, session.id)
+            : undefined,
+        },
     speakerTalks: bySpeakers.map(({ entry, media }) => ({
       href: entry.route,
       title: entry.session.title,
