@@ -10,21 +10,21 @@
  * read (a PowerPoint deck, a damaged PDF) leaves the download in its place.
  */
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
 import { Button, ButtonLink } from "../ui/Button";
 import { IconChevron, IconDownload } from "../ui/MediaIcons";
 import { formatNumber } from "../../shared/format-number";
 import "./SlideViewer.css";
 
-async function openDeck(href: string): Promise<PDFDocumentProxy> {
+async function openDeck(href: string): Promise<PDFDocumentLoadingTask> {
   const [library, worker] = await Promise.all([
     import("pdfjs-dist/build/pdf.min.mjs?url"),
     import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
   ]);
   const pdfjs: typeof import("pdfjs-dist") = await import(/* @vite-ignore */ library.default);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  return pdfjs.getDocument({ url: href }).promise;
+  return pdfjs.getDocument({ url: href });
 }
 
 /**
@@ -130,15 +130,32 @@ export function SlideViewer({ href, title }: { href: string; title: string }) {
   const hintId = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    let open: PDFDocumentProxy | null = null;
-    openDeck(href).then(
-      (loaded) => {
-        open = loaded;
-        setDeck(loaded);
+    let disposed = false;
+    let loadingTask: PDFDocumentLoadingTask | null = null;
+    void openDeck(href).then(
+      (task) => {
+        loadingTask = task;
+        if (disposed) {
+          void task.destroy();
+          return;
+        }
+        void task.promise.then(
+          (loaded) => {
+            if (!disposed) setDeck(loaded);
+          },
+          () => {
+            if (!disposed) setFailed(true);
+          },
+        );
       },
-      () => setFailed(true),
+      () => {
+        if (!disposed) setFailed(true);
+      },
     );
-    return () => void open?.destroy();
+    return () => {
+      disposed = true;
+      void loadingTask?.destroy();
+    };
   }, [href]);
   useEffect(() => {
     const frame = pageFrame.current;
