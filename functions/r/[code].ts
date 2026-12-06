@@ -9,7 +9,8 @@ import { resolveAppBaseUrl } from "../_lib/config";
 import { getClientIp, getUserAgent, requireInternalSecret } from "../_lib/request";
 import { registrationPageUrl } from "../_lib/services/frontend-links";
 import { resolveOgImageType } from "../_lib/utils/og-image-type";
-import type { DatabaseLike } from "../_lib/types";
+import type { DatabaseLike, Env } from "../_lib/types";
+import { getStaticAssetsBinding } from "../_lib/static-assets";
 import { proposalSpeakerProfileColumns } from "../_lib/services/proposal-speakers";
 // ─── Social-scraper detection ─────────────────────────────────────────────────
 
@@ -286,6 +287,17 @@ ${Object.entries(PERSONAL_PROMOTION_IMAGE_DIMENSIONS)
 </html>`;
 }
 
+/**
+ * A share link with an unknown code is a missing page to the person who
+ * clicked it, so it gets the site's 404 rather than an API error. The asset
+ * binding answers an address it has no file for with that page.
+ */
+async function unknownReferralResponse(env: Env, request: Request): Promise<Response> {
+  const page = await getStaticAssetsBinding(env)?.fetch(new Request(request.url, { headers: { accept: "text/html" } }));
+  if (page?.status === 404 && page.headers.get("content-type")?.includes("text/html")) return page;
+  return json({ error: { code: "REFERRAL_NOT_FOUND", message: "Unknown referral code" } }, 404);
+}
+
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
 export async function onRequestGet(c: any): Promise<Response> {
@@ -299,9 +311,7 @@ export async function onRequestGet(c: any): Promise<Response> {
     code,
   ]);
 
-  if (!refRow) {
-    return json({ error: { code: "REFERRAL_NOT_FOUND", message: "Unknown referral code" } }, 404);
-  }
+  if (!refRow) return unknownReferralResponse(c.env, c.req.raw);
 
   // Keep the click write alive after the redirect response has been returned.
   // Scrapers are excluded so they don't inflate click counts.

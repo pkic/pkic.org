@@ -113,21 +113,3 @@ export function ContentPage({
     </>
   );
 }
-
-export function NotFoundPage() {
-  return (
-    <>
-      <PageHero hero={{ title: "Page not found", tone: "default" }} />
-      <section class="pk pk-public-page">
-        <div class="pk-container pk-container--narrow pk-stack pk-stack--loose pk-center">
-          <p>The requested page does not exist or is no longer available.</p>
-          <p>
-            <ButtonLink variant="primary" href="/">
-              Return to the home page
-            </ButtonLink>
-          </p>
-        </div>
-      </section>
-    </>
-  );
-}
