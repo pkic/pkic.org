@@ -1,8 +1,4 @@
 @layer components {
-  .pkic-stats-bar .pkic-stat-label {
-    color: var(--pk-on-solid);
-  }
-
   /* The home page's sections sit on the standard container measure. */
   .pk-public-home-content .pk-content-alert,
   .pk-public-home-content .pk-public-listing {

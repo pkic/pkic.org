@@ -1393,14 +1393,16 @@ test("sticky section navigation meets the navbar without a transparent gap", asy
   }
 });
 
-test("homepage information callout has breathing room below the hero statistics", async ({ page }) => {
+test("homepage shows the latest news and next event, with breathing room below the figures", async ({ page }) => {
   await page.goto("/");
-  const statistics = page.locator(".pkic-stats-bar");
-  const callout = page.locator(".pkic-home-content .pk-content-alert").first();
-  await expect(callout).toBeVisible();
+  await expect(page.getByRole("region", { name: "Latest news and events" })).toBeVisible();
+  const statistics = page.locator(".pkic-home-figures");
+  const firstSection = page.locator(".pkic-home-content > *").first();
+  await expect(statistics).toBeVisible();
+  await expect(firstSection).toBeVisible();
   const strip = await statistics.boundingBox();
-  const notice = await callout.boundingBox();
-  expect(notice!.y - strip!.y - strip!.height).toBeGreaterThanOrEqual(24);
+  const section = await firstSection.boundingBox();
+  expect(section!.y - strip!.y - strip!.height).toBeGreaterThanOrEqual(24);
 });
 
 test("model feedback carries selected wording without asking for a release version", async ({ page }, testInfo) => {

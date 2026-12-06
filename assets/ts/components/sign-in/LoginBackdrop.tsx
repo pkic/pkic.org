@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { formatNumber } from "../../../shared/format-number";
 import { publicMembersListResponseSchema } from "../../../shared/schemas/members-directory";
 import {
   PORTAL_LOGIN_COPY_ID,
@@ -99,7 +100,7 @@ export function LoginBackdrop({ copy: publishedCopy }: { copy?: PortalLoginCopy 
             <div key={fact.label}>
               <dt class="pk-login__fact-value" aria-live={fact.memberCount ? "polite" : undefined}>
                 {fact.memberCount != null && counts[fact.memberCount] !== undefined
-                  ? String(counts[fact.memberCount])
+                  ? formatNumber(counts[fact.memberCount])
                   : fact.value}
               </dt>
               <dd class="pk-login__fact-label">{fact.label}</dd>
