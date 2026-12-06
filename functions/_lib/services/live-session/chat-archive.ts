@@ -64,8 +64,12 @@ const BETWEEN_SESSIONS = "Between sessions";
  * with the titles of the sessions messages are dated by. An event with more than one request handles is
  * refused whole, so neither a download nor an erase silently skips a chat.
  */
-async function locationChats(db: DatabaseLike, eventId: string) {
-  const agenda = await readPublishedLiveAgenda(db, eventId);
+export async function locationChats(db: DatabaseLike, eventId: string) {
+  return locationChatsOf(await readPublishedLiveAgenda(db, eventId));
+}
+
+/** The location chats of one published agenda, so a caller that already read it labels and finds rooms from the same publication. */
+export function locationChatsOf(agenda: Awaited<ReturnType<typeof readPublishedLiveAgenda>>) {
   if (!agenda) return { chats: [] as LocationChat[], titles: new Map<string, string>() };
   const rooms = new Map(agenda.rooms.map((room) => [room.id, room.name]));
   const chats = new Map<string, LocationChat>();
@@ -88,7 +92,7 @@ async function locationChats(db: DatabaseLike, eventId: string) {
   };
 }
 
-function rooms(env: Pick<Env, "LIVE_SESSION_ROOMS">) {
+export function liveRooms(env: Pick<Env, "LIVE_SESSION_ROOMS">) {
   if (!env.LIVE_SESSION_ROOMS) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live rooms are not available.");
   return env.LIVE_SESSION_ROOMS;
 }
@@ -131,7 +135,7 @@ export async function exportEventChat(
   actor: AuthAdmin,
   eventId: string,
 ): Promise<string> {
-  const namespace = rooms(env);
+  const namespace = liveRooms(env);
   // Refuses the row that would outgrow the download, so a huge event never fills the Worker's memory first.
   const csv = boundedCsvWriter(LIVE_CHAT_ARCHIVE_MAX_BYTES);
   csv.push([
@@ -194,7 +198,7 @@ export async function eraseEventChat(
   actor: AuthAdmin,
   eventId: string,
 ): Promise<LiveChatEraseResponse> {
-  const namespace = rooms(env);
+  const namespace = liveRooms(env);
   const { chats } = await locationChats(db, eventId);
   await audit(db, actor, eventId, "live_session.chat.erase_requested", { chats: chats.length });
   const result = { erasedChats: 0, openChats: 0 };

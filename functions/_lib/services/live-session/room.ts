@@ -22,6 +22,7 @@ import type {
 } from "../../../../assets/shared/schemas/live-room-program";
 import type { UserSessionTokenClaims } from "../../auth/user-session-token";
 import { LiveRoomChat, type LiveChatArchiveRow } from "./room-chat";
+import { readLiveRoomActivity, type LiveRoomActivityRow } from "./room-participant-activity";
 import { liveChatErasable, purgeLiveRoom } from "./room-purge";
 import { LiveRoomClassifiers } from "./room-classifiers";
 import { LiveRoomChatActions } from "./room-chat-actions";
@@ -201,21 +202,21 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
         stamp: () => this.location.stamp(Date.now()),
         checkWrite: (viewer, occurrenceId) => this.locationChat.checkWrite(viewer, occurrenceId),
         ask: (question, by, at) => this.locationChat.ask(question, by, at),
-        audited: () => this.scheduleCopy(),
-        counted: () => this.scheduleCopy(),
+        audited: () => this.scheduleAlarm(copyDue(), true),
+        counted: () => this.scheduleAlarm(copyDue(), true),
         participationChanged: (userId) => this.participation.changed(userId),
       },
     );
     this.questions = new LiveRoomQuestions(this.store, this.broadcast, this.controls, this.authors, this.decisions, {
       checked: (text) => classifiers.run("question", text),
       allowed: (userId) => this.store.takeQuestionWriteAllowance(userId, nowIso()),
-      changed: () => this.scheduleCopy(),
+      changed: () => this.scheduleAlarm(copyDue(), true),
       listed: () => this.graphics.lists.due(),
     });
     this.preparedQuestions = new LiveRoomPreparedQuestions(this.store, preparedStore, this.broadcast, {
       releaseDue: (at) => this.scheduleAlarm(at, true),
       listed: () => this.graphics.lists.due(),
-      changed: () => this.scheduleCopy(),
+      changed: () => this.scheduleAlarm(copyDue(), true),
     });
     this.answerStore = new LiveRoomAnswerStore(this.sql);
     this.answers = new LiveRoomAnswers(
@@ -226,7 +227,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
       this.authors,
       this.sessionEnv.DB,
       this.decisions,
-      () => this.scheduleCopy(),
+      () => this.scheduleAlarm(copyDue(), true),
     );
     this.questionCommands = new LiveRoomQuestionCommands(this.questions, this.answers, this.broadcast);
     this.participation = new LiveRoomParticipation(
@@ -271,7 +272,9 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     });
     this.presence = new LiveRoomPresence(ctx, (sockets) => this.access.eligible(sockets));
     this.addedCredits = new LiveRoomAddedCredits(this.sessionEnv.DB, this.store);
-    this.engagement = new LiveRoomEngagement(ctx, this.store, this.polls, this.broadcast, () => this.scheduleCopy());
+    this.engagement = new LiveRoomEngagement(ctx, this.store, this.polls, this.broadcast, () =>
+      this.scheduleAlarm(copyDue(), true),
+    );
     this.desk = {
       questions: this.questions,
       preparedQuestions: this.preparedQuestions,
@@ -293,7 +296,9 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
       this.presence,
       async (actor, session, message) => {
         const program = this.store.stage();
-        return this.apply(this.followed(session, program, await operateLiveDesk(this.desk, actor, session, message)));
+        return this.apply(
+          this.outputs.followed(session, program, await operateLiveDesk(this.desk, actor, session, message)),
+        );
       },
     );
     // Keep-alive pings are answered without waking the room.
@@ -522,6 +527,12 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     return this.chat.archive();
   }
 
+  /** Who took part in the room, per session and person, as counts, for the event's participation download. */
+  async participantActivity(): Promise<LiveRoomActivityRow[]> {
+    if (!this.sql.holdsData()) return [];
+    return readLiveRoomActivity(this.sql, this.store.session()?.session.occurrenceId ?? null);
+  }
+
   /** Erases both chat channels, keeping the counts; false while the room is still open. */
   async eraseChat(): Promise<boolean> {
     if (!this.sql.holdsData()) return true;
@@ -535,10 +546,6 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
   private async scheduleAlarm(at: number, sooner: boolean): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
     if (current === null || (sooner && current > at)) await this.ctx.storage.setAlarm(at);
-  }
-
-  private async scheduleCopy(): Promise<void> {
-    await this.scheduleAlarm(copyDue(), true);
   }
 
   /** The session is a week over: erase the room, or all but the chat its event keeps longer. */
@@ -580,13 +587,6 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     return this.sessionCommands.handle(viewer, actor, this.session(), message, socket);
   }
 
-  /** An operator's change to Program also reaches the screens that follow it, in the same outcome. */
-  private followed(session: LiveRoomSession, before: LiveStage, outcome: LiveControlOutcome): LiveControlOutcome {
-    if ("code" in outcome) return outcome;
-    const messages = this.outputs.followProgram(session, before, this.store.stage());
-    return messages.length ? { ...outcome, messages: [...outcome.messages, ...messages] } : outcome;
-  }
-
   private async apply(outcome: LiveControlOutcome): Promise<Handled> {
     if ("code" in outcome) return outcome;
     for (const message of outcome.messages) {
@@ -594,6 +594,6 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
       if (message.type === "room.opening.changed") this.occurrenceParticipation.notify(null);
     }
     for (const pollId of new Set(outcome.polls ?? [])) await this.broadcast.poll(pollId);
-    await this.scheduleCopy();
+    await this.scheduleAlarm(copyDue(), true);
   }
 }
