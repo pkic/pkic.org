@@ -8,7 +8,7 @@ import { parseJsonSafe } from "../utils/json";
 import { readEventPresentationSettings } from "../../../assets/shared/event-presentation-settings";
 import { buildManagementLink } from "./management-links";
 import { eventCommunicationSettingsSql } from "./events/communication-settings";
-import type { DatabaseLike } from "../types";
+import type { DatabaseLike, StatementLike } from "../types";
 import { resolveEventSessionTypes } from "./event-presentation";
 
 const PREVIEW_LIMIT = 25;
@@ -71,7 +71,13 @@ export async function queuePresentationMissingDigests(
      ORDER BY starts_at ASC, id ASC LIMIT ?`,
     [now, now, now, limit],
   );
-  const statements = [];
+  const plans: {
+    event: DigestEvent;
+    settings: ReturnType<typeof readEventPresentationSettings>;
+    week: number;
+    idempotencyKey: string;
+    preview: StatementLike;
+  }[] = [];
   for (const event of events) {
     const settings = readEventPresentationSettings(parseJsonSafe(event.settings_json, {}));
     const startsAt = settings.presentationDigestStartsAt ?? settings.presentationDeadline;
@@ -83,9 +89,14 @@ export async function queuePresentationMissingDigests(
       .filter((type) => type.requiresPresentation)
       .map((type) => type.label.toLocaleLowerCase("en-US"));
     if (!requiredTypes.length) continue;
-    const proposals = await all<{ title: string; missing_count: number }>(
-      db,
-      `SELECT sp.title, COUNT(*) OVER() AS missing_count FROM session_proposals sp
+    plans.push({
+      event,
+      settings,
+      week,
+      idempotencyKey,
+      preview: db
+        .prepare(
+          `SELECT sp.title, COUNT(*) OVER() AS missing_count FROM session_proposals sp
        WHERE sp.event_id = ? AND sp.status = 'accepted' AND sp.deleted_at IS NULL
          AND lower(sp.proposal_type) IN (${requiredTypes.map(() => "?").join(", ")})
          AND NOT EXISTS (
@@ -93,8 +104,16 @@ export async function queuePresentationMissingDigests(
            WHERE pv.proposal_id = sp.id AND pv.is_current = 1 AND pv.deleted_at IS NULL
          )
        ORDER BY sp.title COLLATE NOCASE, sp.id LIMIT ?`,
-      [event.id, ...requiredTypes, PREVIEW_LIMIT],
-    );
+        )
+        .bind(event.id, ...requiredTypes, PREVIEW_LIMIT),
+    });
+  }
+  if (!plans.length) return { queued: 0 };
+  const previews = await db.batch(plans.map((plan) => plan.preview));
+  const statements = [];
+  for (const [index, { event, settings, week, idempotencyKey }] of plans.entries()) {
+    if (!settings.presentationDigestEmail) continue;
+    const proposals = (previews[index]?.results ?? []) as { title: string; missing_count: number }[];
     const missingCount = proposals[0]?.missing_count ?? 0;
     if (!missingCount) continue;
     statements.push(
