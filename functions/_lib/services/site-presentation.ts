@@ -56,12 +56,11 @@ export function createSitePresentation<TDocument extends SitePresentationDocumen
   });
 
   const parameterSource = (document: TDocument, key: string): TDocument =>
-    ancestors(document)
-      .reverse()
-      .find(
-        (candidate) =>
-          Object.hasOwn(candidate.data.params ?? {}, key) || Object.hasOwn(candidate.data.cascade?.params ?? {}, key),
-      ) ?? document;
+    Object.hasOwn(document.data.params ?? {}, key)
+      ? document
+      : (ancestors(document)
+          .reverse()
+          .find((candidate) => Object.hasOwn(candidate.data.cascade?.params ?? {}, key)) ?? document);
 
   const rawDescriptionFor = (document: TDocument): string | undefined => {
     const description =
