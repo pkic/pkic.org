@@ -8,7 +8,7 @@ import { sessionMaterialSchema } from "../../assets/shared/schemas/event-session
 import { MaterialFields } from "../../assets/ts/member-flows/portal/sections/events/detail/agenda/SessionArchiveFields";
 import { chooseOption, controlFor } from "./helpers/labeled-control";
 
-const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn() }));
+const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn(), postValidated: vi.fn() }));
 vi.mock("../../assets/ts/shared/api-client", () => api);
 
 const host = document.createElement("div");
@@ -92,4 +92,71 @@ describe("session material fields", () => {
       expect(initial.kind).toBe("presentation");
     },
   );
+
+  it("stores a chosen Markdown transcript as a new version and selects it, refusing an empty file first", async () => {
+    api.getJson.mockImplementation(async (_path: string, schema: z.ZodType) =>
+      schema.parse({ versions: [], page: { limit: 200, offset: 0, total: 0, hasMore: false } }),
+    );
+    const versionId = crypto.randomUUID();
+    api.postValidated.mockResolvedValue({
+      version: { id: versionId, version: 3, characters: 40, uploadedAt: "2026-12-06T10:00:00.000Z" },
+    });
+    const initial = sessionMaterialSchema.parse({
+      id: "release",
+      kind: "transcript",
+      title: "Transcript",
+      url: "https://example.test/old.md",
+      presentationVersionId: null,
+      transcriptVersionId: null,
+      version: 1,
+      rightsConfirmed: false,
+      consentConfirmed: false,
+      validated: false,
+      status: "draft",
+      approvedAt: null,
+    });
+    const changed = vi.fn();
+    function ControlledMaterials() {
+      const [materials, setMaterials] = useState([initial]);
+      return (
+        <MaterialFields
+          slug="event"
+          occurrenceId="session"
+          materials={materials}
+          onChange={(next) => {
+            changed(next);
+            setMaterials(next);
+          }}
+        />
+      );
+    }
+    await act(() => render(<ControlledMaterials />, host));
+    const input = controlFor<HTMLInputElement>(host, "Transcript file");
+    const choose = async (text: string) => {
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        // jsdom's File cannot read its own text; a browser's can.
+        value: [Object.assign(new File([text], "talk.md", { type: "text/markdown" }), { text: async () => text })],
+      });
+      await act(async () => {
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    await choose("   ");
+    expect(api.postValidated).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Add the transcript text.");
+    await choose("**Alex Example** [00:00]\nWelcome.");
+    expect(api.postValidated.mock.calls[0]![0]).toBe(
+      "/api/v1/events/event/agenda/occurrences/session/materials/transcripts",
+    );
+    expect(changed.mock.lastCall![0][0]).toMatchObject({
+      transcriptVersionId: versionId,
+      version: 3,
+      url: "",
+      status: "draft",
+    });
+    // A stored transcript needs no link.
+    expect(() => controlFor(host, "Transcript link")).toThrow();
+  });
 });

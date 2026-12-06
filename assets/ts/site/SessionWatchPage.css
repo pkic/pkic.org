@@ -218,6 +218,46 @@
     font-size: var(--pk-text-xl);
   }
 
+  /* The transcript: folded under its heading, then set as a reading column with each speaker and moment leading. */
+  .pk-session-watch__transcript > summary {
+    align-self: flex-start;
+    inline-size: fit-content;
+    font-weight: 600;
+    color: var(--pk-accent-ink);
+    cursor: pointer;
+  }
+
+  .pk-session-watch__transcript:not([open]) > summary [data-open],
+  .pk-session-watch__transcript[open] > summary [data-closed] {
+    display: none;
+  }
+
+  .pk-session-watch__transcript-text {
+    max-inline-size: 46rem;
+    padding-block-start: var(--pk-4);
+    font-size: var(--pk-text-lg);
+    line-height: 1.6;
+  }
+
+  .pk-session-watch__transcript-text p {
+    margin: 0 0 var(--pk-4);
+  }
+
+  .pk-session-watch__transcript-head {
+    display: flex;
+    gap: var(--pk-3);
+    align-items: baseline;
+    font-size: var(--pk-text-sm);
+  }
+
+  .pk-session-watch__transcript-head :is(a, span) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pk-session-watch__transcript-head span {
+    color: var(--pk-ink-muted);
+  }
+
   .pk-session-watch__related {
     border-block-start: 1px solid var(--pk-line);
   }

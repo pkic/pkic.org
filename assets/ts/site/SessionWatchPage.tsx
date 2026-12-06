@@ -8,7 +8,12 @@
  * a recording leads with its slides; one with neither shows when and where it
  * takes place, which is what a reader needs before the event.
  */
-import type { SessionWatchRecording } from "../../shared/session-watch-media";
+import {
+  formatRecordingMoment,
+  recordingMomentUrl,
+  type SessionWatchRecording,
+} from "../../shared/session-watch-media";
+import type { SessionTranscriptParagraph } from "../../shared/schemas/session-transcripts";
 import type { SessionWatchPageView, SessionWatchSpeaker } from "../../shared/session-watch-page";
 import { ButtonLink } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
@@ -17,7 +22,6 @@ import { IconDownload } from "../ui/MediaIcons";
 import { ShareActionHost } from "../ui/ShareAction";
 import { AgendaSpeakerCredit } from "./AgendaSpeaker";
 import { SessionCardGrid } from "./SessionCard";
-import "../ui/Kicker.css";
 import "./AgendaSpeaker.css";
 import "./SessionWatchPage.css";
 import "./SlideViewer.css";
@@ -76,6 +80,53 @@ function SlidesButton({
     <ButtonLink variant={variant} href={href}>
       Open slides
     </ButtonLink>
+  );
+}
+
+/**
+ * The talk as text, in the page's own HTML for readers, search and language models. It is
+ * folded, as a video app folds its transcript; each timestamp plays the recording from there.
+ */
+function Transcript({
+  paragraphs,
+  recording,
+}: {
+  paragraphs: readonly SessionTranscriptParagraph[];
+  recording: SessionWatchRecording | null;
+}) {
+  return (
+    <section class="pk-session-watch__section" aria-labelledby="session-transcript">
+      <h2 id="session-transcript">Transcript</h2>
+      <details class="pk-session-watch__transcript">
+        <summary>
+          <span data-closed>Show transcript</span>
+          <span data-open>Hide transcript</span>
+        </summary>
+        <div class="pk-session-watch__transcript-text">
+          {paragraphs.map((paragraph, index) => {
+            const href = paragraph.seconds === undefined ? undefined : recordingMomentUrl(recording, paragraph.seconds);
+            const moment = paragraph.seconds === undefined ? null : formatRecordingMoment(paragraph.seconds);
+            return (
+              <p key={index}>
+                {paragraph.speaker || moment ? (
+                  <span class="pk-session-watch__transcript-head">
+                    {paragraph.speaker ? <strong>{paragraph.speaker}</strong> : null}
+                    {moment && href ? (
+                      <a href={href} data-transcript-seconds={paragraph.seconds} aria-label={`Play from ${moment}`}>
+                        {moment}
+                      </a>
+                    ) : moment ? (
+                      <span>{moment}</span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {paragraph.text}
+              </p>
+            );
+          })}
+        </div>
+      </details>
+    </section>
   );
 }
 
@@ -194,6 +245,8 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
           </section>
         ) : null}
       </div>
+
+      {view.transcript.length ? <Transcript paragraphs={view.transcript} recording={media.recording} /> : null}
 
       {media.recording && media.slides ? (
         <section class="pk-session-watch__section">

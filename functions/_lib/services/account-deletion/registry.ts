@@ -453,6 +453,7 @@ export const ACCOUNT_DELETION_BLOCKING_RULES: readonly AccountDeletionBlockingRu
   authored("screens", "created_by"),
   authored("session_presentation_reviews", "reviewed_by_user_id"),
   authored("session_presentation_versions", "uploaded_by_user_id"),
+  authored("session_transcript_versions", "uploaded_by_user_id"),
   authored("session_proposals", "canceled_by_user_id", notThisAccount("proposer_user_id")),
   authored("sponsorship_events", "actor_user_id"),
   authored("sponsorships", "assigned_to_user_id"),

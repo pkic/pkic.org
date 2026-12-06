@@ -18,7 +18,7 @@ import { publicSessionTiming } from "../../../assets/shared/session-public-timin
 import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/site-publication";
 import type { SessionCardContent, SessionWatchPageView } from "../../../assets/shared/session-watch-page";
 import { publicSessionCalendarPath } from "./site-public-agenda-calendar";
-import { publishedSessionHistory, type PublishedSession } from "./site-session-history";
+import { publishedSessionHistory, publishedSessionTranscript, type PublishedSession } from "./site-session-history";
 
 /** How many other talks the page suggests. */
 export const RELATED_SESSION_COUNT = 3;
@@ -104,8 +104,9 @@ export function sessionWatchPageView(
       personPath,
     })),
     media,
+    transcript: publishedSessionTranscript(publication, item),
     otherMaterials: item.materials
-      .filter(({ url }) => url !== shown.presentationUrl && url !== shown.recordingUrl)
+      .filter(({ url }) => url && url !== shown.presentationUrl && url !== shown.recordingUrl)
       .map(({ title, url }) => ({ title, href: url })),
     recordingExpected: agendaOccurrenceMedia(agenda.rooms, session).recording,
     share: { url: new URL(item.route, origin).href, text: `${session.title} · ${eventName}` },

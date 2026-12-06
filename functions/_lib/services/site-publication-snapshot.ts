@@ -34,6 +34,8 @@ import {
   type SitePublicationSnapshot,
 } from "../../../assets/shared/schemas/site-publication";
 import { sponsorPublicationKey, sponsorPublicationQuery } from "../../../assets/shared/sponsor-publication-query";
+import { publicSessionMaterials } from "../../../assets/shared/schemas/event-session-history";
+import { readSessionTranscripts } from "./event-agenda/session-transcripts";
 
 /** The newest publication request the public source reflects. */
 export const PUBLICATION_HIGHWATER_SQL =
@@ -224,12 +226,21 @@ export async function readSitePublicationSnapshot(
   if (!agendaTables.length) return createSitePublicationSnapshot(snapshot);
   if (agendaTables.length !== 2) throw new Error("Event agenda publication schema is incomplete; apply migration 0038");
   let agendaAfter = "";
+  const transcriptSelections: { eventId: string; occurrenceId: string; versionId: string }[] = [];
   for (;;) {
     const agendas = await readPublishedAgendaPage(db, agendaAfter);
     if (!agendas.length) break;
     for (const { row, approved, publicAgenda } of await projectPublishedAgendas(db, agendas)) {
       sessionPageRedirects.push(...(await readSessionPageRedirects(db, row.event_id, publicAgenda)));
       snapshot.eventAgendas[row.slug] = publicAgenda;
+      for (const occurrence of publicAgenda.occurrences)
+        for (const material of publicSessionMaterials(occurrence.history?.materials ?? []))
+          if (material.transcriptVersionId)
+            transcriptSelections.push({
+              eventId: row.event_id,
+              occurrenceId: occurrence.id,
+              versionId: material.transcriptVersionId,
+            });
       snapshot.authoredAgendaRoutes.push(
         ...(await resolveAuthoredAgendaRouteOwners(db, row.event_id, approved, authoredAgendaSources)),
       );
@@ -237,6 +248,7 @@ export async function readSitePublicationSnapshot(
     agendaAfter = agendas[agendas.length - 1]!.slug;
   }
   snapshot.authoredAgendaRoutes = publicationAuthoredAgendaRoutes(snapshot);
+  snapshot.sessionTranscripts = await readSessionTranscripts(db, transcriptSelections);
   snapshot.sessionPageRedirects = sessionPageRedirects;
   // Everybody holding an address: speakers through their agendas, and anybody
   // else only while the shared page rule gives their contributions a page.

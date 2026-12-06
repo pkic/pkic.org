@@ -4,6 +4,7 @@
  */
 import type { SessionWatchMedia } from "./session-watch-media";
 import type { ContentAgendaSpeaker } from "./site-agenda";
+import type { SessionTranscriptParagraph } from "./schemas/session-transcripts";
 
 /** One session as a card in a video library. */
 export interface SessionCardContent {
@@ -26,6 +27,8 @@ export interface SessionWatchPageView {
   /** The talk on its day of the agenda, which the page's back link returns to. */
   agendaHref: string;
   title: string;
+  /** The released transcript, paragraph by paragraph; the page carries it in its own HTML. */
+  transcript: readonly SessionTranscriptParagraph[];
   descriptionMarkdown: string;
   prerequisitesMarkdown?: string;
   speakers: readonly SessionWatchSpeaker[];

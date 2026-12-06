@@ -1,7 +1,7 @@
 import { publicSessionTiming } from "../../../assets/shared/session-public-timing";
 import { publicationAgendaPage } from "../../../assets/shared/publication-agenda-routes";
 import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/site-publication";
-import type { PublishedPersonPage, PublishedSession } from "./site-session-history";
+import { publishedSessionTranscript, type PublishedPersonPage, type PublishedSession } from "./site-session-history";
 import type { PersonProfile } from "../../../assets/shared/schemas/person-profile";
 import { formatEventPlace, type EventPlace } from "../../../assets/shared/event-place";
 import { plainText } from "../../../assets/shared/markdown-plain-text";
@@ -55,10 +55,18 @@ function sessionEvent(publication: SitePublicationSnapshot, item: PublishedSessi
 }
 
 /** The recording as a video search result reads it: where it plays, its still and when it was published. */
-function recordingStructuredData(item: PublishedSession, sessionUrl: string, origin: string) {
+function recordingStructuredData(
+  publication: SitePublicationSnapshot,
+  item: PublishedSession,
+  sessionUrl: string,
+  origin: string,
+) {
   const { recording } = sessionWatchMedia(item.materials);
   const released = publicSessionMaterials(item.materials).find((material) => material.kind === "recording");
   if (!recording || !released) return [];
+  const transcript = publishedSessionTranscript(publication, item)
+    .map(({ speaker, text }) => (speaker ? `${speaker}: ${text}` : text))
+    .join("\n\n");
   const where =
     recording.kind === "youtube"
       ? { embedUrl: recording.embedUrl.replace(/[?&]autoplay=1/u, ""), thumbnailUrl: recording.posterUrl }
@@ -75,6 +83,7 @@ function recordingStructuredData(item: PublishedSession, sessionUrl: string, ori
       url: sessionUrl,
       ...where,
       ...(released.approvedAt ? { uploadDate: released.approvedAt } : {}),
+      ...(transcript ? { transcript } : {}),
       isPartOf: { "@id": `${sessionUrl}#session` },
     },
   ];
@@ -117,7 +126,7 @@ export function sessionHistoryStructuredData(
           ...(personPath ? { url: new URL(personPath, origin).href } : {}),
         })),
       },
-      ...recordingStructuredData(item, event.url, origin),
+      ...recordingStructuredData(publication, item, event.url, origin),
       ...slidesStructuredData(item, event.url, origin),
     ],
   };

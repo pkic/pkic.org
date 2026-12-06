@@ -95,3 +95,19 @@ export function sessionMediaLabel(media: SessionWatchMedia): string | undefined 
   if (media.slides) return "Slides";
   return undefined;
 }
+
+/** Where a moment of the recording plays on its own, for a transcript's timestamps without the page's script. */
+export function recordingMomentUrl(recording: SessionWatchRecording | null, seconds: number): string | undefined {
+  if (recording?.kind === "youtube")
+    return `https://www.youtube.com/watch?v=${encodeURIComponent(recording.videoId)}&t=${seconds}s`;
+  if (recording?.kind === "file") return `${recording.src}#t=${seconds}`;
+  return undefined;
+}
+
+/** A timestamp as a video player shows it: `4:05`, or `1:02:09` past the hour. */
+export function formatRecordingMoment(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}

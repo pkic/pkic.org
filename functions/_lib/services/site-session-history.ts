@@ -9,6 +9,10 @@ import {
 } from "../../../assets/shared/public-agenda-pages";
 import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/site-publication";
 import { publicSessionMaterials } from "../../../assets/shared/schemas/event-session-history";
+import {
+  sessionTranscriptParagraphs,
+  type SessionTranscriptParagraph,
+} from "../../../assets/shared/schemas/session-transcripts";
 import { publicSessionTiming } from "../../../assets/shared/session-public-timing";
 import { publishedContributorRoute } from "../../../assets/shared/person-profile-policy";
 
@@ -36,6 +40,16 @@ export function publishedSessionHistory(publication: Pick<SitePublicationSnapsho
   );
 }
 export type PublishedSession = ReturnType<typeof publishedSessionHistory>[number];
+
+/** The released transcript of a session, read from the publication by the version its materials select. */
+export function publishedSessionTranscript(
+  publication: Pick<SitePublicationSnapshot, "sessionTranscripts">,
+  item: PublishedSession,
+): SessionTranscriptParagraph[] {
+  const versionId = item.materials.find((material) => material.transcriptVersionId)?.transcriptVersionId;
+  const markdown = versionId ? publication.sessionTranscripts?.[versionId] : undefined;
+  return markdown ? sessionTranscriptParagraphs(markdown) : [];
+}
 type SessionAppearance = PublishedSession["appearances"][number];
 
 /**

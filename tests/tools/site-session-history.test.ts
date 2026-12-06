@@ -15,6 +15,7 @@ import {
 import { publicSessionMaterials } from "../../assets/shared/schemas/event-session-history";
 import { readFileSync } from "node:fs";
 import { publishedPersonProfile } from "../../functions/_lib/services/site-person-profile";
+import { renderLlmsText } from "../../functions/_lib/services/site-llms";
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/site-publication.json", import.meta.url), "utf8"));
 const appearance = (organizationName: string) => ({
   userId: "person",
@@ -66,6 +67,7 @@ describe("approved session archives", () => {
         url: "/recording.mp4",
         presentationVersionId: null,
         recordingVersionId: null,
+        transcriptVersionId: null,
         legacyDownloadUrl: null,
         presentationSource: "proposal",
         version: 1,
@@ -82,6 +84,7 @@ describe("approved session archives", () => {
         url: "/withdrawn.mp4",
         presentationVersionId: null,
         recordingVersionId: null,
+        transcriptVersionId: null,
         legacyDownloadUrl: null,
         presentationSource: "proposal",
         version: 1,
@@ -97,6 +100,33 @@ describe("approved session archives", () => {
     const graph = sessionHistoryStructuredData(publication, item, "https://pkic.org");
     expect(graph["@graph"].filter((node) => node["@type"] === "VideoObject")).toHaveLength(1);
     expect(JSON.stringify(graph)).not.toContain("withdrawn.mp4");
+    // A released transcript travels with the video it transcribes.
+    const transcriptId = crypto.randomUUID();
+    current.occurrences[0]!.history!.materials.push({
+      ...current.occurrences[0]!.history!.materials[0]!,
+      id: "transcript",
+      kind: "transcript",
+      title: "Transcript",
+      url: "",
+      transcriptVersionId: transcriptId,
+    });
+    const transcribed = sitePublicationSnapshotSchema.parse({
+      ...fixture,
+      eventAgendas: { first: current },
+      sessionTranscripts: { [transcriptId]: "**Alex Example** [00:05]\nWelcome." },
+    });
+    expect(
+      sessionHistoryStructuredData(transcribed, publishedSessionHistory(transcribed)[0]!, "https://pkic.org")[
+        "@graph"
+      ].find((node) => node["@type"] === "VideoObject"),
+    ).toMatchObject({ transcript: "Alex Example: Welcome." });
+    // The guide for language models lists the talk with what its page holds, and nothing withdrawn or private.
+    const llms = renderLlmsText(transcribed, "https://pkic.org");
+    expect(llms).toMatch(/^# PKI Consortium\n\n> /u);
+    const talk = llms.split("\n").find((line) => line.includes(publishedSessionHistory(transcribed)[0]!.route))!;
+    expect(talk).toContain("Recording");
+    expect(talk).toContain("Transcript");
+    expect(llms).not.toContain("/private/");
     const serialized = serializeStructuredData(graph);
     expect(serialized).not.toContain("</script><script>bad");
     expect(serialized).toContain("\\u003c/script>");
@@ -141,6 +171,7 @@ describe("approved session archives", () => {
       url: "/slides.pdf",
       presentationVersionId: "version",
       recordingVersionId: null,
+      transcriptVersionId: null,
       legacyDownloadUrl: null,
       presentationSource: "proposal" as const,
       version: 1,

@@ -171,6 +171,8 @@ export const sessionMaterialSchema = z
     url: z.union([publicSessionMediaUrlSchema, z.literal("")]),
     presentationVersionId: z.string().min(1).nullable(),
     recordingVersionId: z.uuid().nullable().default(null),
+    /** A reviewed transcript stored as text; the session page carries it, so it needs no link. */
+    transcriptVersionId: z.uuid().nullable().default(null),
     legacyDownloadUrl: legacyAgendaDownloadUrlSchema.nullable().default(null),
     presentationSource: z.enum(["proposal", "session"]).default("proposal"),
     version: z.number().int().positive(),
@@ -188,6 +190,10 @@ export const sessionMaterialSchema = z
   .refine((material) => material.kind === "recording" || material.recordingVersionId === null, {
     path: ["recordingVersionId"],
     message: "Owned recording versions can only bind recordings.",
+  })
+  .refine((material) => material.kind === "transcript" || material.transcriptVersionId === null, {
+    path: ["transcriptVersionId"],
+    message: "Stored transcript versions can only bind transcripts.",
   })
   .refine(
     (material) =>
@@ -213,7 +219,8 @@ export const sessionMaterialSchema = z
       (material.kind === "presentation" &&
         material.presentationSource === "session" &&
         material.presentationVersionId !== null) ||
-      (material.kind === "recording" && material.recordingVersionId !== null),
+      (material.kind === "recording" && material.recordingVersionId !== null) ||
+      (material.kind === "transcript" && material.transcriptVersionId !== null),
     { path: ["url"], message: "Choose an uploaded session version or enter a stable public URL." },
   )
   .refine(
@@ -297,6 +304,7 @@ export function sessionMaterialReleaseIdentity(material: SessionMaterial): strin
     material.version,
     material.presentationVersionId,
     material.recordingVersionId ?? null,
+    material.transcriptVersionId ?? null,
     material.presentationSource,
     material.legacyDownloadUrl,
     material.approvedAt,

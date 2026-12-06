@@ -10,6 +10,7 @@ import { renderToStringAsync } from "preact-render-to-string";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionWatchMedia } from "../../assets/shared/session-watch-media";
+import { sessionTranscriptParagraphs } from "../../assets/shared/schemas/session-transcripts";
 import type { SessionWatchPageView } from "../../assets/shared/session-watch-page";
 import { socialShareLinks } from "../../assets/shared/social-share";
 import { sessionPresentationPublicUrl } from "../../assets/shared/session-presentation-public-url";
@@ -109,6 +110,7 @@ const view: SessionWatchPageView = {
   eventName: "PQC Conference",
   eventHref: "/events/pqc/agenda/",
   agendaHref: "/events/pqc/agenda/2026-05-12/#session-s1",
+  transcript: [],
   title: "Opening",
   descriptionMarkdown: "The chairs open the conference.",
   speakers: [{ speaker: { name: "Alex Example" }, personPath: "/people/alex/" }],
@@ -194,6 +196,40 @@ describe("session page", () => {
     expect(host.querySelector("iframe")?.src).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
   });
 
+  it("carries the transcript in the page, folded, with each timestamp playing the recording from there", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const transcript = sessionTranscriptParagraphs(
+      "**Alex Example** [00:00]\nWelcome.\n\n**Sam Sample** [1:02:09]\nThank you,\nall.\n\nNo heading here.",
+    );
+    expect(transcript).toEqual([
+      { speaker: "Alex Example", seconds: 0, text: "Welcome." },
+      { speaker: "Sam Sample", seconds: 3729, text: "Thank you, all." },
+      { text: "No heading here." },
+    ]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.innerHTML = await renderToStringAsync(<SessionWatchPage view={{ ...view, transcript }} />);
+    const details = host.querySelector<HTMLDetailsElement>("details.pk-session-watch__transcript")!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("Thank you, all.");
+    const moment = host.querySelector<HTMLAnchorElement>("a[data-transcript-seconds='3729']")!;
+    expect(moment.textContent).toBe("1:02:09");
+    expect(moment.href).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3729s");
+    initializeSessionWatch(host);
+    moment.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    expect(new URL(host.querySelector("iframe")!.src).searchParams.get("start")).toBe("3729");
+    // No transcript, no section.
+    host.innerHTML = await renderToStringAsync(<SessionWatchPage view={view} />);
+    expect(host.querySelector(".pk-session-watch__transcript")).toBeNull();
+  });
+
   it("offers Copy link first, then the networks, each opening in a new tab", async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -258,6 +294,43 @@ describe("session page view", () => {
     expect(page.media.slides).toEqual({ href: "/approved-slides.pdf", previewable: false });
     expect(page.media.recording).toBeNull();
     expect(page.share.url).toBe(`https://pkic.org${first!.route}`);
+  });
+
+  it("reads the released transcript the session's materials select, and offers it to video search", () => {
+    const versionId = crypto.randomUUID();
+    const occurrence = approvedAgendaSnapshot.occurrences[0]!;
+    const transcribed = sitePublicationSnapshotSchema.parse({
+      ...approvedAgendaPublication,
+      sessionTranscripts: { [versionId]: "**Alex Example** [00:05]\nWelcome." },
+      eventAgendas: {
+        "approved-event": {
+          ...approvedAgendaSnapshot,
+          occurrences: [
+            {
+              ...occurrence,
+              history: {
+                ...occurrence.history!,
+                materials: [
+                  ...occurrence.history!.materials,
+                  {
+                    ...released,
+                    id: "transcript",
+                    kind: "transcript",
+                    title: "Transcript",
+                    url: "",
+                    transcriptVersionId: versionId,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+    const entry = publishedSessionHistory(transcribed).find((item) => item.session.id === occurrence.id)!;
+    const page = sessionWatchPageView(transcribed, entry, "https://pkic.org");
+    expect(page.transcript).toEqual([{ speaker: "Alex Example", seconds: 5, text: "Welcome." }]);
+    expect(page.otherMaterials.map((material) => material.title)).not.toContain("Transcript");
   });
 
   it("returns the reader to the talk on its day of the agenda", () => {

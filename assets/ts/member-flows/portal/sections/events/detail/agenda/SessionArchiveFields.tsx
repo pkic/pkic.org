@@ -1,4 +1,5 @@
 import { SessionRecordingVersionField } from "./SessionRecordingVersionField";
+import { SessionTranscriptVersionField } from "./SessionTranscriptVersionField";
 import { materialKindLabels, materialStatusLabels } from "./session-material-labels";
 import { useState } from "preact/hooks";
 import { sessionMaterialVersionsSchema } from "../../../../../../../shared/schemas/event-session-history";
@@ -72,6 +73,7 @@ export function MaterialFields({
                   update(index, {
                     kind: sessionMaterialSchema.shape.kind.parse(e.currentTarget.value),
                     recordingVersionId: null,
+                    transcriptVersionId: null,
                     ...(e.currentTarget.value !== "presentation"
                       ? { presentationVersionId: null, presentationSource: "proposal", legacyDownloadUrl: null }
                       : {}),
@@ -160,7 +162,25 @@ export function MaterialFields({
                 )}
               </>
             )}
-          {material.recordingVersionId ? (
+          {material.kind === "transcript" && (
+            <SessionTranscriptVersionField
+              slug={slug}
+              occurrenceId={occurrenceId}
+              value={material.transcriptVersionId}
+              version={material.version}
+              onChange={(stored) =>
+                update(index, {
+                  transcriptVersionId: stored.id,
+                  version: stored.version,
+                  url: "",
+                  approvalNonce: null,
+                  approvedAt: null,
+                  status: "draft",
+                })
+              }
+            />
+          )}
+          {material.transcriptVersionId ? null : material.recordingVersionId ? (
             <p class="pk-muted">The selected recording receives an owned link after review and publication approval.</p>
           ) : material.presentationSource === "session" && material.presentationVersionId ? (
             <p class="pk-muted">
@@ -291,6 +311,7 @@ export function MaterialFields({
                 url: "",
                 presentationVersionId: null,
                 recordingVersionId: null,
+                transcriptVersionId: null,
                 legacyDownloadUrl: null,
                 presentationSource: "proposal",
                 version: 1,

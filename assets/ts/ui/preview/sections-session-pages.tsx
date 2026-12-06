@@ -51,6 +51,23 @@ const base: SessionWatchPageView = {
   eventHref: "#agenda",
   agendaHref: "#agenda",
   title: "Opening",
+  transcript: [
+    {
+      speaker: "Alex Example",
+      seconds: 0,
+      text: "Good morning, and welcome. Over the next two days we look at what it takes to move real systems to post-quantum cryptography.",
+    },
+    {
+      speaker: "Sam Sample",
+      seconds: 74,
+      text: "Most of the work is not the algorithms. It is finding every place a key or a certificate lives, and who owns it.",
+    },
+    {
+      speaker: "Alex Example",
+      seconds: 3725,
+      text: "Before we close, one minute each for the sponsors who are with us today.",
+    },
+  ],
   descriptionMarkdown:
     "Welcome to the PQC Conference. The chairs open the conference, set the agenda for the days ahead, and invite attending sponsors for a one-minute pitch.",
   speakers: [
