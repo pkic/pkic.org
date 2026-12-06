@@ -45,13 +45,15 @@
     color: var(--pk-ink-muted);
   }
 
-  .pk-session-watch__by a {
+  .pk-session-watch__by a,
+  .pk-session-watch__speakers .pk-content-agenda__speaker-name a {
     font-weight: 600;
     color: var(--pk-ink);
     text-decoration: none;
   }
 
-  .pk-session-watch__by a:hover {
+  .pk-session-watch__by a:hover,
+  .pk-session-watch__speakers .pk-content-agenda__speaker-name a:hover {
     text-decoration: underline;
   }
 
@@ -180,7 +182,7 @@
     min-inline-size: 0;
   }
 
-  .pk-session-watch__speakers ul {
+  .pk-session-watch__speakers > ul {
     display: flex;
     flex-direction: column;
     margin: 0;
@@ -188,12 +190,20 @@
     list-style: none;
   }
 
-  .pk-session-watch__speakers li {
+  .pk-session-watch__speakers > ul > li {
     padding-block: var(--pk-3);
     border-block-end: 1px solid var(--pk-line);
   }
 
-  .pk-session-watch__speakers li:first-child {
+  /* The page has room: every affiliation on its own line, in full. */
+  .pk-session-watch__speakers .pk-agenda-speaker-affiliations {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--pk-1);
+    margin-block-start: var(--pk-1);
+  }
+
+  .pk-session-watch__speakers > ul > li:first-child {
     padding-block-start: 0;
   }
 

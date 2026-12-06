@@ -258,7 +258,12 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
             <ul>
               {view.speakers.map(({ speaker, personPath }) => (
                 <li key={speaker.speakerKey ?? speaker.name}>
-                  <AgendaSpeakerCredit speaker={speaker} personPath={personPath} detail={!personPath} />
+                  <AgendaSpeakerCredit
+                    speaker={speaker}
+                    personPath={personPath}
+                    detail={!personPath}
+                    affiliations="list"
+                  />
                 </li>
               ))}
             </ul>

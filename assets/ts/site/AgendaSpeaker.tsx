@@ -99,11 +99,14 @@ export function AgendaSpeakerCredit({
   detail = false,
   personPath,
   profileId,
+  affiliations = detail ? "list" : "rotating",
 }: {
   speaker: ContentAgendaSpeaker;
   detail?: boolean;
   personPath?: string;
   profileId?: string;
+  /** A row with room lists every affiliation; a compact row rotates through them. */
+  affiliations?: "list" | "rotating";
 }) {
   const name = personPath ? (
     <a href={personPath}>{speaker.name}</a>
@@ -156,10 +159,9 @@ export function AgendaSpeakerCredit({
               <LinkList links={speaker.links} ownerName={speaker.name} label={`${speaker.name} elsewhere`} compact />
             ) : null}
           </div>
-          {/* Details list each affiliation; compact rows rotate through them. */}
           <AgendaSpeakerAffiliations
             affiliations={speaker.affiliations}
-            layout={detail ? "list" : "rotating"}
+            layout={affiliations}
             size={detail ? "preview" : "card"}
             showLogos={false}
           />
