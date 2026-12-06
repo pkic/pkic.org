@@ -22,7 +22,7 @@ describe("speaker response decision emails", () => {
     );
     expect(body).toContain(recipientIsSpeaker ? "View your participation" : "Review the proposal");
     expect(body).not.toContain("confirmed speaking");
-    expect(body).toContain("doesn't mean the proposal is accepted");
+    expect(body).toContain("a speaker response does not put a session on the conference program");
   });
   it("addresses the speaker directly when rejecting participation", () => {
     const body = compileSeededBody(template.content, { ...variables, rejected: true, recipientIsSpeaker: true });
@@ -31,7 +31,7 @@ describe("speaker response decision emails", () => {
   });
   it.each([false, true])("addresses a proposer-speaker directly on willingness (late: %s)", (late) => {
     const body = compileSeededBody(template.content, { ...variables, recipientIsSpeaker: true, late });
-    expect(body).toContain("You confirmed speaking on **Test proposal**");
+    expect(body).toContain("You confirmed your willingness to speak on the proposal **Test proposal**");
     expect(body).not.toContain("Jane Doe confirmed");
     if (late) expect(body).toContain("An organizer will review it");
     else expect(body).not.toContain("invitation deadline");

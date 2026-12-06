@@ -118,7 +118,8 @@ function prepareReminderSnapshotGuard(
   );
   return prepareAuthorizationGuard(db, {
     sql: `SELECT 1 FROM session_proposals sp
-          WHERE sp.id = ? AND sp.event_id = ? AND sp.status = ? AND sp.proposal_type = ? AND sp.deleted_at IS NULL
+          WHERE sp.id = ? AND sp.event_id = ? AND sp.status = ? AND sp.proposal_type = ?
+            AND sp.presentation_deadline IS ? AND sp.deleted_at IS NULL
             AND COALESCE((SELECT final_status FROM proposal_decisions WHERE proposal_id = sp.id), '') = ?
             AND EXISTS (
               SELECT 1 FROM events e
@@ -132,6 +133,7 @@ function prepareReminderSnapshotGuard(
       proposal.event_id,
       proposal.status,
       proposal.proposal_type,
+      proposal.presentation_deadline,
       proposal.decision_status ?? "",
       event.starts_at,
       event.ends_at,

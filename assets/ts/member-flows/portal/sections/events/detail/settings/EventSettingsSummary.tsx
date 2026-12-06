@@ -10,7 +10,7 @@ import {
   EVENT_VISIBILITY_LABELS,
 } from "../../../../../../../shared/schemas/event-series";
 import { formatNumber } from "../../../../../../../shared/format-number";
-import { formatDateTimeInZone } from "../../../../../../../shared/format-date";
+import { formatDateTimeInZone, formatDateTimeWithSchedule } from "../../../../../../../shared/format-date";
 import { readEventPresentationSettings } from "../../../../../../../shared/event-presentation-settings";
 import { Alert } from "../../../../../../ui/Alert";
 import { countryName } from "../../../../../../../shared/countries";
@@ -132,12 +132,14 @@ export function EventSettingsSummary({
                 items={[
                   {
                     term: "Initial slides due",
-                    value: presentation.presentationDeadline ? date(presentation.presentationDeadline) : "Not set",
+                    value: presentation.presentationDeadline
+                      ? formatDateTimeWithSchedule(presentation.presentationDeadline, zone)
+                      : "Not set",
                   },
                   {
                     term: "Committee digest starts",
                     value: presentation.presentationDigestStartsAt
-                      ? date(presentation.presentationDigestStartsAt)
+                      ? formatDateTimeWithSchedule(presentation.presentationDigestStartsAt, zone)
                       : presentation.presentationDeadline
                         ? "On the slide due date"
                         : "Not set",

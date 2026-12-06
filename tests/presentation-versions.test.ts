@@ -421,6 +421,40 @@ describe("presentation versioning", () => {
     ).toHaveLength(1);
   });
 
+  it("notifies the current program team when event settings change during the R2 stream", async () => {
+    const { eventId, speakerToken } = await seed();
+    const bucket = new BlockingPresentationBucket();
+    const uploadPromise = app.fetch(
+      new Request(`https://app.test/api/v1/proposals/speakers/access/${speakerToken}/presentation`, {
+        method: "PUT",
+        ...presentationRequest("updated-settings.pdf"),
+      }),
+      { ...(env as any), SPEAKER_UPLOADS_BUCKET: bucket },
+      { passThroughOnException: () => {}, waitUntil: () => {} } as any,
+    );
+
+    await bucket.started;
+    await env.DB.prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(
+        JSON.stringify({
+          proposal: {
+            presentationDeadline: new Date(Date.now() - 86_400_000).toISOString(),
+            presentationDigestEmail: "current-team@pkic.org",
+          },
+        }),
+        eventId,
+      )
+      .run();
+    bucket.release();
+
+    expect((await uploadPromise).status).toBe(200);
+    const notices = await queryAll<{ recipient_email: string }>(
+      env.DB,
+      "SELECT recipient_email FROM email_outbox WHERE idempotency_key LIKE 'presentation-late-upload:%'",
+    );
+    expect(notices).toEqual([{ recipient_email: "current-team@pkic.org" }]);
+  });
+
   it("allows a speaker upload when the initial slides due date passes during the R2 stream", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
@@ -541,6 +575,56 @@ describe("presentation versioning", () => {
         )
       ).queued,
     ).toBe(0);
+  });
+
+  it("excludes a proposal type no longer requiring slides from the digest", async () => {
+    const { eventId } = await seed();
+    await env.DB.prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(
+        JSON.stringify({
+          proposal: {
+            sessionTypes: [{ label: "keynote", requiresPresentation: true }],
+            presentationDeadline: new Date(Date.now() - 86_400_000).toISOString(),
+            presentationDigestEmail: "contact@pkic.org",
+          },
+        }),
+        eventId,
+      )
+      .run();
+
+    expect((await queuePresentationMissingDigests(env.DB, "https://app.test")).queued).toBe(0);
+  });
+
+  it("does not queue a digest when its start moves into the future before insertion", async () => {
+    const { eventId } = await seed();
+    const now = new Date();
+    await env.DB.prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(
+        JSON.stringify({
+          proposal: {
+            presentationDeadline: new Date(now.getTime() - 86_400_000).toISOString(),
+            presentationDigestEmail: "contact@pkic.org",
+          },
+        }),
+        eventId,
+      )
+      .run();
+    const db = mutateBeforeNextBatch(env.DB, () =>
+      env.DB.prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+        .bind(
+          JSON.stringify({
+            proposal: {
+              presentationDeadline: new Date(now.getTime() - 86_400_000).toISOString(),
+              presentationDigestStartsAt: new Date(now.getTime() + 86_400_000).toISOString(),
+              presentationDigestEmail: "contact@pkic.org",
+            },
+          }),
+          eventId,
+        )
+        .run(),
+    );
+
+    expect((await queuePresentationMissingDigests(db, "https://app.test", 5, now.toISOString())).queued).toBe(0);
   });
 
   it("admin can upload a presentation on behalf of a speaker", async () => {

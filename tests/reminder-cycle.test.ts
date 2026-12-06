@@ -710,6 +710,26 @@ describe("runReminderCycle", () => {
     expect(outbox[0].template_key).toBe("presentation_upload_request");
   });
 
+  it("reminds for an explicit slide deadline when the event start is not set", async () => {
+    const userId = crypto.randomUUID();
+    const proposalId = crypto.randomUUID();
+    const speakerId = crypto.randomUUID();
+    await insertUser(userId, "speaker-unscheduled@example.test", "Sam", "Speaker");
+    await insertProposalAndSpeaker({
+      proposalId,
+      speakerId,
+      userId,
+      eventId,
+      proposalStatus: "accepted",
+      speakerStatus: "confirmed",
+      speakerRole: "proposer",
+      presentationDeadline: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    });
+    await db.prepare("UPDATE events SET starts_at = NULL WHERE id = ?").bind(eventId).run();
+
+    expect((await runReminderCycle(db, BASE_PAYLOAD)).presentationRemindersQueued).toBe(1);
+  });
+
   it("continues presentation reminders after the initial due date without calling them a final deadline", async () => {
     const userId = crypto.randomUUID();
     const proposalId = crypto.randomUUID();

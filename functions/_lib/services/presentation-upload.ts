@@ -29,6 +29,8 @@ import { outboxIdForOperation } from "../email/outbox-queue";
 import { buildManagementLink } from "./management-links";
 import { DIRECT_EMAIL_TEMPLATE_KEY, directEmailBodyPayload } from "../email/direct-body";
 import { emailInstant, emailPlainText } from "../email/plain-text";
+import { first } from "../db/queries";
+import { prepareAuthorizationGuard } from "../db/authorization-guard";
 
 const ALLOWED_PRESENTATION_TYPES = new Set<string>(ALLOWED_PRESENTATION_MIME_TYPES);
 
@@ -220,13 +222,8 @@ export async function uploadProposalPresentation(
   if (authorization) {
     requirePermission(authorization.actor, authorization.permission, { type: "event", id: context.event_id });
   }
-  const eventSettings = parseJsonSafe(context.event_settings_json, {});
-  const presentationSettings = readEventPresentationSettings(eventSettings);
-  const dueAt = effectivePresentationDeadline(context.presentation_deadline, eventSettings);
   const notificationKey = `presentation-late-upload:${r2Key}`;
-  const notificationOutboxId = presentationSettings.presentationDigestEmail
-    ? await outboxIdForOperation(notificationKey)
-    : null;
+  const notificationOutboxId = await outboxIdForOperation(notificationKey);
   let versionId = "";
   let queuedNotification = false;
   try {
@@ -238,7 +235,17 @@ export async function uploadProposalPresentation(
       upload: () => streamPresentationUpload(bucket, r2Key, parsed),
       // Build the D1 command after R2 accepts the stream. The late check uses
       // the commit time, so an upload that crosses the due date is reported.
-      prepareCommitStatements: () => {
+      prepareCommitStatements: async () => {
+        const currentEvent = await first<{ proposal_settings_json: string | null }>(
+          db,
+          `SELECT json_extract(settings_json, '$.proposal') AS proposal_settings_json FROM events WHERE id = ?`,
+          [context.event_id],
+        );
+        if (!currentEvent)
+          throw new AppError(409, "PRESENTATION_UPLOAD_CONFLICT", "The event changed while uploading.");
+        const eventSettings = { proposal: parseJsonSafe(currentEvent.proposal_settings_json, {}) };
+        const presentationSettings = readEventPresentationSettings(eventSettings);
+        const dueAt = effectivePresentationDeadline(context.presentation_deadline, eventSettings);
         const created = preparePresentationVersionCreate(
           db,
           context.id,
@@ -255,9 +262,13 @@ export async function uploadProposalPresentation(
         );
         versionId = created.id;
         const late = dueAt !== null && Date.parse(dueAt) < Date.now();
-        queuedNotification = Boolean(late && notificationOutboxId);
-        if (!queuedNotification || !dueAt || !notificationOutboxId || !presentationSettings.presentationDigestEmail) {
-          return created.statements;
+        queuedNotification = Boolean(late && presentationSettings.presentationDigestEmail);
+        const eventSettingsGuard = prepareAuthorizationGuard(db, {
+          sql: `SELECT 1 FROM events WHERE id = ? AND json_extract(settings_json, '$.proposal') IS ?`,
+          bindings: [context.event_id, currentEvent.proposal_settings_json],
+        });
+        if (!queuedNotification || !dueAt || !presentationSettings.presentationDigestEmail) {
+          return [eventSettingsGuard, ...created.statements];
         }
         const notice = prepareQueueEmailStatement(db, {
           outboxId: notificationOutboxId,
@@ -289,7 +300,7 @@ The speaker has been advised to contact the program team. Please confirm which v
             }),
           },
         });
-        return [...created.statements, notice.statement];
+        return [eventSettingsGuard, ...created.statements, notice.statement];
       },
     });
   } catch (error) {

@@ -9,6 +9,7 @@ import { readEventPresentationSettings } from "../../../assets/shared/event-pres
 import { buildManagementLink } from "./management-links";
 import { eventCommunicationSettingsSql } from "./events/communication-settings";
 import type { DatabaseLike } from "../types";
+import { resolveEventSessionTypes } from "./event-presentation";
 
 const PREVIEW_LIMIT = 25;
 
@@ -17,9 +18,21 @@ interface DigestEvent {
   name: string;
   slug: string;
   settings_json: string;
-  missing_count: number;
   week_index: number;
 }
+
+/** Candidate selection uses the same valid session-type settings interpreted by the domain policy. */
+const presentationRequiredSql = `(CASE
+  WHEN json_type(e.settings_json, '$.proposal.sessionTypes') = 'array'
+    AND EXISTS (SELECT 1 FROM json_each(e.settings_json, '$.proposal.sessionTypes') configured
+      WHERE configured.type = 'text' OR (configured.type = 'object'
+        AND json_type(configured.value, '$.label') = 'text'
+        AND json_type(configured.value, '$.requiresPresentation') IN ('true', 'false')))
+  THEN EXISTS (SELECT 1 FROM json_each(e.settings_json, '$.proposal.sessionTypes') configured
+    WHERE lower(CASE WHEN configured.type = 'text' THEN configured.value
+      WHEN configured.type = 'object' THEN json_extract(configured.value, '$.label') END) = lower(sp.proposal_type)
+      AND (configured.type = 'text' OR json_extract(configured.value, '$.requiresPresentation') = 1))
+  ELSE lower(sp.proposal_type) IN ('talk', 'keynote', 'panel') END)`;
 
 /** Queue one weekly overview per event while accepted sessions still lack slides. */
 export async function queuePresentationMissingDigests(
@@ -38,12 +51,7 @@ export async function queuePresentationMissingDigests(
          json_extract(e.settings_json, '$.proposal.presentationDeadline')))) / 7 AS INTEGER) AS week_index,
        (SELECT COUNT(*) FROM session_proposals sp
          WHERE sp.event_id = e.id AND sp.status = 'accepted' AND sp.deleted_at IS NULL
-           AND NOT EXISTS (
-             SELECT 1 FROM json_each(e.settings_json, '$.proposal.sessionTypes') configured
-             WHERE configured.type = 'object'
-               AND lower(json_extract(configured.value, '$.label')) = lower(sp.proposal_type)
-               AND json_extract(configured.value, '$.requiresPresentation') = 0
-           )
+           AND ${presentationRequiredSql}
            AND NOT EXISTS (
              SELECT 1 FROM presentation_versions pv
              WHERE pv.proposal_id = sp.id AND pv.is_current = 1 AND pv.deleted_at IS NULL
@@ -54,7 +62,7 @@ export async function queuePresentationMissingDigests(
        AND COALESCE(json_extract(e.settings_json, '$.proposal.presentationDigestStartsAt'),
                     json_extract(e.settings_json, '$.proposal.presentationDeadline')) <= ?
      )
-     SELECT id, name, slug, settings_json, missing_count, week_index
+     SELECT id, name, slug, settings_json, week_index
      FROM digest_events WHERE missing_count > 0
        AND NOT EXISTS (
          SELECT 1 FROM email_outbox outbox
@@ -65,30 +73,30 @@ export async function queuePresentationMissingDigests(
   );
   const statements = [];
   for (const event of events) {
-    if (event.missing_count <= 0) continue;
     const settings = readEventPresentationSettings(parseJsonSafe(event.settings_json, {}));
     const startsAt = settings.presentationDigestStartsAt ?? settings.presentationDeadline;
     if (!startsAt || !settings.presentationDigestEmail) continue;
     const week = event.week_index;
     if (week < 0) continue;
     const idempotencyKey = `presentation-missing-digest:${event.id}:${week}`;
-    const proposals = await all<{ title: string }>(
+    const requiredTypes = resolveEventSessionTypes(event.settings_json)
+      .filter((type) => type.requiresPresentation)
+      .map((type) => type.label.toLocaleLowerCase("en-US"));
+    if (!requiredTypes.length) continue;
+    const proposals = await all<{ title: string; missing_count: number }>(
       db,
-      `SELECT sp.title FROM session_proposals sp
+      `SELECT sp.title, COUNT(*) OVER() AS missing_count FROM session_proposals sp
        WHERE sp.event_id = ? AND sp.status = 'accepted' AND sp.deleted_at IS NULL
-         AND NOT EXISTS (
-           SELECT 1 FROM json_each(?, '$.proposal.sessionTypes') configured
-           WHERE configured.type = 'object'
-             AND lower(json_extract(configured.value, '$.label')) = lower(sp.proposal_type)
-             AND json_extract(configured.value, '$.requiresPresentation') = 0
-         )
+         AND lower(sp.proposal_type) IN (${requiredTypes.map(() => "?").join(", ")})
          AND NOT EXISTS (
            SELECT 1 FROM presentation_versions pv
            WHERE pv.proposal_id = sp.id AND pv.is_current = 1 AND pv.deleted_at IS NULL
          )
        ORDER BY sp.title COLLATE NOCASE, sp.id LIMIT ?`,
-      [event.id, event.settings_json, PREVIEW_LIMIT],
+      [event.id, ...requiredTypes, PREVIEW_LIMIT],
     );
+    const missingCount = proposals[0]?.missing_count ?? 0;
+    if (!missingCount) continue;
     statements.push(
       prepareQueueEmailStatementWhen(
         db,
@@ -109,10 +117,10 @@ export async function queuePresentationMissingDigests(
 
 [Review accepted proposals still missing slides]({{reviewUrl}})`),
             eventName: emailPlainText(event.name),
-            missingSessionsLabel: `${event.missing_count} accepted ${event.missing_count === 1 ? "session" : "sessions"}`,
+            missingSessionsLabel: `${missingCount} accepted ${missingCount === 1 ? "session" : "sessions"}`,
             proposals: proposals.map((proposal) => ({ title: emailPlainText(proposal.title) })),
-            hasMore: event.missing_count > proposals.length,
-            remainingCount: Math.max(0, event.missing_count - proposals.length),
+            hasMore: missingCount > proposals.length,
+            remainingCount: Math.max(0, missingCount - proposals.length),
             reviewUrl: buildManagementLink(appBaseUrl, {
               kind: "event-proposals-missing-slides",
               eventSlug: event.slug,
@@ -122,21 +130,21 @@ export async function queuePresentationMissingDigests(
         {
           sql: `SELECT 1 FROM events e WHERE e.id = ? AND e.starts_at > ?
             AND json_extract(e.settings_json, '$.proposal.presentationDigestEmail') = ?
+            AND COALESCE(json_extract(e.settings_json, '$.proposal.presentationDigestStartsAt'),
+                         json_extract(e.settings_json, '$.proposal.presentationDeadline')) <= ?
+            AND CAST((julianday(?) - julianday(COALESCE(
+              json_extract(e.settings_json, '$.proposal.presentationDigestStartsAt'),
+              json_extract(e.settings_json, '$.proposal.presentationDeadline')))) / 7 AS INTEGER) = ?
             AND EXISTS (
               SELECT 1 FROM session_proposals sp WHERE sp.event_id = e.id
                 AND sp.status = 'accepted' AND sp.deleted_at IS NULL
-                AND NOT EXISTS (
-                  SELECT 1 FROM json_each(e.settings_json, '$.proposal.sessionTypes') configured
-                  WHERE configured.type = 'object'
-                    AND lower(json_extract(configured.value, '$.label')) = lower(sp.proposal_type)
-                    AND json_extract(configured.value, '$.requiresPresentation') = 0
-                )
+                AND ${presentationRequiredSql}
                 AND NOT EXISTS (
                   SELECT 1 FROM presentation_versions pv WHERE pv.proposal_id = sp.id
                     AND pv.is_current = 1 AND pv.deleted_at IS NULL
                 )
             )`,
-          bindings: [event.id, now, settings.presentationDigestEmail],
+          bindings: [event.id, now, settings.presentationDigestEmail, now, now, week],
         },
         now,
       ).statement,

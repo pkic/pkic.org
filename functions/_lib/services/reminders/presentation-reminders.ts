@@ -68,14 +68,15 @@ export async function runPresentationReminders(
              AND pv.is_current = 1
              AND pv.deleted_at IS NULL
          )
-         AND e.starts_at > ?
+         AND (e.starts_at > ? OR (e.starts_at IS NULL AND COALESCE(sp.presentation_deadline,
+              json_extract(e.settings_json, '$.proposal.presentationDeadline')) > ?))
          AND COALESCE(sp.presentation_deadline, json_extract(e.settings_json, '$.proposal.presentationDeadline'), e.starts_at) <= ?
          AND ps.presentation_reminder_count < ?
          AND (ps.presentation_reminders_paused_until IS NULL OR ps.presentation_reminders_paused_until <= ?)
          AND COALESCE(ps.presentation_last_communication_at, sp.updated_at, ps.created_at) <= ?
        ORDER BY COALESCE(ps.presentation_last_communication_at, sp.updated_at, ps.created_at) ASC
        LIMIT ?`,
-          [now, windowEnd, maxPresentationReminders, now, cutoff, limit],
+          [now, now, windowEnd, maxPresentationReminders, now, cutoff, limit],
         )
       : [];
 
