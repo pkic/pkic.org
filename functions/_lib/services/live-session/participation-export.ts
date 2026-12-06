@@ -68,6 +68,33 @@ async function registrations(db: DatabaseLike, eventId: string, userIds: string[
   return found;
 }
 
+/** What one room reported, with the day of a location's chat; a session's room has none. */
+export interface LiveRoomActivityRead {
+  day: string;
+  rows: LiveRoomActivityRow[];
+}
+
+/**
+ * Sums what the rooms reported into one total per session and person. Chat
+ * between sessions has no session, so it is kept per day and person: a
+ * location's chat on two days gives two totals, each with its own day.
+ */
+export function sumLiveRoomActivity(
+  reads: LiveRoomActivityRead[],
+  sessionDay: (occurrenceId: string) => string,
+): Total[] {
+  const totals = new Map<string, Total>();
+  for (const read of reads)
+    for (const row of read.rows) {
+      const day = row.occurrence_id ? sessionDay(row.occurrence_id) : read.day;
+      const key = `${row.occurrence_id ?? `day:${day}`}:${row.user_id}`;
+      const total = totals.get(key) ?? { ...row, day, ...Object.fromEntries(COUNTS.map((count) => [count, 0])) };
+      for (const count of COUNTS) total[count] += row[count];
+      totals.set(key, total);
+    }
+  return [...totals.values()];
+}
+
 /**
  * Who took part in each session's live room, one CSV row per session and
  * person, with how they registered for that day. Counts only: what people
@@ -108,19 +135,13 @@ export async function exportEventLiveParticipation(
       "LIVE_PARTICIPATION_TOO_MANY_ROOMS",
       "This event has too many live rooms for one download.",
     );
-  const totals = new Map<string, Total>();
-  for (const room of rooms) {
-    for (const row of await namespace.getByName(room.name).participantActivity()) {
-      const day = row.occurrence_id ? sessionDay(row.occurrence_id) : room.day;
-      const key = `${row.occurrence_id ?? `day:${day}`}:${row.user_id}`;
-      const total = totals.get(key) ?? { ...row, day, ...Object.fromEntries(COUNTS.map((count) => [count, 0])) };
-      for (const count of COUNTS) total[count] += row[count];
-      totals.set(key, total);
-    }
-  }
-  const userIds = [...new Set([...totals.values()].map((row) => row.user_id))];
+  const reads: LiveRoomActivityRead[] = [];
+  for (const room of rooms)
+    reads.push({ day: room.day, rows: await namespace.getByName(room.name).participantActivity() });
+  const totals = sumLiveRoomActivity(reads, sessionDay);
+  const userIds = [...new Set(totals.map((row) => row.user_id))];
   const [persons, registered] = await Promise.all([people(db, userIds), registrations(db, eventId, userIds)]);
-  const rows = [...totals.values()].flatMap((row) => {
+  const rows = totals.flatMap((row) => {
     const person = persons.get(row.user_id);
     if (!person) return [];
     const session = row.occurrence_id ? sessions.get(row.occurrence_id) : undefined;

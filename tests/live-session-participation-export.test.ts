@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { callApi } from "./helpers/app";
 import { queryAll } from "./helpers/context";
+import { sumLiveRoomActivity } from "../functions/_lib/services/live-session/participation-export";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 
 const f = createLiveRoomFixture();
@@ -66,5 +67,33 @@ describe("live participation download", () => {
     expect(
       await queryAll(env.DB, "SELECT action FROM audit_log WHERE action='live_session.participation.exported'"),
     ).toHaveLength(1);
+  });
+});
+
+describe("summing live room activity", () => {
+  const row = (occurrence_id: string | null, user_id: string, chat_messages: number) => ({
+    occurrence_id,
+    user_id,
+    chat_messages,
+    chat_reactions: 0,
+    questions: 0,
+    question_votes: 0,
+    poll_answers: 0,
+  });
+
+  it("keeps one person's chat between sessions apart per day, and sums a session across rooms", () => {
+    const totals = sumLiveRoomActivity(
+      [
+        { day: "2026-12-01", rows: [row(null, "ada", 2), row("keynote", "ada", 1)] },
+        { day: "2026-12-02", rows: [row(null, "ada", 3)] },
+        { day: "", rows: [row("keynote", "ada", 4)] },
+      ],
+      (occurrenceId) => (occurrenceId === "keynote" ? "2026-12-01" : ""),
+    );
+    expect(totals.map(({ occurrence_id, day, chat_messages }) => [occurrence_id, day, chat_messages])).toEqual([
+      [null, "2026-12-01", 2],
+      ["keynote", "2026-12-01", 5],
+      [null, "2026-12-02", 3],
+    ]);
   });
 });
