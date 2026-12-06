@@ -1,0 +1,34 @@
+---
+/*
+ * The self-contained pages Cloudflare serves in place of its own error pages
+ * and over the Worker's errors. Only the design tokens, layout utilities and
+ * buttons are linked: Cloudflare inlines them when it fetches the page.
+ */
+import "../../../assets/design/layers.generated.css";
+import "../../../assets/design/tokens.generated.css";
+import "../../../assets/design/tokens.public.generated.css";
+import "../../../assets/design/utilities.css";
+import "../../../assets/ts/ui/Button.css";
+import "../../../assets/ts/site/ErrorPage.css";
+import "../../../assets/ts/site/CloudflareErrorDocument.css";
+import { CloudflareErrorPage } from "../../../assets/ts/site/ErrorPage";
+import { cloudflareErrorPages, errorPages, type CloudflareErrorPageKind } from "../../../assets/shared/error-pages";
+
+export function getStaticPaths() {
+  return Object.keys(cloudflareErrorPages).map((kind) => ({ params: { kind } }));
+}
+
+const kind = Astro.params.kind as CloudflareErrorPageKind;
+const copy = errorPages[kind];
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <title>{copy.kicker} | PKI Consortium</title>
+  </head>
+  <body data-publication-private data-pagefind-ignore="all">
+    <CloudflareErrorPage kind={kind} />
+  </body>
+</html>
