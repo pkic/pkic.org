@@ -298,7 +298,13 @@ export interface SiteContentPage {
   contribution?: ContentContribution;
   webinarSponsor?: { name: string; logoSrc?: string };
   /** An authored social visual, resolved through the same page asset reader. */
-  socialCard?: { variant?: "webinar"; imageSrc?: string; imageRound?: boolean; sponsorSlug?: string };
+  socialCard?: {
+    variant?: "webinar";
+    imageSrc?: string;
+    backgroundSrc?: string;
+    imageRound?: boolean;
+    sponsorSlug?: string;
+  };
   /** Authored copy for the full-width portal sign-in shell. */
   portalLogin?: PortalLoginCopy;
   /** Set on `/events/`, which lists the consortium's events by year. */

@@ -9,6 +9,7 @@ tags: [PQC, NSA, NCSC, PKI, Conference]
 params:
   heroImage: nsa-pqc-alert-hero.png
   heroImageCredit: Illustration adapted from NSA advisory graphic
+  socialCardBackgroundImage: nsa-pqc-social-background.png
 ---
 
 {{< figure src="nsa-immediate-actions-pqc.png" alt="NSA Releases: Immediate Actions to Push Toward Post-Quantum Cybersecurity Advisory" title="NSA graphic for its December 2, 2026 cybersecurity advisory. Image: National Security Agency." link="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/" width="1920" height="1080" >}}
