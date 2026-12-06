@@ -24,6 +24,7 @@ import { liveLayerTargets, sendLayerToggle, type LiveTargets } from "../live-out
 import type { LiveDestination } from "../OutputTargetControl";
 import { LiveTimerDialog } from "./LiveTimerDialog";
 import { liveTimeTone, timerDetail } from "./time-panel-text";
+import { friendlyErrorMessage } from "../../../../../../../shared/error-copy";
 
 type Send = (message: LiveRoomClientMessage) => boolean;
 type SessionTime = Pick<LiveRoomSession, "startAt" | "endAt" | "timeZone">;
@@ -149,7 +150,7 @@ export function TimerRow({
       disabled,
       onSelect: () =>
         void remove().catch((error: unknown) =>
-          toast(error instanceof Error ? error.message : "Could not complete the action.", "error"),
+          toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not complete the action.", "error"),
         ),
     },
   ];

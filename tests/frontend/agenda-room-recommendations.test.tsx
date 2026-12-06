@@ -2,7 +2,10 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => ({ getJson: mocks.get }));
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...{ getJson: mocks.get },
+}));
 import { RoomRecommendations } from "../../assets/ts/member-flows/portal/sections/events/detail/participation/RoomRecommendations";
 import { evaluateRoomFits } from "../../assets/shared/event-agenda-room-fit";
 import { agendaSnapshotSchema } from "../../assets/shared/schemas/event-agenda";

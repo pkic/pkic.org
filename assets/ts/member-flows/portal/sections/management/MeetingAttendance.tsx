@@ -9,6 +9,7 @@ import { ApiDataTable, type ApiTableActions } from "../../../../components/ApiDa
 import { Button } from "../../../../ui/Button";
 import { putJson } from "../../../../shared/api-client";
 import { fmt, toast } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 export function MeetingAttendance({ base, occurrence }: { base: string; occurrence: EventOccurrence }) {
   const actions = useRef<ApiTableActions | null>(null);
@@ -26,7 +27,7 @@ export function MeetingAttendance({ base, occurrence }: { base: string; occurren
       toast("Attendance verified", "success");
       await actions.current?.reload();
     } catch (caught) {
-      toast((caught as Error).message, "error");
+      toast(friendlyErrorMessage(caught), "error");
     } finally {
       setPendingId(null);
     }

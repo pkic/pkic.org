@@ -25,6 +25,7 @@ import { patchSubmissionWindow, type PlacementResponse } from "./EventSubmission
 import { ProposalCallDatesDialog } from "./ProposalCallDatesDialog";
 import { proposalCallState, type ProposalCallState } from "./proposal-call-state";
 import { canConfigureEventForms, useEventFormPlacement } from "./useEventFormPlacement";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const STATUS_BADGES: Record<ProposalCallState["status"], { tone: BadgeTone; label: string }> = {
   open: { tone: "ok", label: "Open" },
@@ -88,7 +89,7 @@ export function ProposalCallPanel({
       );
       toast(done, "success");
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setBusy(false);
     }

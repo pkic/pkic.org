@@ -16,6 +16,7 @@ import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { Dialog } from "../../../../../../ui/Dialog";
 import { Field } from "../../../../../../ui/Field";
 import { Checkbox } from "../../../../../../ui/Checkbox";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 const formatLabels = {
   carousel: "Carousel PDF",
   landscape: "Landscape images",
@@ -61,7 +62,8 @@ export function PromotionBulkPreparation({
         setError("");
         if (["preparing", "rendering"].includes(value.status)) timer = setTimeout(() => void refresh(), 3000);
       } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load bulk preparation progress.");
+        if (!cancelled)
+          setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not load bulk preparation progress.");
       }
     }
     void refresh();
@@ -107,12 +109,12 @@ export function PromotionBulkPreparation({
           confirmDisabled={busy}
           onConfirm={() => {
             void (batchId ? close() : start()).catch((cause: unknown) =>
-              setError(cause instanceof Error ? cause.message : "Could not prepare speaker kits."),
+              setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not prepare speaker kits."),
             );
           }}
           onCancel={() => {
             void close().catch((cause: unknown) =>
-              setError(cause instanceof Error ? cause.message : "Could not close bulk preparation."),
+              setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close bulk preparation."),
             );
           }}
         >

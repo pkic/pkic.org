@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { getJson } from "../shared/api-client";
+import { friendlyErrorMessage } from "../shared/error-copy";
 import {
   sponsorsDisplayResponseSchema,
   sponsorsListResponseSchema,
@@ -91,7 +92,7 @@ export function useSponsorList(
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
           setSponsors(null);
-          setError((cause as Error).message);
+          setError(friendlyErrorMessage(cause));
           console.error("[sponsors-wall]", cause);
         }
       });
@@ -121,7 +122,7 @@ export function useSponsorDisplay(
   });
   return {
     display: listing.data,
-    error: listing.error?.message ?? null,
+    error: listing.error ? friendlyErrorMessage(listing.error) : null,
     loadingMore: listing.loadingMore,
     loadMore: listing.loadMore,
   };

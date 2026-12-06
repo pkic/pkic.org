@@ -13,7 +13,7 @@ import { StatCard } from "../../../../../ui/StatCard";
 import { Tabs } from "../../../../../components/Tabs";
 import { usePortalHashLocation } from "../../../hash-location";
 import { statusLabel } from "../../../../../components/Badge";
-import { friendlyErrorMessage } from "../../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 import { getJson } from "../../../../../shared/api-client";
 import { eventAnalyticsResponseSchema } from "../../../../../../shared/schemas/event-analytics";
 import { attendanceTypeLabel } from "../../../../../shared/attendance";

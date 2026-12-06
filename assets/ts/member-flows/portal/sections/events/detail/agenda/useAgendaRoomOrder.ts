@@ -2,6 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { agendaRoomOrderSchema } from "../../../../../../../shared/schemas/event-agenda-room-order";
 import { agendaSnapshotSchema, type AgendaSnapshot } from "../../../../../../../shared/schemas/event-agenda";
 import { postJson } from "../../../../../../shared/api-client";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Reorder location columns without changing the sessions assigned to them. */
 export function useAgendaRoomOrder(snapshot: AgendaSnapshot, onSaved: (snapshot: AgendaSnapshot) => void) {
@@ -29,7 +30,7 @@ export function useAgendaRoomOrder(snapshot: AgendaSnapshot, onSaved: (snapshot:
         ),
       );
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not change the location order.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "Could not change the location order.");
     } finally {
       posting.current = false;
       setBusy(false);

@@ -25,6 +25,7 @@ import {
 import { ApiClientError, postJson } from "../../../shared/api-client";
 import { Alert } from "../../../ui/Alert";
 import { Button } from "../../../ui/Button";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 type Session = z.infer<typeof userAuthEstablishedResponseSchema>;
 type Step = AccountOrganizationRequired["organizationRequired"];
@@ -73,7 +74,7 @@ export function AccountOrganizationStep({
     try {
       await work();
     } catch (cause) {
-      setError(cause instanceof ApiClientError ? cause.message : ACCOUNT_ORGANIZATION_COPY.failed);
+      setError(cause instanceof ApiClientError ? friendlyErrorMessage(cause) : ACCOUNT_ORGANIZATION_COPY.failed);
     } finally {
       sending.current = false;
       setBusy(false);

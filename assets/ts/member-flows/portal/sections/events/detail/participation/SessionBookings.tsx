@@ -20,6 +20,7 @@ import { ApiDataTable, type ApiTableActions } from "../../../../../../components
 import { putJson } from "../../../../../../shared/api-client";
 import { Button } from "../../../../../../ui/Button";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 type Participant = z.infer<typeof sessionBookingRowSchema>;
 export function SessionBookings({
   slug,
@@ -48,7 +49,7 @@ export function SessionBookings({
       setRefreshKey((value) => value + 1);
       setSelected(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not review request.");
+      setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not review request.");
     } finally {
       setBusy(false);
     }

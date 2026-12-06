@@ -46,7 +46,11 @@ import "../site/sponsors-wall.css";
 const API_BASE_FALLBACK = "/api/v1";
 
 function SponsorLoadError({ message }: { message: string }) {
-  return <Alert tone="danger">Sponsors could not be loaded: {message}</Alert>;
+  return (
+    <Alert tone="danger" title="Sponsors could not be loaded">
+      {message}
+    </Alert>
+  );
 }
 
 function SponsorLoadMore({ hasMore, loading, onClick }: { hasMore: boolean; loading: boolean; onClick: () => void }) {

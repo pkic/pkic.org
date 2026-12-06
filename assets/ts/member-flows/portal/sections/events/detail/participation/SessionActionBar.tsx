@@ -26,6 +26,7 @@ import { usePortalHashLocation } from "../../../../hash-location";
 import { useBoundaryClock } from "../../../../../../hooks/useBoundaryClock";
 import { nextOnlineJoinBoundary, sessionOnlineJoinOpen } from "../../../../../../../shared/event-agenda-media";
 import { JoinSessionMeeting } from "./JoinSessionMeeting";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Session = z.infer<typeof personalAgendaSessionSchema>;
 type HeldStatus = keyof typeof SESSION_HELD_LABELS;
@@ -193,7 +194,7 @@ export function SessionActionBar({
       {...reserve.handlers}
       onSubmit={(event) => {
         void takeSeat(event).catch((error: unknown) =>
-          setError(error instanceof Error ? error.message : "Could not update your seat."),
+          setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not update your seat."),
         );
       }}
     >

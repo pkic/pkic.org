@@ -13,6 +13,7 @@ import { Button, ButtonLink } from "../../../ui/Button";
 import { portalEmailVerificationToken } from "../hash-route";
 import { LoginBackdrop } from "../../../components/sign-in/LoginBackdrop";
 import "../../../components/sign-in/Login.css";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 const ENDPOINT = "/api/v1/auth/email-verifications";
 const ACCOUNT_HREF = "/portal/#/users/current";
@@ -23,7 +24,7 @@ function linkError(error: unknown): string {
   if (error instanceof ApiClientError && [404, 409, 410].includes(error.status)) {
     return "This link has expired, was already used, or no longer matches an address on your account. Send a new link from your profile.";
   }
-  return error instanceof ApiClientError ? error.message : "Could not check this verification link.";
+  return error instanceof ApiClientError ? friendlyErrorMessage(error) : "Could not check this verification link.";
 }
 
 export function EmailVerificationConfirmation() {

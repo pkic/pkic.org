@@ -48,6 +48,7 @@ import { Spinner } from "../../ui/Spinner";
 // reached through a component, so this module has to pull their stylesheet
 // into its own chunk.
 import "../../ui/Content.css";
+import { friendlyErrorMessage } from "../error-copy";
 
 export interface SharePanelOptions {
   shareUrl: string;
@@ -113,7 +114,7 @@ function OgBadge({
       const blob = await getBlob(url);
       downloadFile(blob, blob.type, filename);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not download your badge. Try again.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not download your badge. Try again.");
     }
   }
   const [loading, setLoading] = useState(true);

@@ -15,7 +15,7 @@ import { ORGANIZATION_JOB_TITLE_COPY } from "../../../../shared/email-first-copy
 import { useRef, useState } from "preact/hooks";
 import { usePortalHashLocation } from "../hash-location";
 import { getJson, postJson } from "../../../shared/api-client";
-import { friendlyErrorMessage } from "../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 import type { ApiTableActions } from "../../../components/ApiDataTable";
 import { Alert } from "../../../ui/Alert";
 import { Button } from "../../../ui/Button";

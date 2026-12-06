@@ -29,6 +29,7 @@ import { RolePermissions } from "./RolePermissions";
 // lives in the content stylesheet, and component CSS ships in lazy chunks —
 // a surface that writes the class name has to import the sheet itself.
 import "../../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 
 /** Role detail: fields with Edit, its assignee list, and an assign control — reachable from the roles list. */
 export function RoleDetail({ roleId, canGrant, canRevoke }: { roleId: string; canGrant: boolean; canRevoke: boolean }) {
@@ -47,7 +48,7 @@ export function RoleDetail({ roleId, canGrant, canRevoke }: { roleId: string; ca
       const data = await getJson(`/api/v1/roles/${encodeURIComponent(roleId)}`, roleResponseEnvelopeSchema);
       setRole(data.role);
     } catch (err) {
-      setError((err as Error).message);
+      setError(friendlyErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -69,7 +70,7 @@ export function RoleDetail({ roleId, canGrant, canRevoke }: { roleId: string; ca
       toast("Role unassigned", "success");
       await assignmentsRef.current?.reload();
     } catch (err) {
-      toast((err as Error).message, "error");
+      toast(friendlyErrorMessage(err), "error");
     }
   }
 

@@ -9,6 +9,7 @@ import {
 } from "../../../../../../../shared/schemas/event-promotion-kit";
 import { getJson } from "../../../../../../shared/api-client";
 import { promotionArtworkUrls, type PromotionArtwork } from "./promotion-browser-export";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Kit = z.infer<typeof promotionKitSchema>;
 type Format = z.infer<typeof promotionFormatSchema>;
@@ -40,7 +41,7 @@ export function usePromotionArtwork(base: string, kit: Kit | null) {
           if (!controller.signal.aborted)
             setFailures((current) => ({
               ...current,
-              [format]: error instanceof Error ? error.message : "Could not load this preview.",
+              [format]: error instanceof Error ? friendlyErrorMessage(error) : "Could not load this preview.",
             }));
         });
       }

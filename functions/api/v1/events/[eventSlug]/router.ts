@@ -12,6 +12,7 @@ import { LiveRoomOutputsGet, LiveRoomOutputsPut } from "./agenda/live-room-outpu
 import { LivePollResultsGet } from "./agenda/live-poll-results";
 import { SessionPopularityReportGet } from "./agenda/session-popularity-report";
 import { LiveChatArchiveExportGet, LiveChatEraseDelete } from "./agenda/live-chat-archive";
+import { LiveParticipationExportGet } from "./agenda/live-participation";
 import { EventScreenPairingPost, EventScreensGet } from "./screens";
 import { AgendaSponsorChoicesGet } from "./agenda/sponsors";
 import { registerAgendaReadRoutes } from "./agenda/register-read-routes";
@@ -178,6 +179,7 @@ openapi.get("/agenda/reports/demand", SessionDemandReportGet);
 openapi.get("/agenda/reports/demand/exports", SessionDemandReportExportGet);
 openapi.get("/agenda/reports/popularity", SessionPopularityReportGet);
 openapi.get("/agenda/chat/exports", LiveChatArchiveExportGet);
+openapi.get("/agenda/participation/exports", LiveParticipationExportGet);
 openapi.delete("/agenda/chat", LiveChatEraseDelete);
 openapi.post("/agenda/rooms", AgendaRoomCreate);
 openapi.post("/agenda/rooms/order", AgendaRoomsOrderPost);

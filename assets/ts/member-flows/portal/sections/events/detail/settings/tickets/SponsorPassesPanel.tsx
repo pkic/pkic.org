@@ -14,6 +14,7 @@ import { Menu } from "../../../../../../../ui/Menu";
 import { Panel, PanelBody, PanelHeader } from "../../../../../../../ui/Panel";
 import { toast } from "../../../../../ui";
 import { ticketsEndpoint } from "./tickets-endpoint";
+import { friendlyErrorMessage } from "../../../../../../../shared/error-copy";
 
 type Tier = EventTicketsConfiguration["sponsorPasses"]["tiers"][number];
 
@@ -49,7 +50,10 @@ export function SponsorPassesPanel({
         "success",
       );
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The codes could not be created. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The codes could not be created. Try again.",
+        "error",
+      );
     }
   }
   // Nothing to set up until the event has a sponsor tier.

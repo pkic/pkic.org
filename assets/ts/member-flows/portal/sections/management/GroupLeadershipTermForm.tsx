@@ -15,6 +15,7 @@ import { ApiClientError, patchJson } from "../../../../shared/api-client";
 import type { FieldControlProps } from "../../../../ui/Field";
 import { Select, TextInput } from "../../../../ui/TextControl";
 import { fromCalendarDateInput, toCalendarDateInput } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * The title control: a choice, from the vocabulary the server offers for this
@@ -108,7 +109,9 @@ export function GroupLeadershipTermForm({
       );
       await onSaved();
     } catch (cause) {
-      setError(cause instanceof ApiClientError ? cause.message : "Could not update this leadership term.");
+      setError(
+        cause instanceof ApiClientError ? friendlyErrorMessage(cause) : "Could not update this leadership term.",
+      );
     } finally {
       setSaving(false);
     }

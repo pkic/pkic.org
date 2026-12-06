@@ -27,6 +27,7 @@ import { ButtonLink } from "../../../../../../ui/Button";
 import { IconCalendar } from "../../../../../../ui/MediaIcons";
 import { usePortalHashLocation } from "../../../../hash-location";
 import { toast } from "../../../../ui";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Mark = z.infer<typeof personalAgendaMarkSchema>;
 type LiveSession = z.infer<typeof personalAgendaSessionSchema>;
@@ -212,7 +213,10 @@ function PersonalAgenda({
       const result = await setSessionStar(slug, id, !saved);
       remember(id, !saved, result.status);
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Your star could not be updated. Please try again.", "error");
+      toast(
+        error instanceof Error ? friendlyErrorMessage(error) : "Your star could not be updated. Please try again.",
+        "error",
+      );
     } finally {
       setStarring((current) => {
         const next = new Set(current);

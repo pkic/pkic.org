@@ -9,7 +9,10 @@ import { MaterialFields } from "../../assets/ts/member-flows/portal/sections/eve
 import { chooseOption, controlFor } from "./helpers/labeled-control";
 
 const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn(), postValidated: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => api);
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...api,
+}));
 
 const host = document.createElement("div");
 document.body.append(host);

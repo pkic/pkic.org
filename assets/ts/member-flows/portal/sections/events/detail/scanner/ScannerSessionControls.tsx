@@ -2,6 +2,7 @@ import { Button } from "../../../../../../ui/Button";
 import { useState } from "preact/hooks";
 import { startNextScannerEpoch, freezeScannerEpoch, closeScannerEpoch } from "./scanner-device-ledger";
 import type { useScannerDevice } from "./useScannerDevice";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 export function ScannerSessionControls({
   scanner,
   slug,
@@ -30,7 +31,11 @@ export function ScannerSessionControls({
       scanner.setEpoch(await closeScannerEpoch(frozen, sponsorId));
       message("Scanner session closed. All captured operations are accounted for.");
     } catch (error) {
-      message(error instanceof Error ? error.message : "Scanner session remains frozen. Retry closing when connected.");
+      message(
+        error instanceof Error
+          ? friendlyErrorMessage(error)
+          : "Scanner session remains frozen. Retry closing when connected.",
+      );
     }
   }
   async function nextSession() {
@@ -43,7 +48,7 @@ export function ScannerSessionControls({
     } catch (error) {
       message(
         error instanceof Error
-          ? error.message
+          ? friendlyErrorMessage(error)
           : "New scanner session could not be prepared. Retained evidence has been kept.",
       );
     } finally {

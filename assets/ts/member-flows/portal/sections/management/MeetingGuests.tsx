@@ -23,6 +23,7 @@ import { TextInput } from "../../../../ui/TextControl";
 import { deleteJson, postJson } from "../../../../shared/api-client";
 import { fmt, toast } from "../../ui";
 import { isoDateTimeValue, localDateTimeValue } from "./meeting-form-utils";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * The guest's standing, as a word first and a tone second. A revoked guest and
@@ -107,7 +108,7 @@ export function MeetingGuests({
       toast("Guest access revoked", "success");
       await actions.current?.reload();
     } catch (caught) {
-      toast((caught as Error).message, "error");
+      toast(friendlyErrorMessage(caught), "error");
     }
   }
 

@@ -30,6 +30,7 @@ import { patchJson, postJson } from "../../../../shared/api-client";
 import { fmt, toast } from "../../ui";
 import "../../../../ui/Content.css";
 import { scheduledJobTitle } from "./scheduled-job-title";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 function formatInterval(seconds: number): string {
   if (seconds % 86_400 === 0) return `${seconds / 86_400} day${seconds === 86_400 ? "" : "s"}`;
@@ -262,7 +263,7 @@ export function ScheduledJobs() {
     try {
       await updateState(job, { state: "active" });
     } catch (resumeError) {
-      toast((resumeError as Error).message, "error");
+      toast(friendlyErrorMessage(resumeError), "error");
     }
   }
 
@@ -280,7 +281,7 @@ export function ScheduledJobs() {
         result.status === "succeeded" ? "success" : "error",
       );
     } catch (runError) {
-      toast((runError as Error).message, "error");
+      toast(friendlyErrorMessage(runError), "error");
     } finally {
       setBusyJob(null);
     }

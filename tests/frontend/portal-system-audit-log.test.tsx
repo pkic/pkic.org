@@ -28,6 +28,27 @@ afterEach(() => {
 });
 
 describe("portal system audit log", () => {
+  it("states a refused entry in words rather than the server's permission name", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: { code: "PERMISSION_REQUIRED", message: "Missing required permission: audit.read" },
+            }),
+            { status: 403, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+    container = document.createElement("div");
+    document.body.append(container);
+    await act(() => render(<SystemAuditLogDetail id="10000000-0000-4000-8000-000000000001" />, container!));
+    await settle();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("You don't have access to this");
+    expect(container.textContent).not.toContain("audit.read");
+  });
+
   it("renders one shareable entry with its full changes on a detail page", async () => {
     const id = "10000000-0000-4000-8000-000000000001";
     const requests: URL[] = [];

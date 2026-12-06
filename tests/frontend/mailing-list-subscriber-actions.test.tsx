@@ -7,7 +7,10 @@ import { mailingListSubscriberFixture } from "./helpers/mailing-list-fixture";
 import { MailingListSubscriberActions } from "../../assets/ts/member-flows/portal/sections/management/MailingListSubscriberActions";
 import { putJson } from "../../assets/ts/shared/api-client";
 
-vi.mock("../../assets/ts/shared/api-client", () => ({ putJson: vi.fn(async () => {}) }));
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...{ putJson: vi.fn(async () => {}) },
+}));
 vi.mock("../../assets/ts/components/ConfirmDialog", () => ({ confirmAction: vi.fn(async () => true) }));
 let container: HTMLDivElement | undefined;
 afterEach(() => {

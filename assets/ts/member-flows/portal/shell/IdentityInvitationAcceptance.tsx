@@ -13,6 +13,7 @@ import { portalIdentityInvitationToken } from "../hash-route";
 import { setAuthChecking } from "../state";
 import { LoginBackdrop } from "../../../components/sign-in/LoginBackdrop";
 import "../../../components/sign-in/Login.css";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 type InvitationPreview = z.infer<typeof identityInvitationPreviewResponseSchema>;
 
@@ -20,7 +21,7 @@ function invitationError(error: unknown): string {
   if (error instanceof ApiClientError && [404, 409, 410].includes(error.status)) {
     return "This invitation is expired, already accepted, or no longer available.";
   }
-  return error instanceof ApiClientError ? error.message : "Could not review the identity invitation.";
+  return error instanceof ApiClientError ? friendlyErrorMessage(error) : "Could not review the identity invitation.";
 }
 
 export function IdentityInvitationAcceptance() {

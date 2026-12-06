@@ -23,6 +23,7 @@ import { RowActions } from "../../../../../../../ui/RowActions";
 import { toast } from "../../../../../ui";
 import { TicketOrganizationDialog, type TicketOrganizationStart } from "./TicketOrganizationDialog";
 import { ticketsEndpoint } from "./tickets-endpoint";
+import { friendlyErrorMessage } from "../../../../../../../shared/error-copy";
 
 const DECIDER_LABELS: Record<TicketDecider, string> = { organizer: "Organizer", classifier: "Classifier" };
 const DECIDED_BY_OPTIONS = [
@@ -81,7 +82,10 @@ export function TicketOrganizationsPanel({
       await deleteJson(`${endpoint}/decisions/${encodeURIComponent(row.id)}`, successResponseSchema);
       await changed("Decision cleared.");
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The decision could not be cleared. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The decision could not be cleared. Try again.",
+        "error",
+      );
     }
   }
 

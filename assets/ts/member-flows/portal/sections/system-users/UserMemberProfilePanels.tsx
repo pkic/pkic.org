@@ -23,7 +23,7 @@ import {
   type MemberStanding,
 } from "../../../../../shared/schemas/member-profile";
 import { deleteJson, getJson, postJson } from "../../../../shared/api-client";
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { fmtDate, toast } from "../../ui";
 import { Badge } from "../../../../ui/Badge";
 import { ButtonLink } from "../../../../ui/Button";
@@ -111,7 +111,7 @@ export function MemberSkillsPanel({
     } catch (cause) {
       // A refusal is the rule working — you cannot vouch for yourself, or for
       // somebody you share no group with. Say so rather than failing silently.
-      toast(friendlyErrorMessage((cause as Error).message), "error");
+      toast(friendlyErrorMessage(cause), "error");
     } finally {
       setPending(null);
     }

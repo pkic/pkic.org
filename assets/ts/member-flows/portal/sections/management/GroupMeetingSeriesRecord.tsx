@@ -21,6 +21,7 @@ import { MeetingOccurrenceRecord } from "./MeetingOccurrenceRecord";
 import { MeetingOccurrences } from "./MeetingOccurrences";
 import { MeetingSeriesSettings } from "./MeetingSeriesSettings";
 import { downloadMeetingCalendar } from "./meeting-calendar-actions";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** The series record's facets. Each one loads its data when it is opened. */
 const SERIES_RECORD_TABS = [
@@ -107,7 +108,7 @@ export function GroupMeetingSeriesRecord({
       setCancelling(false);
       await detail.reload();
     } catch (caught) {
-      toast((caught as Error).message, "error");
+      toast(friendlyErrorMessage(caught), "error");
     } finally {
       setBusy(false);
     }

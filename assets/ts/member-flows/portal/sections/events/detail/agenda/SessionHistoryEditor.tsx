@@ -21,6 +21,7 @@ import { CloseButton } from "../../../../../../ui/CloseButton";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { Menu } from "../../../../../../ui/Menu";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 export function SessionHistoryEditor({
   canEdit = true,
   snapshot,
@@ -79,7 +80,7 @@ export function SessionHistoryEditor({
       onSaved(saved);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save session archive.");
+      setError(e instanceof Error ? friendlyErrorMessage(e) : "Unable to save session archive.");
     } finally {
       setBusy(false);
     }
@@ -149,7 +150,7 @@ export function SessionHistoryEditor({
             noValidate
             onSubmit={(event) => {
               void save(event).catch((error: unknown) =>
-                setError(error instanceof Error ? error.message : "Unable to save session archive."),
+                setError(error instanceof Error ? friendlyErrorMessage(error) : "Unable to save session archive."),
               );
             }}
             class="pk-stack"

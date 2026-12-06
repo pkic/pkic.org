@@ -35,6 +35,7 @@ import { portalSession } from "../state";
 import { toast } from "../ui";
 import { addEmailAddressPath } from "../../../shared/email-address-paths";
 import { IdentityCreateDialog } from "../../../components/identities/IdentityCreateDialog";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 const OFFER_ENDPOINT = "/api/v1/users/current/identities/offer";
 
@@ -127,7 +128,7 @@ export function AffiliationOfferCard() {
     } catch (reason) {
       // A form that sent the request reads the refusal onto its own fields.
       if (rethrow) throw reason;
-      toast((reason as Error).message, "error");
+      toast(friendlyErrorMessage(reason), "error");
     } finally {
       setBusy(false);
     }

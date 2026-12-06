@@ -18,6 +18,7 @@ import { DescriptionList } from "../../../../../../ui/DescriptionList";
 import { Alert } from "../../../../../../ui/Alert";
 import { Spinner } from "../../../../../../components/Spinner";
 import { EventFormLinkSelect } from "./EventFormLinkSelect";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function ProposalCallSettings({
   event,
@@ -59,7 +60,7 @@ export function ProposalCallSettings({
         if (current) setConfiguration(result);
       })
       .catch((cause: Error) => {
-        if (current) setError(cause.message);
+        if (current) setError(friendlyErrorMessage(cause));
       })
       .finally(() => {
         if (current) setLoading(false);

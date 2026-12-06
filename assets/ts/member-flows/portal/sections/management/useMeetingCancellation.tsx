@@ -3,6 +3,7 @@ import { confirmAction } from "../../../../components/ConfirmDialog";
 import { BulkBar } from "../../../../ui/BulkBar";
 import { Button } from "../../../../ui/Button";
 import { toast } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** Selection stays on the loaded page; each cancellation keeps its revision guard. */
 export function useMeetingCancellation<Row extends { id: string }>({
@@ -57,7 +58,7 @@ export function useMeetingCancellation<Row extends { id: string }>({
       );
       await reload();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }

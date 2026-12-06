@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { formatNumber } from "../../../../../../../shared/format-number";
 import { liveChatEraseResponseSchema } from "../../../../../../../shared/schemas/event-live-chat-archive";
 import { confirmAction } from "../../../../../../components/ConfirmDialog";
-import { friendlyErrorMessage } from "../../../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 import { deleteJson, getBlob } from "../../../../../../shared/api-client";
 import { downloadFile } from "../../../../../../shared/download-file";
 import { Button } from "../../../../../../ui/Button";
@@ -27,7 +27,7 @@ export function LiveChatArchive({ slug }: { slug: string }) {
     try {
       downloadFile(await getBlob(`${endpoint}/exports`), "text/csv", `${slug}-live-chat.csv`);
     } catch (error) {
-      toast(friendlyErrorMessage((error as Error).message), "error");
+      toast(friendlyErrorMessage(error), "error");
     }
   }
 
@@ -55,7 +55,7 @@ export function LiveChatArchive({ slug }: { slug: string }) {
         "success",
       );
     } catch (error) {
-      toast(friendlyErrorMessage((error as Error).message), "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setErasing(false);
     }

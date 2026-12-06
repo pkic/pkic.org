@@ -82,7 +82,20 @@ export function markSensitive(context: { data?: Record<string, unknown> }): void
   context.data["sensitive"] = true;
 }
 
-export function handleError(error: unknown): Response {
+/** A request's ID, or the router context that carries it (so `handleError` can be an `onError` handler). */
+type RequestIdSource = string | { req: { header(name: string): string | undefined } };
+
+function requestIdOf(source: RequestIdSource | undefined): string {
+  if (typeof source === "string") return source;
+  return source?.req.header("x-request-id") ?? "unknown";
+}
+
+/**
+ * The response for a failed request. An unexpected crash is logged with the
+ * request's ID, which the portal shows the reader as a reference, so a report
+ * leads straight to its log entry.
+ */
+export function handleError(error: unknown, request?: RequestIdSource): Response {
   error = dependencyFailure(error) ?? error;
   if (isAppError(error)) {
     return jsonNoStore(
@@ -106,7 +119,7 @@ export function handleError(error: unknown): Response {
    */
   if (error instanceof HTTPException) return error.getResponse();
 
-  console.error("[handleError] Unhandled error:", error);
+  console.error(`[handleError] Unhandled error (request ${requestIdOf(request)}):`, error);
   return json(
     {
       error: {

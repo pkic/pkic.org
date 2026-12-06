@@ -61,7 +61,7 @@ export function MeetingOccurrenceCalendar({ groupId, series }: { groupId: string
           {formatCalendarDate(range.dates[0])} – {formatCalendarDate(range.dates[range.dates.length - 1])} ·{" "}
           {series.timezone}
         </p>
-        {collection.error && <ErrorAlert error={collection.error.message} />}
+        {collection.error && <ErrorAlert error={collection.error} />}
         {collection.loading ? (
           <Spinner />
         ) : (

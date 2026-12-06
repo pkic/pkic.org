@@ -21,6 +21,7 @@ import { Field } from "../../../../ui/Field";
 import { TextInput, Textarea, Select } from "../../../../ui/TextControl";
 import { ErrorAlert } from "../../../../components/ErrorAlert";
 import { Spinner } from "../../../../components/Spinner";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 export function MeetingAgendaEditor({
   groupId,
   seriesId,
@@ -116,7 +117,7 @@ function AgendaForm({ agenda, endpoint, groupId }: { agenda: MeetingAgenda; endp
             : "This occurrence agenda was saved as an exception.",
       );
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save agenda.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "Could not save agenda.");
     } finally {
       setBusy(false);
     }
@@ -135,7 +136,7 @@ function AgendaForm({ agenda, endpoint, groupId }: { agenda: MeetingAgenda; endp
       setName(updated.name);
       setMessage("Approved agenda frozen for this meeting occurrence.");
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not approve agenda.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "Could not approve agenda.");
     } finally {
       setBusy(false);
     }
@@ -165,7 +166,7 @@ function AgendaForm({ agenda, endpoint, groupId }: { agenda: MeetingAgenda; endp
           noValidate
           onSubmit={(event) => {
             void save(event).catch((error: unknown) =>
-              setError(error instanceof Error ? error.message : "Could not save agenda."),
+              setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not save agenda."),
             );
           }}
           class="pk-form"
@@ -358,7 +359,7 @@ function AgendaForm({ agenda, endpoint, groupId }: { agenda: MeetingAgenda; endp
             }
             onClick={() => {
               void publish().catch((error: unknown) =>
-                setError(error instanceof Error ? error.message : "Could not approve agenda."),
+                setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not approve agenda."),
               );
             }}
           >

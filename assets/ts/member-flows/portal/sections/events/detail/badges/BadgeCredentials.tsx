@@ -24,6 +24,7 @@ import { EmptyState } from "../../../../../../ui/EmptyState";
 import { usePortalHashLocation } from "../../../../hash-location";
 import { BadgeIssuance } from "../scanner/BadgeIssuance";
 import { BadgeCredentialPrint } from "./BadgeCredentialPrint";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 const BadgeTemplateEditor = lazy(() =>
   import("./BadgeTemplateEditor").then((module) => ({ default: module.BadgeTemplateEditor })),
@@ -215,7 +216,7 @@ function BadgeCredentialRecord({
       await deleteJson(endpoint, successResponseSchema);
       await record.reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not revoke badge.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not revoke badge.");
     } finally {
       setBusy(false);
     }

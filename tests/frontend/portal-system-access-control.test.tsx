@@ -467,7 +467,7 @@ describe("portal system access control", () => {
       );
       const container = mount(<Roles canGrant canRevoke roleSegment="missing-role" onNavigate={vi.fn()} />);
       await settle();
-      expect(container.textContent).toContain("Role not found");
+      expect(container.textContent).toContain("This wasn't found");
     });
   });
 

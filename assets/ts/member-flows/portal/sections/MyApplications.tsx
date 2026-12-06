@@ -17,6 +17,7 @@ import { PageHeader } from "../../../ui/PageHeader";
 import { Panel, PanelBody, PanelHeader } from "../../../ui/Panel";
 import type { MyApplicationDetail, MyApplicationSummary } from "../types";
 import { useMembershipCategoryLabels } from "../../../hooks/useMembershipCategoryLabels";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 /**
  * One entry in the status history or the message list. Both are a headline
@@ -47,7 +48,8 @@ function ApplicationDetailView({ id }: { id: string }) {
         if (!cancelled) setDetail(d);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof ApiClientError ? e.message : "Could not load this application.");
+        if (!cancelled)
+          setError(e instanceof ApiClientError ? friendlyErrorMessage(e) : "Could not load this application.");
       });
     return () => {
       cancelled = true;

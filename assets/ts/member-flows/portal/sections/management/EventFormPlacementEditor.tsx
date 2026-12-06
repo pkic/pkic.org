@@ -29,6 +29,7 @@ import { GroupFormEditor } from "./GroupFormEditor";
 import { EventSubmissionWindow } from "./EventSubmissionWindow";
 import { useEventFormPlacement } from "./useEventFormPlacement";
 import { SectionHeading } from "../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 type EventForm = z.infer<typeof groupEventFormsResponseSchema>["forms"][number];
 
@@ -142,7 +143,7 @@ export function EventFormPlacementEditor({
         fields: response.fields,
       });
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setLoadingEditor(false);
     }

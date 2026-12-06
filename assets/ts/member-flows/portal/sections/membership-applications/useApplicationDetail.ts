@@ -13,6 +13,7 @@ import {
   applicationNoteCreateResponseSchema,
   applicationStageTransitionResponseSchema,
 } from "../../../../../shared/schemas/membership-application-management";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * Data + mutation commands for one application's detail view: transition,
@@ -32,7 +33,7 @@ export function useApplicationDetail(applicationId: string) {
       const data = await getJson(`/api/v1/members/applications/${applicationId}`, membershipApplicationDetailSchema);
       setDetail(data);
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyErrorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -52,7 +53,7 @@ export function useApplicationDetail(applicationId: string) {
       toast(`Application moved to '${params.toStage}'`, "success");
       await reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
       throw e;
     }
   }
@@ -74,7 +75,7 @@ export function useApplicationDetail(applicationId: string) {
       toast("Communication sent", "success");
       await reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
       // The card keeps the draft and marks the field a refusal names.
       throw e;
     }
@@ -90,7 +91,7 @@ export function useApplicationDetail(applicationId: string) {
       toast("Note added", "success");
       await reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
       throw e;
     }
   }

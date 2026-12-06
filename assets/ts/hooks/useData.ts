@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from "../shared/error-copy";
 import { canRetainData } from "../shared/request-failure";
 import { useState, useEffect, useCallback, useRef } from "preact/hooks";
 
@@ -60,7 +61,7 @@ export function useData<T>(
           data: canRetainData(e) ? s.data : null,
           loading: false,
           refreshing: false,
-          error: e instanceof Error ? e.message : "Request failed",
+          error: friendlyErrorMessage(e),
         }));
       }
     },

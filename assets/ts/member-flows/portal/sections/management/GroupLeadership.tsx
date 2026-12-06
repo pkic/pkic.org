@@ -25,6 +25,7 @@ import { ApiClientError, deleteJson, getJson } from "../../../../shared/api-clie
 import { GroupLeadershipAssignmentForm } from "./GroupLeadershipAssignmentForm";
 import { GroupLeadershipTermForm } from "./GroupLeadershipTermForm";
 import { capacityLabel, formatTerm } from "./group-leadership";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 function roleAuthority(roleId: GroupLeadershipAssignment["roleId"]): string {
   return roleId === "role-group_lead" ? "Lead role" : "Deputy role";
@@ -159,7 +160,9 @@ export function GroupLeadership({
       );
       await Promise.all([leadership.reload(), currentTable.current?.reload()]);
     } catch (cause) {
-      setMutationError(cause instanceof ApiClientError ? cause.message : "Could not end this leadership term.");
+      setMutationError(
+        cause instanceof ApiClientError ? friendlyErrorMessage(cause) : "Could not end this leadership term.",
+      );
     } finally {
       setBusyId(null);
     }

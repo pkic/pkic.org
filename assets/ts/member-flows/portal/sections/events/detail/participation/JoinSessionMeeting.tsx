@@ -7,6 +7,7 @@ import { sessionVirtualRoomResponseSchema } from "../../../../../../../shared/sc
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { getJson } from "../../../../../../shared/api-client";
 import { Button } from "../../../../../../ui/Button";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function JoinSessionMeeting({
   slug,
@@ -43,7 +44,9 @@ export function JoinSessionMeeting({
       if (current === generation.current) window.location.assign(response.url);
     } catch (error) {
       if (current === generation.current)
-        setJoinError(error instanceof Error ? error.message : "The online session is unavailable. Please try again.");
+        setJoinError(
+          error instanceof Error ? friendlyErrorMessage(error) : "The online session is unavailable. Please try again.",
+        );
     } finally {
       if (current === generation.current) setJoining(false);
     }

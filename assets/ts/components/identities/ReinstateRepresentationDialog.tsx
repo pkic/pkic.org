@@ -11,6 +11,7 @@ import { useState } from "preact/hooks";
 
 import { Alert } from "../../ui/Alert";
 import { Dialog } from "../../ui/Dialog";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 function reinstateRepresentationCopy(organizationName: string, subjectName: string | null, emailAddress: string) {
   const own = subjectName === null;
@@ -58,7 +59,7 @@ export function ReinstateRepresentationDialog({
       await onReinstate();
       onClose();
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setSaving(false);
     }

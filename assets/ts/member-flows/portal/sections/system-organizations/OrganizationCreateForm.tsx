@@ -4,7 +4,7 @@ import {
   organizationCreateSchema,
 } from "../../../../../shared/schemas/organization-management";
 import { ProfileLinksInput } from "../../../../components/ProfileLinksInput";
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { useContractForm } from "../../../../hooks/useContractForm";
 import { useMembershipCategoryCatalog } from "../../../../hooks/useMembershipCategoryCatalog";
 import { postJson } from "../../../../shared/api-client";

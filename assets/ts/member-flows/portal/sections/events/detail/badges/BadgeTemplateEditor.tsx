@@ -44,6 +44,7 @@ import { TabList } from "../../../../../../ui/TabList";
 import { isAuthed, portalSession } from "../../../../state";
 import { useSessionExpiry } from "../../../../use-session-expiry";
 import type { PortalSession } from "../../../../types";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function BadgeTemplateEditor(props: { slug: string; groupId?: string; eventId?: string; onBack: () => void }) {
   useSessionExpiry();
@@ -222,7 +223,9 @@ function DesignForm({
                     setSaved(false);
                   })
                   .catch((cause) =>
-                    setError(cause instanceof Error ? cause.message : "Could not import this HTML template."),
+                    setError(
+                      cause instanceof Error ? friendlyErrorMessage(cause) : "Could not import this HTML template.",
+                    ),
                   );
               }}
             />
@@ -260,7 +263,7 @@ function DesignForm({
                 setError("");
                 parse();
               } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "Check the HTML template.");
+                setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Check the HTML template.");
               }
             }}
           >
@@ -283,12 +286,18 @@ function DesignForm({
                   setSaved(false);
                 } catch (cause) {
                   if (current())
-                    setError(cause instanceof Error ? cause.message : "Could not apply the PQC conference design.");
+                    setError(
+                      cause instanceof Error
+                        ? friendlyErrorMessage(cause)
+                        : "Could not apply the PQC conference design.",
+                    );
                 } finally {
                   if (current()) setBusy(false);
                 }
               })().catch((cause: unknown) =>
-                setError(cause instanceof Error ? cause.message : "Could not apply the PQC conference design."),
+                setError(
+                  cause instanceof Error ? friendlyErrorMessage(cause) : "Could not apply the PQC conference design.",
+                ),
               );
             }}
           >
@@ -306,7 +315,7 @@ function DesignForm({
                   "badge-design-template.html",
                 );
               } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "Check the HTML template.");
+                setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Check the HTML template.");
               }
             }}
           />
@@ -333,7 +342,9 @@ function DesignForm({
             srcDoc={previewDocument.html}
             onLoad={(event) => {
               void applyBadgePrintPreviewStyles(event.currentTarget, previewDocument.css).catch((cause: unknown) => {
-                setError(cause instanceof Error ? cause.message : "Could not display the design preview.");
+                setError(
+                  cause instanceof Error ? friendlyErrorMessage(cause) : "Could not display the design preview.",
+                );
               });
             }}
           />

@@ -17,6 +17,7 @@ import { Alert } from "../../../../../ui/Alert";
 import { Button } from "../../../../../ui/Button";
 import { Spinner } from "../../../../../components/Spinner";
 import { EventCard } from "./EventCard";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 
 export function EventTicketPayment({
   slug,
@@ -61,7 +62,7 @@ export function EventTicketPayment({
       const { checkoutUrl } = await postJson(`${endpoint}/checkout`, {}, registrationTicketCheckoutResponseSchema);
       window.location.assign(checkoutUrl);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Payment could not be opened. Try again.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Payment could not be opened. Try again.");
       setOpening(false);
     }
   }

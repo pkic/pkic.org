@@ -136,6 +136,13 @@ export class LiveRoomOutputs {
     return { messages };
   }
 
+  /** An operator's change to Program also reaches the screens that follow it, in the same outcome. */
+  followed(session: LiveRoomSession, before: LiveStage, outcome: LiveControlOutcome): LiveControlOutcome {
+    if ("code" in outcome) return outcome;
+    const messages = this.followProgram(session, before, this.store.stage());
+    return messages.length ? { ...outcome, messages: [...outcome.messages, ...messages] } : outcome;
+  }
+
   /**
    * Program changed: every screen that follows it takes the graphics that
    * changed, and keeps the rest of what it holds, its scene included. A

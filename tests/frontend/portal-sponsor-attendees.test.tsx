@@ -204,7 +204,7 @@ describe("sponsor attendee roster", () => {
     await settle();
 
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("The attendee list could not be loaded.");
+    expect(alert?.textContent).toContain("Something went wrong on our side");
     // The failure replaces the roster rather than sitting above a stale one.
     expect(container.querySelector("table")).toBeNull();
   });

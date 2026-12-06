@@ -27,6 +27,7 @@ import { Button } from "../ui/Button";
 import { publicVotesListResponseSchema, type PublicVotesListResponse } from "../../shared/schemas/votes";
 
 import "../site/member-directory.css";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 const API_BASE_FALLBACK = "/api/v1";
 const PAGE_SIZE = 20;
@@ -105,7 +106,7 @@ export function VotesIndex({ apiBase, detailBase }: { apiBase: string; detailBas
         setOpenSection({ votes: open.votes, page: open.page });
         setClosedSection({ votes: closed.votes, page: closed.page });
       })
-      .catch((e) => setError((e as Error).message));
+      .catch((e) => setError(friendlyErrorMessage(e)));
   }, [apiBase]);
 
   async function loadMore(section: SectionKey) {
@@ -118,7 +119,7 @@ export function VotesIndex({ apiBase, detailBase }: { apiBase: string; detailBas
       if (section === "open") setOpenSection(merged);
       else setClosedSection(merged);
     } catch (e) {
-      setError((e as Error).message);
+      setError(friendlyErrorMessage(e));
     } finally {
       setLoadingMore(null);
     }
@@ -154,7 +155,7 @@ export function VotesIndex({ apiBase, detailBase }: { apiBase: string; detailBas
         loading={loadingMore === "open"}
         onLoadMore={() => {
           void loadMore("open").catch((error: unknown) =>
-            setError(error instanceof Error ? error.message : "Could not load votes."),
+            setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not load votes."),
           );
         }}
       />
@@ -165,7 +166,7 @@ export function VotesIndex({ apiBase, detailBase }: { apiBase: string; detailBas
         loading={loadingMore === "closed"}
         onLoadMore={() => {
           void loadMore("closed").catch((error: unknown) =>
-            setError(error instanceof Error ? error.message : "Could not load votes."),
+            setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not load votes."),
           );
         }}
       />

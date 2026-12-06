@@ -33,6 +33,7 @@ import { isAuthed, portalSession } from "../../../../state";
 import type { PortalSession } from "../../../../types";
 import { useSessionExpiry } from "../../../../use-session-expiry";
 import type { PrintableBadgePrint } from "../../../../../../components/event-badges/badge-print-artifacts";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type CredentialMetadata = z.infer<typeof badgeCredentialMetadataSchema>;
 
@@ -148,7 +149,8 @@ function SessionBadgeIssuance({
       return true;
     } catch (cause) {
       setPrintable(null);
-      if (current()) setError(cause instanceof Error ? cause.message : "Could not verify this print document.");
+      if (current())
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not verify this print document.");
       return false;
     }
   }
@@ -208,7 +210,9 @@ function SessionBadgeIssuance({
               onClick={() => {
                 setBusy(true);
                 void preparePrint(result)
-                  .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not prepare print file."))
+                  .catch((cause) =>
+                    setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not prepare print file."),
+                  )
                   .finally(() => setBusy(false));
               }}
             >
