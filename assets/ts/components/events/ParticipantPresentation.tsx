@@ -28,7 +28,7 @@ export function ParticipantPresentation({
   const [uploadAttempt, setUploadAttempt] = useState(0);
   const path = (...segments: string[]) =>
     proposalSpeakerAccessPath("/api/v1", { resourceId: data.proposal.id }, ...segments);
-  const deadlinePassed = Boolean(
+  const slidesOverdue = Boolean(
     data.proposal.presentationDeadline && Date.parse(data.proposal.presentationDeadline) < Date.now(),
   );
   async function upload(file: File) {
@@ -70,7 +70,7 @@ export function ParticipantPresentation({
         <PanelBody>
           <div class="pk-stack">
             {data.proposal.presentationDeadline && (
-              <p>Upload deadline: {formatDateTime(data.proposal.presentationDeadline)}</p>
+              <p>Initial slides due: {formatDateTime(data.proposal.presentationDeadline)}</p>
             )}
             {(data.proposal.presentationUploaded || data.proposal.presentationUploader) && (
               <div class="pk-cluster">
@@ -88,13 +88,18 @@ export function ParticipantPresentation({
                 )}
               </div>
             )}
-            {deadlinePassed && <Alert>The presentation upload deadline has passed.</Alert>}
+            {slidesOverdue && (
+              <Alert tone="warn">
+                Your slides are overdue. You can still upload or replace them, but we cannot guarantee that a late
+                version will be used during your session. Contact the program team if you upload after the due date.
+              </Alert>
+            )}
             <Field label="Presentation file">
               {(control) => (
                 <FileInput
                   {...control}
                   accept=".pdf,.ppt,.pptx,.pptm,.odp"
-                  disabled={busy || deadlinePassed}
+                  disabled={busy}
                   resetKey={uploadAttempt}
                   onFileChange={(file) => {
                     if (file) void upload(file);

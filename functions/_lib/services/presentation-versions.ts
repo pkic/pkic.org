@@ -39,8 +39,6 @@ export type {
 export interface PresentationCommitAuthority {
   proposalStatus: string;
   proposalUpdatedAt: string;
-  presentationDeadline: string | null;
-  enforceDeadline: boolean;
   speaker?: {
     id: string;
     userId: string;
@@ -326,8 +324,7 @@ export function preparePresentationVersionCreate(
         .prepare(
           `UPDATE session_proposals
            SET updated_at = ?
-           WHERE id = ? AND status = ? AND updated_at = ? AND presentation_deadline IS ? AND deleted_at IS NULL
-             AND (? = 0 OR presentation_deadline IS NULL OR julianday(presentation_deadline) >= julianday(?))
+           WHERE id = ? AND status = ? AND updated_at = ? AND deleted_at IS NULL
              AND (
                ? IS NULL OR EXISTS (
                  SELECT 1 FROM proposal_speakers ps
@@ -341,9 +338,6 @@ export function preparePresentationVersionCreate(
           proposalId,
           authority.proposalStatus,
           authority.proposalUpdatedAt,
-          authority.presentationDeadline,
-          authority.enforceDeadline ? 1 : 0,
-          now,
           authority.speaker?.id ?? null,
           authority.speaker?.id ?? null,
           authority.speaker?.userId ?? null,

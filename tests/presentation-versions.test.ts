@@ -48,6 +48,7 @@ import {
   uploadProposalPresentation,
 } from "../functions/_lib/services/presentation-upload";
 import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { queuePresentationMissingDigests } from "../functions/_lib/services/presentation-missing-digest";
 
 interface StoredObject {
   body: ReadableStream | null;
@@ -349,7 +350,7 @@ describe("presentation versioning", () => {
         context,
         {
           actor: { type: "user", userId: speakerUserId },
-          enforceDeadline: true,
+          appBaseUrl: "https://app.test",
           authority: {
             speaker: {
               id: speaker.id,
@@ -393,7 +394,7 @@ describe("presentation versioning", () => {
     ).toHaveLength(0);
   });
 
-  it("rejects a speaker upload when the proposal deadline changes during the R2 stream", async () => {
+  it("allows a speaker upload when the initial slides due date changes during the R2 stream", async () => {
     const { proposalId, speakerToken } = await seed();
     const bucket = new BlockingPresentationBucket();
     const envWithBucket = { ...(env as any), SPEAKER_UPLOADS_BUCKET: bucket };
@@ -413,15 +414,14 @@ describe("presentation versioning", () => {
     bucket.release();
 
     const response = await uploadPromise;
-    expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: "PRESENTATION_UPLOAD_CONFLICT" } });
-    expect(bucket.keys()).toEqual([]);
+    expect(response.status).toBe(200);
+    expect(bucket.keys()).toHaveLength(1);
     expect(
       await queryAll(env.DB, "SELECT id FROM presentation_versions WHERE proposal_id = ?", proposalId),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
   });
 
-  it("rejects a speaker upload when its unchanged deadline passes during the R2 stream", async () => {
+  it("allows a speaker upload when the initial slides due date passes during the R2 stream", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const startedAt = new Date("2026-08-22T12:00:00.000Z");
@@ -446,15 +446,101 @@ describe("presentation versioning", () => {
       bucket.release();
 
       const response = await uploadPromise;
-      expect(response.status).toBe(409);
-      await expect(response.json()).resolves.toMatchObject({ error: { code: "PRESENTATION_UPLOAD_CONFLICT" } });
-      expect(bucket.keys()).toEqual([]);
+      expect(response.status).toBe(200);
+      expect(bucket.keys()).toHaveLength(1);
       expect(
         await queryAll(env.DB, "SELECT id FROM presentation_versions WHERE proposal_id = ?", proposalId),
-      ).toHaveLength(0);
+      ).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("queues a team notice for each late presentation upload and replacement", async () => {
+    const { eventId, proposalId, speakerToken } = await seed();
+    const dueAt = new Date(Date.now() - 86_400_000).toISOString();
+    await env.DB.prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(
+        JSON.stringify({ proposal: { presentationDeadline: dueAt, presentationDigestEmail: "contact@pkic.org" } }),
+        eventId,
+      )
+      .run();
+    const bucket = new FakePresentationBucket();
+    for (const name of ["late-draft.pdf", "late-revision.pdf"]) {
+      const response = await app.fetch(
+        new Request(`https://app.test/api/v1/proposals/speakers/access/${speakerToken}/presentation`, {
+          method: "PUT",
+          ...presentationRequest(name),
+        }),
+        { ...(env as any), SPEAKER_UPLOADS_BUCKET: bucket },
+        { passThroughOnException: () => {}, waitUntil: () => {} } as any,
+      );
+      expect(response.status).toBe(200);
+    }
+    const notices = await queryAll<{ recipient_email: string; payload_json: string }>(
+      env.DB,
+      "SELECT recipient_email, payload_json FROM email_outbox WHERE idempotency_key LIKE 'presentation-late-upload:%' ORDER BY created_at",
+    );
+    expect(notices).toHaveLength(2);
+    expect(notices.map((row) => row.recipient_email)).toEqual(["contact@pkic.org", "contact@pkic.org"]);
+    expect(JSON.parse(notices[0].payload_json).dueAt).toMatchObject({
+      __pkicEmailInstant: dueAt,
+      timeZone: "Europe/Amsterdam",
+    });
+    expect(notices.map((row) => JSON.parse(row.payload_json).fileName.__pkicEmailPlainText)).toEqual([
+      "late-draft.pdf",
+      "late-revision.pdf",
+    ]);
+    expect(
+      await queryAll(env.DB, "SELECT id FROM presentation_versions WHERE proposal_id = ?", proposalId),
+    ).toHaveLength(2);
+  });
+
+  it("queues a weekly missing-slides digest only while accepted sessions still lack slides", async () => {
+    const { eventId, speakerToken } = await seed();
+    const now = new Date();
+    await env.DB.prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(
+        JSON.stringify({
+          proposal: {
+            presentationDeadline: new Date(now.getTime() - 2 * 86_400_000).toISOString(),
+            presentationDigestEmail: "contact@pkic.org",
+          },
+        }),
+        eventId,
+      )
+      .run();
+    expect((await queuePresentationMissingDigests(env.DB, "https://app.test", 5, now.toISOString())).queued).toBe(1);
+    expect((await queuePresentationMissingDigests(env.DB, "https://app.test", 5, now.toISOString())).queued).toBe(0);
+    const digest = await queryAll<{ recipient_email: string; payload_json: string }>(
+      env.DB,
+      "SELECT recipient_email, payload_json FROM email_outbox WHERE idempotency_key LIKE 'presentation-missing-digest:%'",
+    );
+    expect(digest).toHaveLength(1);
+    expect(digest[0].recipient_email).toBe("contact@pkic.org");
+    expect(JSON.parse(digest[0].payload_json).proposals[0].title.__pkicEmailPlainText).toBe(
+      "Post-Quantum Key Exchange",
+    );
+    const bucket = new FakePresentationBucket();
+    const response = await app.fetch(
+      new Request(`https://app.test/api/v1/proposals/speakers/access/${speakerToken}/presentation`, {
+        method: "PUT",
+        ...presentationRequest("complete.pdf"),
+      }),
+      { ...(env as any), SPEAKER_UPLOADS_BUCKET: bucket },
+      { passThroughOnException: () => {}, waitUntil: () => {} } as any,
+    );
+    expect(response.status).toBe(200);
+    expect(
+      (
+        await queuePresentationMissingDigests(
+          env.DB,
+          "https://app.test",
+          5,
+          new Date(now.getTime() + 8 * 86_400_000).toISOString(),
+        )
+      ).queued,
+    ).toBe(0);
   });
 
   it("admin can upload a presentation on behalf of a speaker", async () => {
@@ -1112,7 +1198,7 @@ describe("presentation versioning", () => {
         bucket as any,
         new Request("https://app.test/upload", { method: "PUT", ...presentationRequest("upload-guard.pdf") }),
         context,
-        { actor: { type: "admin", admin: actor }, enforceDeadline: false },
+        { actor: { type: "admin", admin: actor }, appBaseUrl: "https://app.test" },
       ),
     ).rejects.toMatchObject({ code: "PRESENTATION_UPLOAD_CONFLICT" });
     expect(bucket.keys()).toEqual([]);

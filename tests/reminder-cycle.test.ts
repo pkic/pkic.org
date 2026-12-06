@@ -710,6 +710,31 @@ describe("runReminderCycle", () => {
     expect(outbox[0].template_key).toBe("presentation_upload_request");
   });
 
+  it("continues presentation reminders after the initial due date without calling them a final deadline", async () => {
+    const userId = crypto.randomUUID();
+    const proposalId = crypto.randomUUID();
+    const speakerId = crypto.randomUUID();
+    await insertUser(userId, "overdue-speaker@example.test", "Sam", "Speaker");
+    await insertProposalAndSpeaker({
+      proposalId,
+      speakerId,
+      userId,
+      eventId,
+      proposalStatus: "accepted",
+      speakerStatus: "confirmed",
+      speakerRole: "proposer",
+      presentationDeadline: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+    expect(result.presentationRemindersQueued).toBe(1);
+    const [outbox] = await queryAll<{ subject: string; payload_json: string }>(
+      db,
+      "SELECT subject, payload_json FROM email_outbox WHERE template_key = 'presentation_upload_request'",
+    );
+    expect(outbox.subject).toContain("Slides overdue");
+    expect(JSON.parse(outbox.payload_json).isOverdue).toBe(true);
+  });
+
   it("does not consume a presentation reminder when the canonical email changes before commit", async () => {
     const userId = crypto.randomUUID();
     const proposalId = crypto.randomUUID();

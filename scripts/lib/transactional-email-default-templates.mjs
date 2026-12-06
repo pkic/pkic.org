@@ -7,12 +7,12 @@ export const DEFAULT_TRANSACTIONAL_EMAIL_TEMPLATES = [
     contentType: "markdown",
     messageType: "transactional",
     subjectTemplate:
-      "{{#if withdrawn}}Late speaker response withdrawn{{else}}{{#if rejected}}Late speaker response declined{{else}}{{#if approved}}Late speaker response approved{{else}}{{#if late}}Late speaker response awaits review{{else}}Speaker confirmed{{/if}}{{/if}}{{/if}}{{/if}} — {{eventName}}",
+      "{{#if withdrawn}}Late speaker response withdrawn{{else}}{{#if rejected}}Late speaker response declined{{else}}{{#if approved}}Late speaker response approved{{else}}{{#if late}}Late speaker response awaits review{{else}}Speaker response recorded{{/if}}{{/if}}{{/if}}{{/if}} — {{eventName}}",
     content: `{{> greeting}}
 
 {{#if withdrawn}}{{#if recipientIsSpeaker}}You withdrew your late response{{else}}{{speakerName}} withdrew their late response{{/if}} to speak on **{{proposalTitle}}** at **{{eventName}}**. There is nothing left for an organizer to review.{{else}}{{#if rejected}}An organizer declined {{#if recipientIsSpeaker}}your late response{{else}}the late response from {{speakerName}}{{/if}} to speak on **{{proposalTitle}}** at **{{eventName}}**.{{else}}{{#if approved}}An organizer approved {{#if recipientIsSpeaker}}your late response{{else}}the late response from {{speakerName}}{{/if}} to speak on **{{proposalTitle}}** at **{{eventName}}**.{{else}}
 
-{{#if recipientIsSpeaker}}You confirmed{{else}}{{speakerName}} confirmed{{/if}} speaking on **{{proposalTitle}}** at **{{eventName}}**.
+{{#if recipientIsSpeaker}}You confirmed your willingness{{else}}{{speakerName}} confirmed their willingness{{/if}} to speak on the proposal **{{proposalTitle}}** for **{{eventName}}**.
 
 {{#if late}}The response came in after the invitation deadline, and someone else may already have been invited. An organizer will review it; until then, the proposal's speakers stay as they are.{{/if}}{{/if}}{{/if}}{{/if}}
 

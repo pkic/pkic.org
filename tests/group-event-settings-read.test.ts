@@ -60,11 +60,25 @@ describe("group event settings read authority", () => {
     const save = await callApi(env, `/api/v1/groups/${groupId}/events/${eventId}/settings`, {
       method: "PATCH",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ name: "Chair edited the event", expectedUpdatedAt: event.updatedAt }),
+      body: JSON.stringify({
+        name: "Chair edited the event",
+        presentationDeadline: "2027-10-17T23:59:00.000Z",
+        presentationDigestStartsAt: "2027-10-10T23:59:00.000Z",
+        presentationDigestEmail: "contact@pkic.org",
+        expectedUpdatedAt: event.updatedAt,
+      }),
     });
     expect(save.status, await save.clone().text()).toBe(200);
     const updated = eventManagementDetailResponseSchema.parse(await (await read(token, groupId)).json());
     expect(updated.event.name).toBe("Chair edited the event");
+    expect(updated.event.settings).toMatchObject({
+      internal: "private configuration",
+      proposal: {
+        presentationDeadline: "2027-10-17T23:59:00.000Z",
+        presentationDigestStartsAt: "2027-10-10T23:59:00.000Z",
+        presentationDigestEmail: "contact@pkic.org",
+      },
+    });
   });
 
   it("denies anonymous users, ordinary group members, and another group's chair", async () => {

@@ -58,6 +58,7 @@ export interface DuePresentationRow {
   event_slug: string;
   event_base_path: string | null;
   event_starts_at: string | null;
+  event_timezone: string;
   event_settings_json: string;
   presentation_deadline: string | null;
   reminder_count: number;
@@ -152,8 +153,14 @@ export function presentationReminderSubject(
   reminderNumber: number,
   daysToDeadline: number | null,
 ): string {
-  if (daysToDeadline !== null && daysToDeadline <= 1) {
+  if (daysToDeadline !== null && daysToDeadline < 0) {
+    return `Slides overdue: please upload your presentation — ${eventName}`;
+  }
+  if (daysToDeadline === 0) {
     return `Final call: upload your presentation today — ${eventName}`;
+  }
+  if (daysToDeadline === 1) {
+    return `Slides due soon: upload your presentation — ${eventName}`;
   }
   if (daysToDeadline !== null && daysToDeadline <= 3) {
     return `Urgent: presentation upload deadline is near — ${eventName}`;

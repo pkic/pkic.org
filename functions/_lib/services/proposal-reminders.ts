@@ -1,11 +1,13 @@
 import { buildEventEmailVariables } from "../email/event-email-variables";
+import { effectivePresentationDeadline } from "../../../assets/shared/event-presentation-settings";
 import { all, first } from "../db/queries";
 import { prepareQueueEmailStatement } from "../email/outbox";
-import { emailPlainText } from "../email/plain-text";
+import { emailInstant, emailPlainText } from "../email/plain-text";
 import { AppError } from "../errors";
 import type { DatabaseLike, StatementLike } from "../types";
 import type { AuthAdmin } from "../types";
 import { nowIso } from "../utils/time";
+import { parseJsonSafe } from "../utils/json";
 import { isAuditChangeGuardFailure, prepareScopedAuditLog, prepareScopedAuditLogAfterOneChange } from "./audit";
 import { getEventById, type EventRecord } from "./events";
 import { eventSessionTypeRequiresPresentation } from "./event-presentation";
@@ -36,6 +38,7 @@ interface ReminderProposal {
   proposer_user_id: string;
   status: string;
   decision_status: string | null;
+  presentation_deadline: string | null;
 }
 
 interface ReminderSpeaker {
@@ -57,6 +60,7 @@ async function loadReminderProposal(db: DatabaseLike, proposalId: string): Promi
   const proposal = await first<ReminderProposal>(
     db,
     `SELECT sp.id, sp.event_id, sp.title, sp.abstract, sp.proposer_user_id, sp.status, sp.proposal_type,
+            sp.presentation_deadline,
             pd.final_status AS decision_status
      FROM session_proposals sp
      LEFT JOIN proposal_decisions pd ON pd.proposal_id = sp.id
@@ -189,6 +193,10 @@ export async function sendProposalSpeakerReminders(
   const statements: StatementLike[] = [];
   const outboxIds: string[] = [];
   const now = nowIso();
+  const presentationDueAt = effectivePresentationDeadline(
+    proposal.presentation_deadline,
+    parseJsonSafe(event.settings_json, {}),
+  );
   for (const speaker of speakers) assertInvitationActive(speaker, event, now);
   const manageTokens = await Promise.all(
     speakers.map((speaker) => queuedSpeakerManageToken(db, speaker.proposal_speaker_id, speaker.manage_link_secret)),
@@ -232,7 +240,13 @@ export async function sendProposalSpeakerReminders(
                 hasHeadshot: speaker.headshot_r2_key ? "true" : "",
                 hasBio: speaker.biography ? "true" : "",
               }
-            : { uploadUrl: actionUrl, hasPresentation: speaker.presentation_id ? "true" : "" }),
+            : {
+                uploadUrl: actionUrl,
+                hasPresentation: speaker.presentation_id ? "true" : "",
+                deadline: presentationDueAt ? emailInstant(presentationDueAt, event.timezone) : "",
+                isReminder: true,
+                isOverdue: presentationDueAt ? Date.parse(presentationDueAt) < Date.parse(now) : false,
+              }),
         },
       },
       now,

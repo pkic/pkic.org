@@ -1,7 +1,7 @@
 import { buildEventEmailVariables } from "../../email/event-email-variables";
 import { all } from "../../db/queries";
 import { eventCommunicationSettingsSql } from "../events/communication-settings";
-import { emailPlainText } from "../../email/plain-text";
+import { emailInstant, emailPlainText } from "../../email/plain-text";
 import { speakerParticipationPageUrl } from "../frontend-links";
 import {
   daysUntil,
@@ -16,6 +16,8 @@ import { proposalSpeakerProfileColumns, queuedSpeakerManageToken } from "../prop
 import { eventSessionTypeRequiresPresentation } from "../event-presentation";
 import { stringifyJson } from "../../utils/json";
 import { prepareAuthorizationGuard, isAuthorizationGuardFailure } from "../../db/authorization-guard";
+import { effectivePresentationDeadline } from "../../../../assets/shared/event-presentation-settings";
+import { parseJsonSafe } from "../../utils/json";
 
 export async function runPresentationReminders(
   db: DatabaseLike,
@@ -44,7 +46,7 @@ export async function runPresentationReminders(
          ${proposalSpeakerProfileColumns("u", "ps", "", ["firstName", "lastName"])},
          sp.title AS proposal_title, sp.event_id, sp.proposal_type,
          e.name AS event_name, e.slug AS event_slug,
-         e.base_path AS event_base_path, e.starts_at AS event_starts_at,
+         e.base_path AS event_base_path, e.starts_at AS event_starts_at, e.timezone AS event_timezone,
          ${eventCommunicationSettingsSql("e.settings_json")} AS event_settings_json,
          sp.presentation_deadline, ps.presentation_reminder_count AS reminder_count
        FROM proposal_speakers ps
@@ -66,8 +68,8 @@ export async function runPresentationReminders(
              AND pv.is_current = 1
              AND pv.deleted_at IS NULL
          )
-         AND COALESCE(sp.presentation_deadline, e.starts_at) > ?
-         AND COALESCE(sp.presentation_deadline, e.starts_at) <= ?
+         AND e.starts_at > ?
+         AND COALESCE(sp.presentation_deadline, json_extract(e.settings_json, '$.proposal.presentationDeadline'), e.starts_at) <= ?
          AND ps.presentation_reminder_count < ?
          AND (ps.presentation_reminders_paused_until IS NULL OR ps.presentation_reminders_paused_until <= ?)
          AND COALESCE(ps.presentation_last_communication_at, sp.updated_at, ps.created_at) <= ?
@@ -90,8 +92,14 @@ export async function runPresentationReminders(
       starts_at: row.event_starts_at,
       settings_json: row.event_settings_json,
     };
-    const effectiveDeadline = row.presentation_deadline ?? row.event_starts_at;
-    const daysToDeadline = daysUntil(effectiveDeadline);
+    const effectiveDeadline =
+      effectivePresentationDeadline(row.presentation_deadline, parseJsonSafe(row.event_settings_json, {})) ??
+      row.event_starts_at;
+    const daysToDeadline = effectiveDeadline
+      ? Date.parse(effectiveDeadline) < Date.parse(now)
+        ? -1
+        : daysUntil(effectiveDeadline, Date.parse(now))
+      : null;
     const reminderNumber = Number(row.reminder_count ?? 0) + 1;
     const subject = presentationReminderSubject(event.name, reminderNumber, daysToDeadline);
     return { row, event, effectiveDeadline, daysToDeadline, reminderNumber, subject };
@@ -132,8 +140,9 @@ export async function runPresentationReminders(
             firstName: emailPlainText(row.first_name ?? ""),
             proposalTitle: emailPlainText(row.proposal_title),
             uploadUrl,
-            deadline: effectiveDeadline ?? "",
+            deadline: effectiveDeadline ? emailInstant(effectiveDeadline, row.event_timezone) : "",
             isReminder: true,
+            isOverdue: daysToDeadline !== null && daysToDeadline < 0,
             reminderCount: String(reminderNumber),
             daysUntilDeadline: daysToDeadline !== null ? String(daysToDeadline) : "",
             __subjectOverride: subject,

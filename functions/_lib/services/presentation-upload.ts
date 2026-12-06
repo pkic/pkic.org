@@ -4,6 +4,10 @@ import {
   PRESENTATION_FILE_NAME_HEADER,
   PRESENTATION_FILE_SIZE_HEADER,
 } from "../../../assets/shared/presentation-upload";
+import {
+  effectivePresentationDeadline,
+  readEventPresentationSettings,
+} from "../../../assets/shared/event-presentation-settings";
 import { AppError } from "../errors";
 import type { AuthAdmin, DatabaseLike, Env } from "../types";
 import { adminDatabaseUserId } from "../auth/admin-identity";
@@ -19,6 +23,12 @@ import { isAuditChangeGuardFailure } from "./audit";
 import { isAuthorizationGuardFailure } from "../db/authorization-guard";
 import { requirePermission } from "../auth/permissions";
 import { withStorageUploadCompensation } from "./storage-deletion-outbox";
+import { parseJsonSafe } from "../utils/json";
+import { prepareQueueEmailStatement } from "../email/outbox";
+import { outboxIdForOperation } from "../email/outbox-queue";
+import { buildManagementLink } from "./management-links";
+import { DIRECT_EMAIL_TEMPLATE_KEY, directEmailBodyPayload } from "../email/direct-body";
+import { emailInstant, emailPlainText } from "../email/plain-text";
 
 const ALLOWED_PRESENTATION_TYPES = new Set<string>(ALLOWED_PRESENTATION_MIME_TYPES);
 
@@ -168,25 +178,13 @@ export async function uploadProposalPresentation(
   context: PresentationProposalContext,
   payload: {
     actor: PresentationUploadActor;
-    enforceDeadline: boolean;
+    appBaseUrl: string;
     authority?: Pick<PresentationCommitAuthority, "speaker">;
   },
-): Promise<{ r2Key: string; versionId: string }> {
+): Promise<{ r2Key: string; versionId: string; notificationOutboxId: string | null }> {
   if (context.status !== "accepted") {
     throw new AppError(409, "PROPOSAL_NOT_ACCEPTED", "Presentations can only be uploaded for accepted proposals.");
   }
-  if (
-    payload.enforceDeadline &&
-    context.presentation_deadline &&
-    new Date(context.presentation_deadline) < new Date()
-  ) {
-    throw new AppError(
-      409,
-      "DEADLINE_PASSED",
-      "The presentation upload deadline has passed. Please contact the organizer.",
-    );
-  }
-
   const parsed = parsePresentationUpload(request);
   if ("error" in parsed) throw new AppError(parsed.status, parsed.error.code, parsed.error.message);
   if (payload.actor.type === "user") {
@@ -213,8 +211,6 @@ export async function uploadProposalPresentation(
   const authority: PresentationCommitAuthority = {
     proposalStatus: context.status,
     proposalUpdatedAt: context.updated_at,
-    presentationDeadline: context.presentation_deadline,
-    enforceDeadline: payload.enforceDeadline,
     speaker: payload.authority?.speaker,
   };
   const authorization: PresentationVersionAuthorization | undefined =
@@ -224,7 +220,15 @@ export async function uploadProposalPresentation(
   if (authorization) {
     requirePermission(authorization.actor, authorization.permission, { type: "event", id: context.event_id });
   }
+  const eventSettings = parseJsonSafe(context.event_settings_json, {});
+  const presentationSettings = readEventPresentationSettings(eventSettings);
+  const dueAt = effectivePresentationDeadline(context.presentation_deadline, eventSettings);
+  const notificationKey = `presentation-late-upload:${r2Key}`;
+  const notificationOutboxId = presentationSettings.presentationDigestEmail
+    ? await outboxIdForOperation(notificationKey)
+    : null;
   let versionId = "";
+  let queuedNotification = false;
   try {
     await withStorageUploadCompensation({
       db,
@@ -232,10 +236,8 @@ export async function uploadProposalPresentation(
       bucketName: "speaker_uploads",
       objectKey: r2Key,
       upload: () => streamPresentationUpload(bucket, r2Key, parsed),
-      // Build the D1 statements only after R2 has accepted the stream. Besides
-      // reducing the lifetime of the prepared batch, this makes the authority
-      // guard's timestamp the commit timestamp, so a deadline that expires
-      // while a large upload is in flight cannot be bypassed.
+      // Build the D1 command after R2 accepts the stream. The late check uses
+      // the commit time, so an upload that crosses the due date is reported.
       prepareCommitStatements: () => {
         const created = preparePresentationVersionCreate(
           db,
@@ -252,7 +254,42 @@ export async function uploadProposalPresentation(
           authorization,
         );
         versionId = created.id;
-        return created.statements;
+        const late = dueAt !== null && Date.parse(dueAt) < Date.now();
+        queuedNotification = Boolean(late && notificationOutboxId);
+        if (!queuedNotification || !dueAt || !notificationOutboxId || !presentationSettings.presentationDigestEmail) {
+          return created.statements;
+        }
+        const notice = prepareQueueEmailStatement(db, {
+          outboxId: notificationOutboxId,
+          idempotencyKey: notificationKey,
+          eventId: context.event_id,
+          baseUrl: payload.appBaseUrl,
+          templateKey: DIRECT_EMAIL_TEMPLATE_KEY,
+          recipientEmail: presentationSettings.presentationDigestEmail,
+          subject: "Late slides uploaded — {{eventName}}",
+          messageType: "transactional",
+          data: {
+            ...directEmailBodyPayload(`A presentation was uploaded after the initial slides due date for **{{eventName}}**.
+
+**Proposal:** {{proposalTitle}}
+**File:** {{fileName}}
+**Initial slides due:** {{dueAt}}
+
+[Review the proposal and current presentation]({{proposalUrl}})
+
+The speaker has been advised to contact the program team. Please confirm which version will be used during the session.`),
+            eventName: emailPlainText(context.event_name),
+            proposalTitle: emailPlainText(context.title),
+            fileName: emailPlainText(parsed.name),
+            dueAt: emailInstant(dueAt, context.event_timezone),
+            proposalUrl: buildManagementLink(payload.appBaseUrl, {
+              kind: "event-proposal",
+              eventSlug: context.event_slug,
+              proposalId: context.id,
+            }),
+          },
+        });
+        return [...created.statements, notice.statement];
       },
     });
   } catch (error) {
@@ -272,7 +309,7 @@ export async function uploadProposalPresentation(
     }
     throw error;
   }
-  return { r2Key, versionId };
+  return { r2Key, versionId, notificationOutboxId: queuedNotification ? notificationOutboxId : null };
 }
 
 export { getPresentationProposalContext };
