@@ -131,6 +131,32 @@ describe("OG share links", () => {
     expect(metaContent(html, "og:description")?.length ?? 0).toBeGreaterThanOrEqual(100);
   });
 
+  it("answers an unknown share code with the site's 404 page", async () => {
+    const fetchAsset = vi.fn(
+      async () =>
+        new Response("<!doctype html><title>Page not found</title>", {
+          status: 404,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    );
+    const envWithAssets = { ...baseEnv, ASSETS: { fetch: fetchAsset }, ASSETS_PUBLIC: undefined } as unknown as Env;
+
+    const response = await callApi(envWithAssets, "/r/no-such-code");
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain("Page not found");
+    expect(fetchAsset).toHaveBeenCalledOnce();
+  });
+
+  it("answers an unknown share code with an error when no site page is available", async () => {
+    const envWithoutAssets = { ...baseEnv, ASSETS: undefined, ASSETS_PUBLIC: undefined } as unknown as Env;
+
+    const response = await callApi(envWithoutAssets, "/r/no-such-code");
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: { code: "REFERRAL_NOT_FOUND" } });
+  });
+
   it("declares donation share badges as PNG when the image pipeline is unavailable", async () => {
     await baseEnv.DB.prepare(
       `

@@ -1,7 +1,7 @@
 import { PortalPage } from "../../../assets/ts/site/PortalPage";
 import { render } from "preact-render-to-string";
 import type { ComponentChildren } from "preact";
-import { NotFoundPage } from "../../../assets/ts/site/SitePages";
+import { NotFoundPage } from "../../../assets/ts/site/ErrorPage";
 import { SitePageBody } from "../../../assets/ts/site/SitePageBody";
 import { SiteDocument, type SiteAssets } from "../../../assets/ts/site/SiteDocument";
 import { getStaticAssetsBinding } from "../static-assets";

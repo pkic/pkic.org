@@ -1,0 +1,107 @@
+/*
+ * The error message every error page shares: the site's 404 and the
+ * self-contained pages Cloudflare serves, which inline this sheet. Tokens
+ * only; no rule here may depend on another site stylesheet.
+ */
+@layer components {
+  /* The site's 404 hero fills the first screen so the footer stays below it. */
+  .pkic-error-hero {
+    display: flex;
+    align-items: center;
+    min-height: min(80vh, 48rem);
+  }
+
+  .pkic-error {
+    --pk-measure: 44rem;
+    gap: var(--pk-5);
+    color: var(--pk-on-solid);
+  }
+
+  .pkic-error__kicker {
+    margin: 0;
+    font-size: var(--pk-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  .pkic-error__code {
+    margin: 0;
+    font-size: clamp(5rem, min(22vw, 18vh), 11rem);
+    font-weight: 900;
+    line-height: 0.85;
+    letter-spacing: -0.05em;
+  }
+
+  /* The brand rule under the code: green, blue and orange, as in the mark. */
+  .pkic-error__code::after {
+    content: "";
+    display: block;
+    width: 40%;
+    height: 0.5rem;
+    margin: var(--pk-4) auto 0;
+    background: linear-gradient(
+      90deg,
+      var(--pk-palette-green) 0%,
+      var(--pk-palette-blue) 50%,
+      var(--pk-palette-orange) 100%
+    );
+  }
+
+  .pkic-error__title {
+    margin: 0;
+    font-size: var(--pk-text-display);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .pkic-error__lead {
+    margin: 0;
+    font-size: var(--pk-text-xl);
+    color: rgba(255, 255, 255, 0.8);
+    text-wrap: pretty;
+  }
+
+  .pkic-error__log {
+    width: 100%;
+    margin: var(--pk-4) 0 0;
+    text-align: start;
+  }
+
+  .pkic-error__log pre {
+    margin: 0;
+    padding: var(--pk-4) var(--pk-5);
+    overflow-x: auto;
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-md);
+    line-height: 1.7;
+    color: var(--pk-on-solid);
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--pk-radius-card);
+  }
+
+  .pkic-error__line {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .pkic-error__line--command {
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  .pkic-error__line--error {
+    color: var(--pk-palette-orange);
+  }
+
+  .pkic-error__log figcaption {
+    margin-top: var(--pk-3);
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-sm);
+    letter-spacing: 0.06em;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.65);
+  }
+}
