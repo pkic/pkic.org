@@ -9,7 +9,9 @@ import { contractClock } from "../../../assets/shared/event-clock";
 import { formatDateRange, formatTimeRangeInZone } from "../../../assets/shared/format-date";
 import { agendaSpeakerContent } from "../../../assets/shared/public-agenda-content";
 import { publicSessionMediaUrls } from "../../../assets/shared/schemas/event-session-history";
-import { publicationAgendaPage } from "../../../assets/shared/publication-agenda-routes";
+import { publicationAgendaDayPage, publicationAgendaPage } from "../../../assets/shared/publication-agenda-routes";
+import { agendaSessionAnchor } from "../../../assets/shared/public-agenda-pages";
+import { instantToDateTimeLocal } from "../../../assets/shared/timezone";
 import { sessionMediaLabel, sessionWatchMedia } from "../../../assets/shared/session-watch-media";
 import type { SocialCardSubject } from "../../../assets/shared/social-card-subject";
 import { publicSessionTiming } from "../../../assets/shared/session-public-timing";
@@ -87,9 +89,13 @@ export function sessionWatchPageView(
   const participation = timing?.endNotRecorded
     ? undefined
     : eventParticipationLink(agenda.eventSlug, session.id, session.admissionPolicy, session.accessPolicy);
+  const eventHref = publicationAgendaPage(publication, agenda);
   return {
     eventName,
-    eventHref: publicationAgendaPage(publication, agenda),
+    eventHref,
+    agendaHref: timing
+      ? `${publicationAgendaDayPage(publication, agenda, instantToDateTimeLocal(timing.startAt, agenda.timeZone).slice(0, 10))}#${agendaSessionAnchor(session)}`
+      : eventHref,
     title: session.title,
     descriptionMarkdown: session.description,
     prerequisitesMarkdown: session.history?.prerequisites || undefined,

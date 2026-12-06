@@ -23,6 +23,8 @@ export interface SessionWatchPageView {
   eventName: string;
   /** The event's agenda, where the reader finds every other session. */
   eventHref: string;
+  /** The talk on its day of the agenda, which the page's back link returns to. */
+  agendaHref: string;
   title: string;
   descriptionMarkdown: string;
   prerequisitesMarkdown?: string;

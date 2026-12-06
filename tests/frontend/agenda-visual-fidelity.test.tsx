@@ -170,8 +170,12 @@ it("gives a released talk with a session page no dialog and links its title and 
   expect(title.getAttribute("href")).toBe(page);
   expect(title.hasAttribute("data-agenda-open-session")).toBe(false);
   expect(title.hasAttribute("aria-label")).toBe(false);
-  expect(card.querySelector("a[aria-label='Watch recording']")?.getAttribute("href")).toBe(page);
-  expect(card.querySelector("a[aria-label='View slides']")?.getAttribute("href")).toBe(page);
+  // The title is the card's one link; what the page holds is said, not linked again.
+  expect([...card.querySelectorAll(".pk-content-agenda__actions a")]).toHaveLength(0);
+  expect([...card.querySelectorAll(".pk-content-agenda__media-note")].map((note) => note.textContent)).toEqual([
+    "Recording",
+    "Slides",
+  ]);
 });
 it("links the session details to the session's own page and shares that page, not the agenda", async () => {
   const root = mount(days());

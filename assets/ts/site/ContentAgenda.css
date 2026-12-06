@@ -302,6 +302,8 @@
     border: 1.5px solid color-mix(in srgb, var(--agenda-color) 60%, transparent);
     border-radius: var(--pk-radius);
     background: var(--pk-surface-sunk);
+    /* A session page's back link lands here: clear of the site bar, and marked until the reader moves on. */
+    scroll-margin-block-start: calc(var(--pkic-navbar-height) + var(--pk-8));
     transition:
       border-color 150ms ease,
       box-shadow 150ms ease;
@@ -404,6 +406,25 @@
     font-weight: 700;
     text-decoration: none;
     cursor: pointer;
+  }
+
+  .pk-content-agenda__session:target {
+    box-shadow: var(--pk-focus);
+  }
+
+  /* What a talk's own page holds, said on its card; the card is the one link. */
+  .pk-content-agenda__media-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--pk-1);
+    font-size: var(--pk-text-xs);
+    font-weight: 600;
+    color: var(--pk-ink-muted);
+  }
+
+  .pk-content-agenda__media-note svg {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
   }
 
   .pk-content-agenda__media-action[aria-label] {

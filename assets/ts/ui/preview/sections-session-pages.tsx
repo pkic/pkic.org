@@ -48,6 +48,7 @@ const related: SessionCardContent[] = [
 const base: SessionWatchPageView = {
   eventName: "PQC Conference 2026",
   eventHref: "#agenda",
+  agendaHref: "#agenda",
   title: "Opening",
   descriptionMarkdown:
     "Welcome to the PQC Conference. The chairs open the conference, set the agenda for the days ahead, and invite attending sponsors for a one-minute pitch.",

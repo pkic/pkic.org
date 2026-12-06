@@ -129,9 +129,16 @@ describe("published agenda presentation", () => {
     const body = article.querySelector(".pk-content-agenda__session-body")!;
     expect(body.querySelector("h3")?.textContent).toBe(session.title);
     expect(body.querySelector(".pk-content-agenda__description")?.textContent).toContain("Practical lessons");
+    if (!editing)
+      expect(
+        [...article.querySelectorAll(".pk-content-agenda__actions .pk-content-agenda__media-note")].map(
+          (note) => note.textContent,
+        ),
+      ).toContain("Slides");
     for (const [label, href] of [
-      editing ? ["Download slides", session.presentationUrl] : ["View slides", session.sessionUrl],
-      ...(!editing ? [[session.participation!.label, session.participation!.url]] : []),
+      editing
+        ? ["Download slides", session.presentationUrl]
+        : [session.participation!.label, session.participation!.url],
     ]) {
       const link = [...article.querySelectorAll(".pk-content-agenda__actions a")].find(
         (item) => item.textContent?.trim() === label,

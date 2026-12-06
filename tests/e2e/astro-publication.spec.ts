@@ -98,7 +98,7 @@ test("sponsor brochures and authored session slides download from static files",
     .first();
   const dialogId = await dialog.getAttribute("id");
   await page.locator(`[data-agenda-open-session="${dialogId}"]`).first().click();
-  const slides = dialog.getByRole("link", { name: "Download Slides", exact: true });
+  const slides = dialog.getByRole("link", { name: "Download slides", exact: true });
   await expect(slides).toBeVisible();
   const downloaded = page.waitForEvent("download");
   await slides.click();

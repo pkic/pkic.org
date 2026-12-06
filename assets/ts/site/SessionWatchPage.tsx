@@ -83,7 +83,7 @@ function SlideViewerShell({ href, previewable, title }: { href: string; previewa
   return (
     <div data-slide-viewer={previewable ? href : undefined} data-slide-title={title}>
       <div class="pk-slide-viewer__fallback">
-        <p>{previewable ? "Loading the slides…" : "These slides can't be shown on this page."}</p>
+        <p>{previewable ? "Loading the slides…" : "These slides are hosted elsewhere."}</p>
         <SlidesButton href={href} previewable={previewable} variant="secondary" />
       </div>
     </div>
@@ -106,8 +106,9 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
   return (
     <article class="pk-session-watch" data-session-watch>
       <header class="pk-session-watch__header">
-        <a class="pk-kicker pk-session-watch__event" href={view.eventHref}>
-          {view.eventName}
+        <a class="pk-session-watch__event" href={view.agendaHref}>
+          <span aria-hidden="true">← </span>
+          {view.eventName} agenda
         </a>
         <h1>{view.title}</h1>
         {view.speakers.length ? <p class="pk-session-watch__by">{speakerNames(view.speakers)}</p> : null}
@@ -141,7 +142,7 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
       ) : null}
 
       {!media.recording && view.recordingExpected ? (
-        <p class="pk-session-watch__note">The recording will be published on this page.</p>
+        <p class="pk-session-watch__note">A recording of this session is planned.</p>
       ) : null}
 
       {showSchedule && view.schedule ? (
@@ -207,7 +208,9 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
             <h2>
               {view.speakers.length === 1 ? `More from ${view.speakers[0]!.speaker.name}` : "More from these speakers"}
             </h2>
-            {view.speakersProfileHref ? <a href={view.speakersProfileHref}>All talks</a> : null}
+            {view.speakersProfileHref ? (
+              <a href={view.speakersProfileHref}>All talks by {view.speakers[0]!.speaker.name}</a>
+            ) : null}
           </div>
           <SessionCardGrid sessions={view.speakerTalks} />
         </section>

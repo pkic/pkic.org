@@ -47,7 +47,7 @@ export function AgendaSessionActions({
               external
               data-agenda-media-recording={session.recordingApproved || session.youtube ? "" : undefined}
             >
-              Watch recording
+              {session.youtube && !recordingUrl ? "Watch on YouTube" : "Watch recording"}
             </ButtonLink>
           )}
           {session.presentationUrl ? (
@@ -57,7 +57,7 @@ export function AgendaSessionActions({
               variant="primary"
               download
             >
-              Download Slides
+              Download slides
             </ButtonLink>
           ) : null}
           {onlineAccessUrl && (
@@ -105,29 +105,22 @@ export function AgendaSessionActions({
             </a>
           )}
           {sessionPage ? (
+            // The card itself opens the talk's page, so what it has is said here, not offered as more links.
             <>
               {recording ? (
-                <a
-                  class="pk-content-agenda__media-action"
-                  href={sessionPage}
-                  aria-label="Watch recording"
-                  title="Watch recording"
+                <span
+                  class="pk-content-agenda__media-note"
                   data-agenda-media-recording={session.recordingApproved || session.youtube ? "" : undefined}
                 >
                   <IconVideo />
-                  <span>Recording</span>
-                </a>
+                  Recording
+                </span>
               ) : null}
               {session.presentationUrl ? (
-                <a
-                  class="pk-content-agenda__media-action"
-                  href={sessionPage}
-                  aria-label="View slides"
-                  title="View slides"
-                >
+                <span class="pk-content-agenda__media-note">
                   <IconSlides />
-                  <span class="pk-sr-only">View slides</span>
-                </a>
+                  Slides
+                </span>
               ) : null}
             </>
           ) : (

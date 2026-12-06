@@ -108,6 +108,7 @@ it("builds each network's composer address from the page and the suggested post"
 const view: SessionWatchPageView = {
   eventName: "PQC Conference",
   eventHref: "/events/pqc/agenda/",
+  agendaHref: "/events/pqc/agenda/2026-05-12/#session-s1",
   title: "Opening",
   descriptionMarkdown: "The chairs open the conference.",
   speakers: [{ speaker: { name: "Alex Example" }, personPath: "/people/alex/" }],
@@ -141,7 +142,7 @@ describe("session page", () => {
     document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={slidesOnly} />);
     expect(document.querySelector(".pk-session-player")).toBeNull();
     expect(document.querySelector(".pk-session-watch > [data-slide-title]")).not.toBeNull();
-    expect(document.body.textContent).toContain("The recording will be published on this page.");
+    expect(document.body.textContent).toContain("A recording of this session is planned.");
   });
 
   it("opens slides hosted elsewhere instead of promising a download, and lists the other materials", async () => {
@@ -257,6 +258,12 @@ describe("session page view", () => {
     expect(page.media.slides).toEqual({ href: "/approved-slides.pdf", previewable: false });
     expect(page.media.recording).toBeNull();
     expect(page.share.url).toBe(`https://pkic.org${first!.route}`);
+  });
+
+  it("returns the reader to the talk on its day of the agenda", () => {
+    const later = publishedSessionHistory(publication).find((entry) => entry.session.id === "later");
+    const page = sessionWatchPageView(publication, later!, "https://pkic.org");
+    expect(page.agendaHref).toBe(`${page.eventHref}2026-12-01/#session-later`);
   });
 });
 

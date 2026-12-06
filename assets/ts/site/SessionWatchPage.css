@@ -18,8 +18,12 @@
     gap: var(--pk-2);
   }
 
+  /* The way back to the talk on its day of the agenda. */
   .pk-session-watch__event {
     align-self: flex-start;
+    font-size: var(--pk-text-sm);
+    font-weight: 600;
+    color: var(--pk-accent-ink);
     text-decoration: none;
   }
 

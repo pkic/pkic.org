@@ -40,11 +40,20 @@
     border-radius: var(--pk-radius);
   }
 
-  .pk-slide-viewer__page canvas,
   .pk-slide-viewer__thumb canvas {
     display: block;
     inline-size: 100%;
     block-size: auto;
+  }
+
+  /* A portrait page fits the screen, so the abstract under it stays a short scroll away. */
+  .pk-slide-viewer__page canvas {
+    display: block;
+    inline-size: auto;
+    max-inline-size: 100%;
+    block-size: auto;
+    max-block-size: 75vh;
+    margin-inline: auto;
   }
 
   /* The strip is exactly as tall as the page: its height comes from the grid row, never from its content. */
