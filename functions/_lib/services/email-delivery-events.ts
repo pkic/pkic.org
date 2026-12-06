@@ -25,6 +25,7 @@ export interface EmailDeliveryEvent {
   unsubscribeReason: string | null;
   detailsJson: string;
   occurredAt: string;
+  providerOccurredAt: string | null;
   idempotencyKey: string;
 }
 
@@ -48,6 +49,7 @@ const JSON_EVENT_ROWS = `
     json_extract(value, '$.unsubscribeReason') AS unsubscribe_reason,
     json_extract(value, '$.detailsJson') AS details_json,
     json_extract(value, '$.occurredAt') AS occurred_at,
+    json_extract(value, '$.providerOccurredAt') AS provider_occurred_at,
     json_extract(value, '$.idempotencyKey') AS idempotency_key
   FROM json_each(?)
 `;
@@ -83,13 +85,17 @@ function prepareEventBatchStatements(env: Env, jsonRows: string) {
        SELECT email_outbox.id AS email_id, event_rows.*,
          ROW_NUMBER() OVER (PARTITION BY email_outbox.id
            ORDER BY (hard_failure + delivered) DESC, occurred_at DESC,
-                    hard_failure DESC, accepted DESC, sequence DESC) AS priority
+                    CASE WHEN provider_occurred_at IS NOT NULL THEN hard_failure ELSE 0 END DESC,
+                    accepted DESC, sequence DESC) AS priority,
+         MAX(CASE WHEN hard_failure + delivered > 0 THEN provider_occurred_at END)
+           OVER (PARTITION BY email_outbox.id) AS terminal_provider_event_at
        FROM event_rows JOIN email_outbox ON ${OUTBOX_RECIPIENT_EVENT_SQL}
        WHERE (hard_failure = 1 OR delivered = 1 OR accepted = 1 OR error_text IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM audit_log WHERE idempotency_key = event_rows.idempotency_key)
          AND (provider_delivery_event_at IS NULL OR (
            (hard_failure = 1 OR delivered = 1)
-           AND (occurred_at > provider_delivery_event_at
-             OR (occurred_at = provider_delivery_event_at AND hard_failure = 1 AND status = 'delivered'))
+           AND (provider_occurred_at IS NULL OR provider_occurred_at > provider_delivery_event_at
+             OR (provider_occurred_at = provider_delivery_event_at AND hard_failure = 1 AND status = 'delivered'))
          ))
      )
      UPDATE email_outbox
@@ -100,8 +106,7 @@ function prepareEventBatchStatements(env: Env, jsonRows: string) {
            WHEN ranked.accepted = 1 AND status IN ('sending', 'delivery_unknown') THEN 'sent'
            ELSE status END,
          provider_message_id = COALESCE(provider_message_id, ranked.base_id),
-         provider_delivery_event_at = CASE WHEN ranked.hard_failure + ranked.delivered > 0
-           THEN ranked.occurred_at ELSE provider_delivery_event_at END,
+         provider_delivery_event_at = COALESCE(ranked.terminal_provider_event_at, provider_delivery_event_at),
          sent_at = CASE WHEN ranked.accepted + ranked.delivered > 0 THEN COALESCE(sent_at, ranked.occurred_at)
            ELSE sent_at END,
          last_error = CASE WHEN ranked.hard_failure = 1 THEN ranked.error_text
@@ -136,8 +141,8 @@ function prepareEventBatchStatements(env: Env, jsonRows: string) {
               '$.messageType', email_outbox.message_type,
               '$.fallback', (email_outbox.provider_fallback IS 'used'),
               '$.outcome', event_rows.event_type,
-              '$.deliveryLatencyMs', CASE WHEN email_outbox.sent_at IS NOT NULL THEN
-                MAX(0, ROUND((julianday(event_rows.occurred_at) - julianday(email_outbox.sent_at)) * 86400000))
+              '$.deliveryLatencyMs', CASE WHEN email_outbox.sent_at IS NOT NULL AND event_rows.provider_occurred_at IS NOT NULL THEN
+                MAX(0, ROUND((julianday(event_rows.provider_occurred_at) - julianday(email_outbox.sent_at)) * 86400000))
                 END),
             event_rows.occurred_at, event_rows.idempotency_key
      FROM event_rows

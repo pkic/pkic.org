@@ -41,6 +41,7 @@ function normalizeCloudflareEvent(event: z.infer<typeof cloudflareEmailEvent>): 
     payload.rejection?.reason ??
     payload.failure?.reason;
   const invalidAddress = bounced && /^(5\.1\.[12])$/.test(payload.delivery.smtpEnhancedStatusCode ?? "");
+  const occurredAt = new Date(event.metadata.eventTimestamp).toISOString();
   return {
     provider: "cloudflare",
     invalidAddress,
@@ -71,7 +72,8 @@ function normalizeCloudflareEvent(event: z.infer<typeof cloudflareEmailEvent>): 
     unsubscribeChannel: complaint ? "email" : null,
     unsubscribeReason: complaint ? "spam_report" : null,
     detailsJson: stringifyJson({ smtpEnhancedStatusCode: payload.delivery.smtpEnhancedStatusCode }),
-    occurredAt: new Date(event.metadata.eventTimestamp).toISOString(),
+    occurredAt,
+    providerOccurredAt: occurredAt,
     idempotencyKey: `cloudflare:${payload.eventId}`,
   };
 }

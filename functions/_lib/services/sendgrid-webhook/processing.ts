@@ -59,7 +59,7 @@ function normalizeEvent(event: SendgridEvent, sequence: number): EmailDeliveryEv
           event.asm_group_id
         ? `email_group_${event.asm_group_id}`
         : null;
-  const occurredAt = event.timestamp ? new Date(event.timestamp * 1000).toISOString() : new Date().toISOString();
+  const providerOccurredAt = event.timestamp ? new Date(event.timestamp * 1000).toISOString() : null;
   const eventIdentity =
     event.sg_event_id ??
     [
@@ -113,7 +113,8 @@ function normalizeEvent(event: SendgridEvent, sequence: number): EmailDeliveryEv
       attemptId: event.email_attempt_id ?? null,
       channel: unsubscribeChannel,
     }),
-    occurredAt,
+    occurredAt: providerOccurredAt ?? new Date().toISOString(),
+    providerOccurredAt,
     idempotencyKey: `sendgrid:${eventIdentity}`,
   };
 }
