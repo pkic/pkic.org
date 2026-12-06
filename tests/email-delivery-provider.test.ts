@@ -55,6 +55,39 @@ describe("transactional email provider selection", () => {
     expect(selectEmailDeliveryProvider(env, "transactional", primary, "cloudflare", "used")).toBe("cloudflare");
   });
 
+  it("honors the Cloudflare disable switch even for pinned retries", () => {
+    expect(
+      selectEmailDeliveryProvider(
+        { ...env, CLOUDFLARE_EMAIL_ENABLED: "false" },
+        "transactional",
+        "pilot@example.test",
+        "cloudflare",
+        "used",
+        "cloudflare",
+      ),
+    ).toBe("sendgrid");
+  });
+
+  it("holds an unresolved Cloudflare submission without making it eligible for fallback", async () => {
+    vi.useFakeTimers();
+    try {
+      send.mockImplementationOnce(() => new Promise(() => {}));
+      const result = sendViaCloudflare(env, {
+        outboxId: "timeout",
+        to: "pilot@example.test",
+        subject: "Test",
+        html: "<p>Test</p>",
+        text: "Test",
+      }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(8_000);
+      const error = await result;
+      expect(error).toMatchObject({ code: "CLOUDFLARE_DELIVERY_UNKNOWN" });
+      expect(canSwitchEmailProvider(error)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("preserves the inline iTIP part and required headers in raw calendar email", async () => {
     await expect(
       sendViaCloudflare(env, {
@@ -88,6 +121,12 @@ describe("transactional email provider selection", () => {
     await expect(sendViaCloudflare(env, message)).rejects.toMatchObject({ code: "CLOUDFLARE_SEND_REJECTED" });
     send.mockRejectedValueOnce(Object.assign(new Error("suppressed"), { code: "E_RECIPIENT_SUPPRESSED" }));
     await expect(sendViaCloudflare(env, message)).rejects.toMatchObject({ code: "EMAIL_PROVIDER_SUPPRESSED" });
+    for (const code of ["E_RECIPIENT_NOT_ALLOWED", "E_ACCOUNT_SUSPENDED"]) {
+      send.mockRejectedValueOnce(Object.assign(new Error("blocked"), { code }));
+      const error = await sendViaCloudflare(env, message).catch((error: unknown) => error);
+      expect(error).toMatchObject({ code: "CLOUDFLARE_SEND_BLOCKED", details: { code } });
+      expect(canSwitchEmailProvider(error)).toBe(false);
+    }
     send.mockRejectedValueOnce(new Error("disconnected"));
     await expect(sendViaCloudflare(env, message)).rejects.toMatchObject({ code: "CLOUDFLARE_DELIVERY_UNKNOWN" });
   });

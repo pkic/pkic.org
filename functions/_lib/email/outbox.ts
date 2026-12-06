@@ -211,7 +211,7 @@ async function attemptOutboxDelivery(
     if (suppressed.size) {
       logInfo("EMAIL_POLICY_SKIPPED", { provider, messageType: row.message_type, recipients: suppressed.size });
     }
-    let to = row.recipient_email;
+    let to = claim.recipientEmail;
     if (suppressed.has(to.toLowerCase())) {
       // Campaign BCC recipients are independent and share an identical message.
       // For other messages, BCC addresses are copies of the primary recipient's mail.
@@ -499,6 +499,7 @@ export async function resetFailedOutbox(
      SET status = 'retrying', attempts = 0, send_after = ?, updated_at = ?, retry_provider = ?,
          provider_fallback = CASE WHEN ? IS NULL THEN provider_fallback END
      WHERE (status IN ('failed', 'delivery_unknown') OR (? IS NOT NULL AND status IN ('bounced', 'retrying')))
+       AND NOT (status = 'delivery_unknown' AND provider = 'cloudflare')
        AND (? IS NOT 'cloudflare' OR message_type = 'transactional')
        AND ${idFilter.sql}
      RETURNING id`,

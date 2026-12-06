@@ -10,6 +10,8 @@ import {
 } from "./outbound-message";
 import { z } from "zod";
 
+const CLOUDFLARE_SEND_TIMEOUT_MS = 8_000;
+
 const REJECTED_CODES = new Set([
   "E_TOO_MANY_RECIPIENTS",
   "E_RATE_LIMIT_EXCEEDED",
@@ -103,6 +105,7 @@ export async function sendViaCloudflare(
   if (message.calendarIcsContent && message.bcc?.length) {
     throw new AppError(422, "CLOUDFLARE_SEND_REJECTED", "Cloudflare raw calendar delivery requires a single recipient");
   }
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     let submission: Promise<EmailSendResult>;
     if (message.calendarIcsContent) {
@@ -126,7 +129,11 @@ export async function sendViaCloudflare(
         })),
       });
     }
-    const result = await submission;
+    // A timeout cannot tell us whether the provider accepted the message.
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = setTimeout(reject, CLOUDFLARE_SEND_TIMEOUT_MS);
+    });
+    const result = await Promise.race([submission, deadline]);
     if (!result.messageId) throw new Error("Missing Cloudflare email message ID");
     return result.messageId;
   } catch (error) {
@@ -134,9 +141,14 @@ export async function sendViaCloudflare(
     if (code === "E_RECIPIENT_SUPPRESSED") {
       throw new AppError(422, "EMAIL_PROVIDER_SUPPRESSED", "Cloudflare suppressed a recipient");
     }
+    if (code === "E_RECIPIENT_NOT_ALLOWED" || code === "E_ACCOUNT_SUSPENDED") {
+      throw new AppError(422, "CLOUDFLARE_SEND_BLOCKED", "Cloudflare blocked the email submission", { code });
+    }
     if (typeof code === "string" && REJECTED_CODES.has(code)) {
       throw new AppError(502, "CLOUDFLARE_SEND_REJECTED", "Cloudflare rejected the email submission", { code });
     }
     throw new AppError(502, "CLOUDFLARE_DELIVERY_UNKNOWN", "Cloudflare email delivery outcome is unknown");
+  } finally {
+    clearTimeout(timeout);
   }
 }

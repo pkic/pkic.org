@@ -93,27 +93,32 @@ export async function processCloudflareEmailQueue(batch: MessageBatch<unknown>, 
   });
   if (!parsed.length) return;
 
-  // A delivery event can arrive before the send binding's message ID is committed.
-  // Wait for that ID, and do not ingest unrelated mail from the same zone.
-  const ids = [...new Set(parsed.map(({ event }) => event.baseId))];
+  // Complaints from the dedicated sending domains apply to the address even
+  // after a newer attempt has replaced the provider ID. Other events require a match.
+  const ids = [
+    ...new Set(parsed.filter(({ event }) => event.eventType !== "complained").map(({ event }) => event.baseId)),
+  ];
   const matched = new Set(
-    (
-      await all<{ provider_message_id: string }>(
-        env.DB,
-        `SELECT provider_message_id FROM email_outbox
+    (ids.length
+      ? await all<{ provider_message_id: string }>(
+          env.DB,
+          `SELECT provider_message_id FROM email_outbox
      WHERE provider = 'cloudflare' AND provider_message_id IN (SELECT value FROM json_each(?))`,
-        [JSON.stringify(ids)],
-      )
+          [JSON.stringify(ids)],
+        )
+      : []
     ).map(({ provider_message_id }) => provider_message_id),
   );
-  const ready = parsed.filter(({ event }) => event.baseId !== null && matched.has(event.baseId));
+  const canRecord = (event: EmailDeliveryEvent) =>
+    event.eventType === "complained" || (event.baseId !== null && matched.has(event.baseId));
+  const ready = parsed.filter(({ event }) => canRecord(event));
   await recordEmailDeliveryEvents(
     env,
     ready.map(({ event }) => event),
   );
 
   for (const { message, event } of parsed) {
-    if (event.baseId !== null && matched.has(event.baseId)) message.ack();
+    if (canRecord(event)) message.ack();
     else if (message.attempts < 4) message.retry({ delaySeconds: 30 });
     else {
       logInfo("CLOUDFLARE_EMAIL_EVENT_UNMATCHED", { eventType: event.eventType });

@@ -519,6 +519,8 @@ SendGrid is the default. To enable the Cloudflare pilot in an environment:
    queue for that environment and subscribe it to all six outbound Email Sending
    events for its verified sending domains. Configure the Worker as the consumer.
    Set `CLOUDFLARE_EMAIL_EVENT_DOMAINS` to those domains, separated by commas.
+   Use domains reserved for this application's email. Complaints from those domains
+   suppress the address even after the outbox row or provider message ID expires.
    Use a separately deployed test Worker for live queue tests. Workers Previews
    cannot consume queues. Keep the provider's Drop suppressed recipients setting
    off so a suppressed address is reported instead of silently dropped.
@@ -539,7 +541,13 @@ SendGrid is the default. To enable the Cloudflare pilot in an environment:
 
 Use **Retry selected** in the email outbox to choose a provider for a manual
 retry. Cloudflare retries skip promotional messages, and all retries honor
-delivery suppressions.
+delivery suppressions. The outbox holds Cloudflare messages with unknown delivery
+and skips them during manual retries. Check Cloudflare Email Sending activity using
+the provider message ID, when present, or the sending domain, recipient, and attempt
+time. A matching delivery event can update a row with a provider message ID.
+When the provider confirms rejection, use the originating action to issue a fresh
+message and retain the original outbox ID in the support record. An inconclusive
+lookup leaves the original message on hold.
 
 Compare `EMAIL_PROVIDER_SUBMISSION` latency, `EMAIL_OUTBOX_DRAIN` duration and
 processed count, `EMAIL_PROVIDER_DELIVERY_EVENT` outcomes, and

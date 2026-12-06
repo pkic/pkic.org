@@ -36,8 +36,8 @@ export function selectEmailDeliveryProvider(
   retryProvider?: EmailDeliveryProvider | null,
 ): EmailDeliveryProvider {
   if (messageType !== "transactional") return "sendgrid";
-  if (retryProvider) return retryProvider;
   if (!cloudflareEmailEnabled(env)) return "sendgrid";
+  if (retryProvider) return retryProvider;
 
   if (fallback === "used") return previousProvider === "cloudflare" ? "cloudflare" : "sendgrid";
   const prefersSendgrid = isPreferredRecipient(env.SENDGRID_EMAIL_PREFERRED_RECIPIENTS, recipient);

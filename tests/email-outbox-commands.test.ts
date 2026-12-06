@@ -10,7 +10,7 @@ import type { Env } from "../functions/_lib/types";
 import app from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
-import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { mutateBeforeMatchingQuery, mutateBeforeNextBatch } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
 import { seedPersona } from "./personas/seed";
 import { fixtureDate } from "./helpers/fixture-calendar";
@@ -152,6 +152,74 @@ describe("canonical email-outbox commands", () => {
     ]);
   });
 
+  it("enforces late complaints from the configured Cloudflare domain after the provider ID changes", async () => {
+    const recipient = "late-complaint@example.test";
+    const id = await queue(recipient);
+    await env.DB.prepare(
+      "UPDATE email_outbox SET provider = 'cloudflare', provider_message_id = 'new-message', status = 'sent' WHERE id = ?",
+    )
+      .bind(id)
+      .run();
+    const complaint = (email: string, domain: string) => ({
+      ack: vi.fn(),
+      retry: vi.fn(),
+      attempts: 1,
+      body: {
+        type: "cf.email.sending.message.complained",
+        source: { type: "email.sending", domain },
+        payload: {
+          eventId: crypto.randomUUID(),
+          messageId: "old-message",
+          recipient: email,
+          terminal: true,
+          delivery: {},
+        },
+        metadata: { eventSchemaVersion: 1, eventTimestamp: new Date().toISOString() },
+      },
+    });
+    const valid = complaint(recipient, "mail.example.test");
+    const foreign = complaint("foreign@example.test", "other.example.test");
+    await processCloudflareEmailQueue({ messages: [valid, foreign] } as unknown as MessageBatch<unknown>, {
+      ...workerEnv,
+      CLOUDFLARE_EMAIL_EVENT_DOMAINS: "mail.example.test",
+    });
+    expect(valid.ack).toHaveBeenCalledOnce();
+    expect(valid.retry).not.toHaveBeenCalled();
+    expect(
+      await queryAll(env.DB, "SELECT email FROM unsubscribes WHERE channel = 'email' AND scope_type = 'global'"),
+    ).toEqual([{ email: recipient }]);
+    expect(await queryAll(env.DB, "SELECT status, provider_message_id FROM email_outbox WHERE id = ?", [id])).toEqual([
+      { status: "sent", provider_message_id: "new-message" },
+    ]);
+  });
+
+  it("skips a stale claim when the recipient changes after selection", async () => {
+    const id = await queue("old-recipient@example.test");
+    const recipient = "replacement@example.test";
+    await env.DB.prepare(
+      "INSERT INTO unsubscribes (id, email, channel, scope_type, created_at) VALUES (?, ?, 'email', 'global', ?)",
+    )
+      .bind(crypto.randomUUID(), recipient, new Date().toISOString())
+      .run();
+    const db = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("SET status = 'sending'"),
+      () => env.DB.prepare("UPDATE email_outbox SET recipient_email = ? WHERE id = ?").bind(recipient, id).run(),
+    );
+    const fetch = sendGridAccepted();
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(processOutboxById(db, workerEnv, id)).resolves.toBe(false);
+    expect(await queryAll(env.DB, "SELECT status FROM email_outbox WHERE id = ?", [id])).toEqual([
+      { status: "queued" },
+    ]);
+    await expect(processOutboxById(env.DB, workerEnv, id)).resolves.toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await queryAll(env.DB, "SELECT status FROM email_outbox WHERE id = ?", [id])).toEqual([
+      { status: "cancelled" },
+    ]);
+  });
+
   it("continues a campaign batch when its first recipient has opted out", async () => {
     await env.DB.prepare(
       "INSERT INTO unsubscribes (id, email, channel, scope_type, created_at) VALUES (?, ?, 'email', 'global', ?)",
@@ -210,6 +278,36 @@ describe("canonical email-outbox commands", () => {
     expect(
       await queryAll(env.DB, "SELECT status, retry_provider FROM email_outbox WHERE id = ?", [promotional]),
     ).toEqual([{ status: "failed", retry_provider: null }]);
+  });
+
+  it("holds ambiguous Cloudflare deliveries even when an operator requests a SendGrid retry", async () => {
+    const id = await queue("ambiguous@example.test");
+    const send = vi.fn(async () => {
+      throw new Error("Binding disconnected");
+    });
+    const fetch = sendGridAccepted();
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      processOutboxById(
+        env.DB,
+        {
+          ...workerEnv,
+          TRANSACTIONAL_EMAIL: { send },
+          CLOUDFLARE_EMAIL_ENABLED: "true",
+          CLOUDFLARE_EMAIL_EVENT_DOMAINS: "mail.example.test",
+          TRANSACTIONAL_EMAIL_DEFAULT_PROVIDER: "cloudflare",
+        },
+        id,
+      ),
+    ).rejects.toMatchObject({ code: "CLOUDFLARE_DELIVERY_UNKNOWN" });
+
+    const response = await call(adminToken, "/api/v1/email/outbox/reset-failed", { ids: [id], provider: "sendgrid" });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ reset: 0, processed: 0, failed: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await queryAll(env.DB, "SELECT provider, status FROM email_outbox WHERE id = ?", [id])).toEqual([
+      { provider: "cloudflare", status: "delivery_unknown" },
+    ]);
   });
 
   it("resets and processes only rows actually changed by the explicit selection", async () => {

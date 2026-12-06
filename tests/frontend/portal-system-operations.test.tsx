@@ -219,7 +219,7 @@ describe("portal Operations outbox reads", () => {
           });
         }
         if (url.pathname === "/api/v1/email/outbox/reset-failed") {
-          return json({ success: true, reset: 1, processed: 1, failed: 0, skipped: 0 });
+          return json({ success: true, reset: 1, processed: 0, failed: 0, skipped: 1 });
         }
         throw new Error(`Unexpected request: ${method} ${url.pathname}`);
       }),
@@ -278,11 +278,13 @@ describe("portal Operations outbox reads", () => {
     // The bulk commands live in the strip that appears with the selection,
     // announcing its count, not in the always-on toolbar.
     expect(container.querySelector('[role="status"]')?.textContent).toContain("1 of 1 selected");
+    const retryToast = mountToastArea();
     const resetButton = await pageMenuItem(container, "Retry selected", "Cloudflare (transactional)");
     await act(() => {
       resetButton.click();
     });
     await settle();
+    expect(retryToast.textContent).toContain("Retried 0 · Failed 0 · Skipped 1");
     const resetRequest = requests.find(({ url }) => url.pathname === "/api/v1/email/outbox/reset-failed")!;
     expect(resetRequest.method).toBe("POST");
     expect(emailOutboxResetFailedSchema.parse(resetRequest.body)).toEqual({ ids: [failedId], provider: "cloudflare" });

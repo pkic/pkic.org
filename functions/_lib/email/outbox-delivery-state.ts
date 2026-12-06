@@ -65,6 +65,7 @@ export async function claimOutboxForSending(
 ) {
   const lease = createDurableJobLease();
   const claimed = await first<{
+    recipient_email: string;
     payload_json: string;
     provider_fallback: EmailProviderFallback;
     suppressed_recipients: string;
@@ -79,7 +80,8 @@ export async function claimOutboxForSending(
        AND send_after <= ?
        AND status IN ('queued', 'retrying')
        AND provider = ? AND provider_fallback IS ? AND attempts = ? AND retry_provider IS ?
-     RETURNING payload_json, provider_fallback, ${OUTBOX_SUPPRESSED_RECIPIENTS_SQL} AS suppressed_recipients`,
+       AND recipient_email = ?
+     RETURNING recipient_email, payload_json, provider_fallback, ${OUTBOX_SUPPRESSED_RECIPIENTS_SQL} AS suppressed_recipients`,
     [
       lease.token,
       lease.expiresAt,
@@ -93,12 +95,14 @@ export async function claimOutboxForSending(
       row.provider_fallback,
       row.attempts,
       row.retry_provider,
+      row.recipient_email,
       promotionalGroup ? `email_group_${promotionalGroup}` : null,
     ],
   );
   return claimed
     ? {
         token: lease.token,
+        recipientEmail: claimed.recipient_email,
         payloadJson: claimed.payload_json,
         fallback: claimed.provider_fallback === "used",
         suppressed: new Set(parseJsonSafe<string[]>(claimed.suppressed_recipients, [])),
@@ -153,6 +157,7 @@ export async function markOutboxFailed(
   const nonRetryable =
     error instanceof AppError &&
     (error.code === "EMAIL_PROVIDER_SUPPRESSED" ||
+      error.code === "CLOUDFLARE_SEND_BLOCKED" ||
       error.code === "EMAIL_OUTBOX_PROVIDER_UNAVAILABLE" ||
       error.code === "CAPABILITY_RESOURCE_STALE" ||
       error.code === "CAPABILITY_DESCRIPTOR_INVALID" ||

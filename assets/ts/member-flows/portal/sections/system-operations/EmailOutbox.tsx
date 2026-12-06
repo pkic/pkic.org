@@ -183,9 +183,10 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
       if (reset) {
         const request = emailOutboxResetFailedSchema.parse(body);
         const result = await postJson(endpoint, request, emailOutboxResetFailedResponseSchema);
-        const skipped = request.ids.length - result.reset;
+        const retried = result.processed - result.failed;
+        const skipped = request.ids.length - result.reset + (result.skipped ?? 0);
         toast(
-          `Retried ${formatNumber(result.reset)} · Failed ${formatNumber(result.failed)} · Skipped ${formatNumber(skipped)}`,
+          `Retried ${formatNumber(retried)} · Failed ${formatNumber(result.failed)} · Skipped ${formatNumber(skipped)}`,
           result.failed > 0 ? "error" : "success",
         );
       } else {
@@ -206,7 +207,11 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
 
   async function retrySelected(provider?: EmailDeliveryProvider): Promise<void> {
     const ids = [...selected];
-    if (lastData.current?.outbox.some((row) => selected.has(row.id) && row.status === "delivery_unknown")) {
+    if (
+      lastData.current?.outbox.some(
+        (row) => selected.has(row.id) && row.status === "delivery_unknown" && row.provider !== "cloudflare",
+      )
+    ) {
       const confirmed = await confirmAction({
         title: "Retry email with unknown delivery?",
         body: "A previous attempt may already have reached the recipient.",
