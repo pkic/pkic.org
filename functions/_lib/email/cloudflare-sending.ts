@@ -106,8 +106,8 @@ export async function sendViaCloudflare(
     throw new AppError(422, "CLOUDFLARE_SEND_REJECTED", "Cloudflare raw calendar delivery requires a single recipient");
   }
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let submission: Promise<EmailSendResult> | undefined;
   try {
-    let submission: Promise<EmailSendResult>;
     if (message.calendarIcsContent) {
       // The structured binding cannot preserve the inline iTIP MIME alternative.
       const { EmailMessage } = await import("cloudflare:email");
@@ -146,6 +146,9 @@ export async function sendViaCloudflare(
     }
     if (typeof code === "string" && REJECTED_CODES.has(code)) {
       throw new AppError(502, "CLOUDFLARE_SEND_REJECTED", "Cloudflare rejected the email submission", { code });
+    }
+    if (!submission) {
+      throw new AppError(502, "CLOUDFLARE_SEND_REJECTED", "Cloudflare email submission could not start");
     }
     throw new AppError(502, "CLOUDFLARE_DELIVERY_UNKNOWN", "Cloudflare email delivery outcome is unknown");
   } finally {

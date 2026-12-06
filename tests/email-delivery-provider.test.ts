@@ -127,6 +127,12 @@ describe("transactional email provider selection", () => {
       expect(error).toMatchObject({ code: "CLOUDFLARE_SEND_BLOCKED", details: { code } });
       expect(canSwitchEmailProvider(error)).toBe(false);
     }
+    send.mockImplementationOnce(() => {
+      throw new Error("Binding refused the request before returning a submission");
+    });
+    const preparationError = await sendViaCloudflare(env, message).catch((error: unknown) => error);
+    expect(preparationError).toMatchObject({ code: "CLOUDFLARE_SEND_REJECTED" });
+    expect(canSwitchEmailProvider(preparationError)).toBe(true);
     send.mockRejectedValueOnce(new Error("disconnected"));
     await expect(sendViaCloudflare(env, message)).rejects.toMatchObject({ code: "CLOUDFLARE_DELIVERY_UNKNOWN" });
   });

@@ -337,6 +337,7 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
             </BulkBar>
           ) : undefined
         }
+        onQueryChange={() => setSelected(new Set())}
         urlState="outbox"
         endpoint="/api/v1/email/outbox"
         responseSchema={emailOutboxResponseSchema}

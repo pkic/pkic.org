@@ -179,12 +179,34 @@ describe("canonical email-outbox commands", () => {
     });
     const valid = complaint(recipient, "mail.example.test");
     const foreign = complaint("foreign@example.test", "other.example.test");
-    await processCloudflareEmailQueue({ messages: [valid, foreign] } as unknown as MessageBatch<unknown>, {
-      ...workerEnv,
-      CLOUDFLARE_EMAIL_EVENT_DOMAINS: "mail.example.test",
-    });
+    const bounce = complaint("invalid-address@example.test", "mail.example.test");
+    await processCloudflareEmailQueue(
+      {
+        messages: [
+          valid,
+          foreign,
+          {
+            ...bounce,
+            body: {
+              ...bounce.body,
+              type: "cf.email.sending.message.bounced",
+              payload: {
+                ...bounce.body.payload,
+                bounce: { type: "hard" },
+                delivery: { smtpEnhancedStatusCode: "5.1.1" },
+              },
+            },
+          },
+        ],
+      } as unknown as MessageBatch<unknown>,
+      { ...workerEnv, CLOUDFLARE_EMAIL_EVENT_DOMAINS: "mail.example.test" },
+    );
     expect(valid.ack).toHaveBeenCalledOnce();
     expect(valid.retry).not.toHaveBeenCalled();
+    expect(bounce.retry).toHaveBeenCalledOnce();
+    expect(await queryAll(env.DB, "SELECT email FROM email_address_suppressions")).toEqual([
+      { email: "invalid-address@example.test" },
+    ]);
     expect(
       await queryAll(env.DB, "SELECT email FROM unsubscribes WHERE channel = 'email' AND scope_type = 'global'"),
     ).toEqual([{ email: recipient }]);
@@ -307,6 +329,19 @@ describe("canonical email-outbox commands", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(await queryAll(env.DB, "SELECT provider, status FROM email_outbox WHERE id = ?", [id])).toEqual([
       { provider: "cloudflare", status: "delivery_unknown" },
+    ]);
+  });
+
+  it("clears fallback eligibility from an earlier rejection when a SendGrid attempt becomes ambiguous", async () => {
+    const id = await queue("ambiguous-sendgrid@example.test");
+    await env.DB.prepare("UPDATE email_outbox SET provider_fallback = 'available' WHERE id = ?").bind(id).run();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Transport disconnected")));
+
+    await expect(processOutboxById(env.DB, workerEnv, id)).rejects.toMatchObject({
+      code: "SENDGRID_DELIVERY_UNKNOWN",
+    });
+    expect(await queryAll(env.DB, "SELECT status, provider_fallback FROM email_outbox WHERE id = ?", [id])).toEqual([
+      { status: "delivery_unknown", provider_fallback: null },
     ]);
   });
 

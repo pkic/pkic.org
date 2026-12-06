@@ -93,8 +93,8 @@ export async function processCloudflareEmailQueue(batch: MessageBatch<unknown>, 
   });
   if (!parsed.length) return;
 
-  // Complaints from the dedicated sending domains apply to the address even
-  // after a newer attempt has replaced the provider ID. Other events require a match.
+  // Complaints and confirmed invalid addresses from dedicated sending domains
+  // apply to the address even when the provider ID cannot be matched.
   const ids = [
     ...new Set(parsed.filter(({ event }) => event.eventType !== "complained").map(({ event }) => event.baseId)),
   ];
@@ -109,16 +109,18 @@ export async function processCloudflareEmailQueue(batch: MessageBatch<unknown>, 
       : []
     ).map(({ provider_message_id }) => provider_message_id),
   );
-  const canRecord = (event: EmailDeliveryEvent) =>
-    event.eventType === "complained" || (event.baseId !== null && matched.has(event.baseId));
-  const ready = parsed.filter(({ event }) => canRecord(event));
+  const isCorrelated = (event: EmailDeliveryEvent) => event.baseId !== null && matched.has(event.baseId);
+  const ready = parsed.filter(
+    ({ event }) => event.eventType === "complained" || event.invalidAddress || isCorrelated(event),
+  );
   await recordEmailDeliveryEvents(
     env,
     ready.map(({ event }) => event),
   );
 
   for (const { message, event } of parsed) {
-    if (canRecord(event)) message.ack();
+    // A bounce can still update the delivery attempt if its provider ID arrives later.
+    if (event.eventType === "complained" || isCorrelated(event)) message.ack();
     else if (message.attempts < 4) message.retry({ delaySeconds: 30 });
     else {
       logInfo("CLOUDFLARE_EMAIL_EVENT_UNMATCHED", { eventType: event.eventType });

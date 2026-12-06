@@ -201,7 +201,8 @@ export async function markOutboxDeliveryUnknown(
     `UPDATE email_outbox
      SET attempts = ?, status = 'delivery_unknown', template_version = ?,
          provider_message_id = COALESCE(?, provider_message_id), last_error = ?,
-         processing_token = NULL, lease_expires_at = NULL, updated_at = ?
+         processing_token = NULL, lease_expires_at = NULL, updated_at = ?,
+         provider_fallback = CASE WHEN provider_fallback = 'available' THEN NULL ELSE provider_fallback END
      WHERE id = ? AND status = 'sending' AND processing_token = ?`,
     [
       row.attempts + 1,

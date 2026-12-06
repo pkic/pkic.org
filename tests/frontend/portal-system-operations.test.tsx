@@ -203,7 +203,12 @@ describe("portal Operations outbox reads", () => {
                 hasCustomText: false,
               },
             ],
-            page: { limit: 25, offset: 0, total: 1, hasMore: false },
+            page: {
+              limit: 25,
+              offset: Number(url.searchParams.get("offset")),
+              total: 26,
+              hasMore: Number(url.searchParams.get("offset")) === 0,
+            },
           });
         }
         if (url.pathname === "/api/v1/email/outbox/process") {
@@ -228,6 +233,24 @@ describe("portal Operations outbox reads", () => {
     container = document.createElement("div");
     document.body.append(container);
     await act(() => render(<EmailOutbox canManage />, container!));
+    await settle();
+
+    const selectNotice = await vi.waitFor(() => {
+      const checkbox = container!.querySelector<HTMLInputElement>('tbody input[type="checkbox"]');
+      expect(checkbox).not.toBeNull();
+      return checkbox!;
+    });
+    await act(() => selectNotice.click());
+    expect(container.querySelector('button[aria-label="Retry selected"]')).not.toBeNull();
+    await act(() => container!.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click());
+    const previousPage = await vi.waitFor(() => {
+      const button = container!.querySelector<HTMLButtonElement>('button[aria-label="Previous page"]');
+      expect(button?.disabled).toBe(false);
+      return button!;
+    });
+    expect(requests.some(({ url }) => url.searchParams.get("offset") === "25")).toBe(true);
+    expect(container.querySelector('button[aria-label="Retry selected"]')).toBeNull();
+    await act(() => previousPage.click());
     await settle();
 
     // The next-due batch is a command on the page as a whole, so it is in
@@ -277,7 +300,7 @@ describe("portal Operations outbox reads", () => {
     });
     // The bulk commands live in the strip that appears with the selection,
     // announcing its count, not in the always-on toolbar.
-    expect(container.querySelector('[role="status"]')?.textContent).toContain("1 of 1 selected");
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("1 of 26 selected");
     const retryToast = mountToastArea();
     const resetButton = await pageMenuItem(container, "Retry selected", "Cloudflare (transactional)");
     await act(() => {
@@ -288,6 +311,7 @@ describe("portal Operations outbox reads", () => {
     const resetRequest = requests.find(({ url }) => url.pathname === "/api/v1/email/outbox/reset-failed")!;
     expect(resetRequest.method).toBe("POST");
     expect(emailOutboxResetFailedSchema.parse(resetRequest.body)).toEqual({ ids: [failedId], provider: "cloudflare" });
+
     expect(
       requests.some(
         ({ url }) => url.pathname.startsWith("/api/v1/admin/") || url.pathname.startsWith("/api/v1/internal/"),
