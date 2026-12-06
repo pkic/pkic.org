@@ -471,7 +471,7 @@ function boot(): void {
           if (err instanceof ApiClientError && err.code === "INVITE_NOT_ACTIVE") {
             msg = "This invitation has already been accepted or declined.";
           } else if (err instanceof Error) {
-            msg = err.message;
+            msg = friendlyErrorMessage(err);
           }
           if (errorBanner) {
             errorBanner.textContent = msg;

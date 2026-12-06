@@ -69,6 +69,7 @@ import { PasskeyOffer, passkeyOfferDue } from "./shell/PasskeyOffer";
 import { AccountOrganizationStep } from "./shell/AccountOrganizationStep";
 import { SignedInHeaderMenu } from "./shell/SignedInHeaderMenu";
 import { sessionActingIdentityChoiceRequired } from "../../../shared/session-acting-identity";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 const PortalShell = lazy(() => import("./shell/PortalShell").then((module) => ({ default: module.PortalShell })));
 const loadOfflineScannerBootstrap = () => import("./sections/events/detail/scanner/OfflineScannerBootstrap");
 const OfflineScannerBootstrap = lazy(() =>
@@ -263,7 +264,9 @@ export function App() {
               if (!leaveVerifyRoute(portalSession.value)) return;
             } else if (!signedIn) {
               setVerifyError(
-                err instanceof ApiClientError ? err.message : "The link may have expired or already been used.",
+                err instanceof ApiClientError
+                  ? friendlyErrorMessage(err)
+                  : "The link may have expired or already been used.",
               );
             }
             setVerifying(false);

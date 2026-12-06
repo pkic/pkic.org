@@ -60,9 +60,7 @@ export function RegistrationIdentityField({
   const [draft, setDraft] = useState<SessionActingIdentity | null>(selected);
   const closeWithError = (close: () => Promise<void>) => {
     void close().catch((cause: unknown) => {
-      setRefreshError(
-        friendlyErrorMessage(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the dialog."),
-      );
+      setRefreshError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the dialog.");
     });
   };
   const canChange = identities.some((identity) => identity.id !== selected?.id);
@@ -207,9 +205,7 @@ export function RegistrationIdentityField({
                       await closeEditing();
                     } catch (cause) {
                       setRefreshError(
-                        friendlyErrorMessage(
-                          cause instanceof Error ? cause.message : "Could not refresh your representation.",
-                        ),
+                        cause instanceof Error ? friendlyErrorMessage(cause) : "Could not refresh your representation.",
                       );
                     }
                   })();

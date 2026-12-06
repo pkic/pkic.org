@@ -88,6 +88,19 @@ describe("friendly error copy", () => {
     expect(friendlyErrorMessage(refused(0, "NETWORK_UNAVAILABLE", connection))).toBe(connection);
   });
 
+  it("keeps a 403 that names a domain rather than a permission", () => {
+    expect(friendlyErrorMessage(refused(403, "AUTH_FORBIDDEN", "Only members of pkic.org can view this."))).toBe(
+      "Only members of pkic.org can view this.",
+    );
+  });
+
+  it("says an unmapped refusal by its class, never as a failure on our side", () => {
+    expect(friendlyErrorMessage(refused(422, "VALIDATION_ERROR", "Slug MY_EVENT is taken"))).toContain(
+      "could not be completed",
+    );
+    expect(friendlyErrorMessage(refused(410, "GONE", "TOKEN_EXPIRED"))).toContain("no longer available");
+  });
+
   it("keeps a refusal the server wrote for people", () => {
     expect(friendlyErrorMessage(refused(403, "AUTH_FORBIDDEN", "Attendee session access was withdrawn."))).toBe(
       "Attendee session access was withdrawn.",

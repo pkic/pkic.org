@@ -26,6 +26,7 @@ const FRIENDLY_BY_STATUS: Record<number, string> = {
   401: "Your session has ended. Sign in again to continue.",
   403: "You don't have access to this. If you think you should, ask an administrator.",
   404: "This wasn't found. It may have been removed, or the link may be out of date.",
+  410: "This is no longer available. It may have expired or been removed.",
   409: "Someone else changed this at the same time. Reload to see the latest version.",
   429: "Too many attempts in a short time. Wait a moment and try again.",
   500: "Something went wrong on our side. Try again, and let us know if it keeps happening.",
@@ -38,6 +39,8 @@ const FRIENDLY_BY_STATUS: Record<number, string> = {
 const MACHINE_NAME = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/;
 /** A permission or scope name such as `users.read` or `users:read`. */
 const PERMISSION_NAME = /\b[a-z][a-z_]*[.:][a-z][a-z_.:]*\b/;
+/** Wording that says the name above is a permission rather than, say, a domain. */
+const PERMISSION_WORDING = /\b(permission|scope|required)\b/i;
 /** A lookup's bare result, such as "Audit log entry not found". */
 const BARE_NOT_FOUND = /^([\w -]+ )?not found\.?$/i;
 
@@ -51,7 +54,7 @@ const BARE_NOT_FOUND = /^([\w -]+ )?not found\.?$/i;
 function exposesInternals(error: ApiClientError): boolean {
   if (MACHINE_NAME.test(error.message)) return true;
   if (error.status === 404) return BARE_NOT_FOUND.test(error.message.trim());
-  return error.status === 403 && PERMISSION_NAME.test(error.message);
+  return error.status === 403 && PERMISSION_NAME.test(error.message) && PERMISSION_WORDING.test(error.message);
 }
 
 /**
@@ -85,7 +88,9 @@ function friendlyText(raw: string): string {
  * find the log entry. Anything that is not an ID the server issued is left out.
  */
 function supportReference(requestId: string | null): string | null {
-  return requestId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(requestId) ? requestId.slice(0, 8).toLowerCase() : null;
+  return requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)
+    ? requestId.slice(0, 8).toLowerCase()
+    : null;
 }
 
 /** A crash, with the reference that leads to its log entry when the server gave one. */
@@ -95,11 +100,16 @@ function serverFailure(requestId: string | null): string {
   return `Something went wrong on our side. Try again. If it keeps happening, ask the secretariat and mention reference ${reference}.`;
 }
 
+/** The sentence for a status, or for its class: a reader's request (4xx) or our side (5xx). */
+function byStatus(status: number): string {
+  return FRIENDLY_BY_STATUS[status] ?? FRIENDLY_BY_STATUS[status >= 500 ? 500 : 400]!;
+}
+
 function friendlyApiError(error: ApiClientError): string {
   if (CLIENT_WORDED_CODES.has(error.code)) return friendlyText(error.message);
   // An unexpected failure carries nothing a reader can act on, whatever it says.
   if (error.status === 500) return serverFailure(error.requestId);
-  if (exposesInternals(error)) return FRIENDLY_BY_STATUS[error.status] ?? FRIENDLY_BY_STATUS[500]!;
+  if (exposesInternals(error)) return byStatus(error.status);
   return friendlyText(error.message);
 }
 

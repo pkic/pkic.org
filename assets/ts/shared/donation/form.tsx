@@ -27,6 +27,7 @@ import {
   toSmallestUnit,
   type CurrencyInfo,
 } from "../../../shared/constants/currencies";
+import { friendlyErrorMessage } from "../error-copy";
 
 const PRESET_AMOUNTS = [50, 100, 250, 500, 1000];
 const DEFAULT_AMOUNT = 500; // Pre-selected — Default Effect nudge + Anchoring
@@ -241,7 +242,7 @@ function initForm(root: HTMLElement): (() => void) | undefined {
         const res = await postJson(`${API_BASE}/donations/checkout`, payload, donationCheckoutEmbeddedResponseSchema);
         if (!disposed) await mountEmbeddedCheckout(res.clientSecret, res.publishableKey);
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+        const message = err instanceof Error ? friendlyErrorMessage(err) : "Something went wrong. Please try again.";
         showStatus(message, true);
         donateBtn.disabled = false;
         donateBtn.textContent = originalText;

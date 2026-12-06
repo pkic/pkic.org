@@ -9,6 +9,7 @@ import {
   type LiveStudioSetup,
 } from "../../../../../../../shared/schemas/live-studio-setup";
 import { ApiClientError, getJson, putJson } from "../../../../../../shared/api-client";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** What the studio says when the event's setup could not be saved. */
 export const LIVE_STUDIO_SETUP_NOT_SAVED = "The studio setup was not saved. Check your connection and try again.";
@@ -86,7 +87,9 @@ export function useLiveStudioSetup(slug: string, canSave: boolean): LiveStudioSe
           }
           return null;
         } catch (cause) {
-          return cause instanceof ApiClientError && cause.status !== 0 ? cause.message : LIVE_STUDIO_SETUP_NOT_SAVED;
+          return cause instanceof ApiClientError && cause.status !== 0
+            ? friendlyErrorMessage(cause)
+            : LIVE_STUDIO_SETUP_NOT_SAVED;
         }
       };
       const run = queue.current.then(attempt);

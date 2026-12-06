@@ -189,7 +189,9 @@ export function PasskeySettings({ toastTargetId }: { toastTargetId: string }) {
               event.preventDefault();
               void handleEnroll().catch((reason: unknown) => {
                 setEnrollmentError(
-                  reason instanceof Error ? reason.message : "Could not add the passkey. Please try again.",
+                  reason instanceof Error
+                    ? friendlyErrorMessage(reason)
+                    : "Could not add the passkey. Please try again.",
                 );
               });
             }}

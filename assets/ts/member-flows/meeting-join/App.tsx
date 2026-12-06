@@ -31,6 +31,7 @@ import { beginClientMutation } from "../../shared/client-release-safety";
 import { clearRememberedInvitations } from "../../shared/query-context";
 import type { MeetingGuestInvitationFragment } from "./invitation-fragment";
 import { MeetingJoinForm, type MeetingJoinConfirmInput } from "./MeetingJoinForm";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 /** The length the verification endpoint accepts; nothing shorter is sent. */
 const VERIFICATION_CODE_LENGTH = 8;
@@ -57,7 +58,7 @@ async function loadAuthenticatedLanding(
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof ApiClientError ? error.message : "Meeting entry is temporarily unavailable.";
+  return error instanceof ApiClientError ? friendlyErrorMessage(error) : "Meeting entry is temporarily unavailable.";
 }
 
 export function App({

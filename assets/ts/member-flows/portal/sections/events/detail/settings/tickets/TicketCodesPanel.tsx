@@ -35,6 +35,7 @@ import { Panel, PanelHeader } from "../../../../../../../ui/Panel";
 import { RowActions } from "../../../../../../../ui/RowActions";
 import { Select, TextInput } from "../../../../../../../ui/TextControl";
 import { ticketsEndpoint } from "./tickets-endpoint";
+import { friendlyErrorMessage } from "../../../../../../../shared/error-copy";
 
 /** Shown in groups of four so it can be read aloud; typed with or without the dashes. */
 export function displayTicketCode(code: string): string {
@@ -140,7 +141,10 @@ export function TicketCodesPanel({
       await table.current?.reload();
       notify(done, "success");
     } catch (cause) {
-      notify(cause instanceof Error ? cause.message : "The code could not be changed. Try again.", "error");
+      notify(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The code could not be changed. Try again.",
+        "error",
+      );
     }
   }
   const ticketName = (id: string) => configuration.types.find((type) => type.id === id)?.name ?? "";
