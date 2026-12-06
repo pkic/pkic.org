@@ -6,7 +6,6 @@ import type {
   SitePageMeta,
   SiteSectionNavigation,
 } from "../../shared/site-content";
-import { ButtonLink } from "../ui/Button";
 import { Prose, SiteHero as PageHero, SiteListingSection } from "./SitePrimitives";
 import { HomeFigures, HomeHero } from "./HomeHero";
 
