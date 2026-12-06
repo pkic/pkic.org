@@ -30,7 +30,7 @@ import { sendViaSendgrid } from "./sendgrid";
 import type { OutboundEmail } from "./outbound-message";
 import { sendViaCloudflare } from "./cloudflare-sending";
 import { cloudflareEmailEnabled, selectEmailDeliveryProvider, type EmailDeliveryProvider } from "./delivery-provider";
-import { promotionalSendgridGroup, suppressedEmailRecipients } from "./recipient-suppressions";
+import { promotionalSendgridGroup } from "./recipient-suppressions";
 import { applyCampaignCustomText } from "./campaign-custom";
 import { readDirectEmailBody } from "./direct-body";
 import {
@@ -85,7 +85,8 @@ async function attemptOutboxDelivery(
     row.provider_fallback,
     row.retry_provider,
   );
-  const claim = await claimOutboxForSending(db, row, provider);
+  const subscriptionGroup = promotionalSendgridGroup(env.SENDGRID_PROMOTIONAL_GROUP_ID);
+  const claim = await claimOutboxForSending(db, row, provider, subscriptionGroup);
   if (!claim) return { status: "skipped" };
   const processingToken = claim.token;
 
@@ -205,13 +206,7 @@ async function attemptOutboxDelivery(
       : undefined;
 
     await validateEmailDeliveryGuard(db, storedPayload);
-    const subscriptionGroup = promotionalSendgridGroup(env.SENDGRID_PROMOTIONAL_GROUP_ID);
-    const suppressed = await suppressedEmailRecipients(
-      db,
-      [row.recipient_email, ...(bccRecipients ?? [])],
-      row.message_type,
-      subscriptionGroup,
-    );
+    const { suppressed } = claim;
     const allowedBcc = bccRecipients?.filter((email) => !suppressed.has(email.toLowerCase()));
     if (suppressed.size) {
       logInfo("EMAIL_POLICY_SKIPPED", { provider, messageType: row.message_type, recipients: suppressed.size });

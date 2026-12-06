@@ -4,11 +4,13 @@ import { first, run } from "../db/queries";
 import { AppError } from "../errors";
 import { createDurableJobLease } from "../jobs/lease";
 import type { DatabaseLike } from "../types";
-import { stringifyJson } from "../utils/json";
+import { parseJsonSafe, stringifyJson } from "../utils/json";
 import { nowIso } from "../utils/time";
 import { SENT_ATTACHMENT_NAMES_KEY } from "./attachments";
 import { canSwitchEmailProvider, type EmailDeliveryProvider, type EmailProviderFallback } from "./delivery-provider";
 import { EMAIL_OUTBOX_EXPIRED_LEASE_QUERY } from "./outbox-delivery-queries";
+
+import { OUTBOX_SUPPRESSED_RECIPIENTS_SQL } from "./recipient-suppressions";
 
 export interface OutboxRow {
   id: string;
@@ -55,9 +57,18 @@ function outboxErrorMessage(error: unknown): string {
   return message + details;
 }
 
-export async function claimOutboxForSending(db: DatabaseLike, row: OutboxRow, provider: EmailDeliveryProvider) {
+export async function claimOutboxForSending(
+  db: DatabaseLike,
+  row: OutboxRow,
+  provider: EmailDeliveryProvider,
+  promotionalGroup: number | undefined,
+) {
   const lease = createDurableJobLease();
-  const claimed = await first<{ payload_json: string; provider_fallback: EmailProviderFallback }>(
+  const claimed = await first<{
+    payload_json: string;
+    provider_fallback: EmailProviderFallback;
+    suppressed_recipients: string;
+  }>(
     db,
     `UPDATE email_outbox
      SET status = 'sending', processing_token = ?, lease_expires_at = ?, updated_at = ?, provider = ?,
@@ -68,7 +79,7 @@ export async function claimOutboxForSending(db: DatabaseLike, row: OutboxRow, pr
        AND send_after <= ?
        AND status IN ('queued', 'retrying')
        AND provider = ? AND provider_fallback IS ? AND attempts = ? AND retry_provider IS ?
-     RETURNING payload_json, provider_fallback`,
+     RETURNING payload_json, provider_fallback, ${OUTBOX_SUPPRESSED_RECIPIENTS_SQL} AS suppressed_recipients`,
     [
       lease.token,
       lease.expiresAt,
@@ -82,10 +93,16 @@ export async function claimOutboxForSending(db: DatabaseLike, row: OutboxRow, pr
       row.provider_fallback,
       row.attempts,
       row.retry_provider,
+      promotionalGroup ? `email_group_${promotionalGroup}` : null,
     ],
   );
   return claimed
-    ? { token: lease.token, payloadJson: claimed.payload_json, fallback: claimed.provider_fallback === "used" }
+    ? {
+        token: lease.token,
+        payloadJson: claimed.payload_json,
+        fallback: claimed.provider_fallback === "used",
+        suppressed: new Set(parseJsonSafe<string[]>(claimed.suppressed_recipients, [])),
+      }
     : null;
 }
 
