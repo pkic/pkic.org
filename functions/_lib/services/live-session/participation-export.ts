@@ -9,7 +9,7 @@ import { nowIso } from "../../utils/time";
 import { prepareScopedAuditLog } from "../audit";
 import { personDisplayNameSql } from "../people/person-name-sql";
 import { readPublishedLiveAgenda } from "./approved-agenda";
-import { liveRooms, locationChats } from "./chat-archive";
+import { liveRooms, locationChatsOf } from "./chat-archive";
 import { liveLocationChatName, liveRoomName } from "./room-admission";
 import type { LiveRoomActivityRow } from "./room-participant-activity";
 
@@ -111,7 +111,7 @@ export async function exportEventLiveParticipation(
 ): Promise<string> {
   const namespace = liveRooms(env);
   const agenda = await readPublishedLiveAgenda(db, eventId);
-  const { chats } = await locationChats(db, eventId);
+  const { chats } = locationChatsOf(agenda);
   const sessions = new Map(
     (agenda?.occurrences ?? [])
       // A session whose times were cleared still has a room; its rows just have no day.

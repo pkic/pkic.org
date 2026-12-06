@@ -65,7 +65,11 @@ const BETWEEN_SESSIONS = "Between sessions";
  * refused whole, so neither a download nor an erase silently skips a chat.
  */
 export async function locationChats(db: DatabaseLike, eventId: string) {
-  const agenda = await readPublishedLiveAgenda(db, eventId);
+  return locationChatsOf(await readPublishedLiveAgenda(db, eventId));
+}
+
+/** The location chats of one published agenda, so a caller that already read it labels and finds rooms from the same publication. */
+export function locationChatsOf(agenda: Awaited<ReturnType<typeof readPublishedLiveAgenda>>) {
   if (!agenda) return { chats: [] as LocationChat[], titles: new Map<string, string>() };
   const rooms = new Map(agenda.rooms.map((room) => [room.id, room.name]));
   const chats = new Map<string, LocationChat>();
