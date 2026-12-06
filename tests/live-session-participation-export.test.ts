@@ -12,13 +12,17 @@ function download(token = f.tokens.operator) {
   });
 }
 
-/** Rows keyed by person, without the header. */
+/** Rows keyed by session and person, without the header; the download holds one row for each. */
 function rowsByPerson(csv: string) {
   const [header, ...rows] = csv
     .trim()
     .split(/\r?\n/)
     .map((line) => line.split(","));
-  return { header, rows: new Map(rows.map((row) => [row[header.indexOf("User ID")], row])) };
+  const keyed = new Map(rows.map((row) => [`${row[header.indexOf("Session")]}:${row[header.indexOf("User ID")]}`, row]));
+  expect(keyed.size).toBe(rows.length);
+  const byPerson = new Map(rows.map((row) => [row[header.indexOf("User ID")], row]));
+  expect(byPerson.size).toBe(rows.length);
+  return { header, rows: byPerson };
 }
 
 describe("live participation download", () => {

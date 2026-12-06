@@ -1,6 +1,7 @@
 import { LIVE_PARTICIPATION_MAX_BYTES } from "../../../../assets/shared/schemas/event-live-participation";
 import { instantToCalendarDate } from "../../../../assets/shared/timezone";
 import { boundedCsvWriter } from "../../csv";
+import { AppError } from "../../errors";
 import { all } from "../../db/queries";
 import type { AuthAdmin, DatabaseLike, Env } from "../../types";
 import { nowIso } from "../../utils/time";
@@ -19,6 +20,15 @@ interface Person {
   name: string;
   email: string;
 }
+
+/**
+ * The most rooms one download reads, one call each. An agenda past it is
+ * refused before any room is read rather than cut off part way.
+ */
+export const LIVE_PARTICIPATION_MAX_ROOMS = 500;
+
+/** One person's counts in one session, or, between sessions, on one day. */
+type Total = LiveRoomActivityRow & { day: string };
 
 /** What the download names chat sent between sessions. */
 const BETWEEN_SESSIONS = "Between sessions";
@@ -74,15 +84,24 @@ export async function exportEventLiveParticipation(
       .map((session) => [session.id, session]),
   );
   const roomNames = new Map((agenda?.rooms ?? []).map((room) => [room.id, room.name]));
-  const names = [
-    ...[...sessions.keys()].map((occurrenceId) => liveRoomName(eventId, occurrenceId)),
-    ...chats.map((chat) => liveLocationChatName(eventId, chat.roomId, chat.day)),
+  const timeZone = agenda?.timeZone;
+  const sessionDay = (occurrenceId: string) => {
+    const startAt = sessions.get(occurrenceId)?.startAt;
+    return startAt && timeZone ? instantToCalendarDate(startAt, timeZone) : "";
+  };
+  // A location's chat is one room per day: chat between its sessions keeps that day.
+  const rooms = [
+    ...[...sessions.keys()].map((occurrenceId) => ({ name: liveRoomName(eventId, occurrenceId), day: "" })),
+    ...chats.map((chat) => ({ name: liveLocationChatName(eventId, chat.roomId, chat.day), day: chat.day })),
   ];
-  const totals = new Map<string, LiveRoomActivityRow>();
-  for (const name of names) {
-    for (const row of await namespace.getByName(name).participantActivity()) {
-      const key = `${row.occurrence_id ?? ""}:${row.user_id}`;
-      const total = totals.get(key) ?? { ...row, ...Object.fromEntries(COUNTS.map((count) => [count, 0])) };
+  if (rooms.length > LIVE_PARTICIPATION_MAX_ROOMS)
+    throw new AppError(413, "LIVE_PARTICIPATION_TOO_MANY_ROOMS", "This event has too many live rooms for one download.");
+  const totals = new Map<string, Total>();
+  for (const room of rooms) {
+    for (const row of await namespace.getByName(room.name).participantActivity()) {
+      const day = row.occurrence_id ? sessionDay(row.occurrence_id) : room.day;
+      const key = `${row.occurrence_id ?? `day:${day}`}:${row.user_id}`;
+      const total = totals.get(key) ?? { ...row, day, ...Object.fromEntries(COUNTS.map((count) => [count, 0])) };
       for (const count of COUNTS) total[count] += row[count];
       totals.set(key, total);
     }
@@ -93,15 +112,14 @@ export async function exportEventLiveParticipation(
     const person = persons.get(row.user_id);
     if (!person) return [];
     const session = row.occurrence_id ? sessions.get(row.occurrence_id) : undefined;
-    const day = session?.startAt && agenda ? instantToCalendarDate(session.startAt, agenda.timeZone) : "";
     return [
       {
-        day,
+        day: row.day,
         room: (session?.roomId && roomNames.get(session.roomId)) || "",
         session: session?.title ?? BETWEEN_SESSIONS,
         start: session?.startAt ?? "",
         person,
-        registration: (day && registered.get(`${row.user_id}:${day}`)) || "",
+        registration: (row.day && registered.get(`${row.user_id}:${row.day}`)) || "",
         row,
       },
     ];
@@ -150,7 +168,7 @@ export async function exportEventLiveParticipation(
       "live_session.participation.exported",
       "event",
       eventId,
-      { rows: rows.length, rooms: names.length },
+      { rows: rows.length, rooms: rooms.length },
       nowIso(),
     ),
   ]);
