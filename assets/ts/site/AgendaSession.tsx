@@ -173,7 +173,12 @@ export function AgendaSession({
   // agenda opens that page instead of the details dialog. A portal viewer keeps the dialog: it holds their
   // check-in and participation controls.
   const sessionPage =
-    !editor && !personal && session.sessionUrl && (recordingUrl || session.youtube || session.presentationUrl)
+    // A card with nothing to open (a published placeholder) keeps its plain media links instead.
+    hasDetails &&
+    !editor &&
+    !personal &&
+    session.sessionUrl &&
+    (recordingUrl || session.youtube || session.presentationUrl)
       ? session.sessionUrl
       : undefined;
   const retainDialog = !sessionPage && (hasDetails || legacyFragments.length > 0);

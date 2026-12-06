@@ -113,6 +113,8 @@ export function sessionWatchPageView(
     schedule: timing
       ? {
           startAt: timing.startAt,
+          endAt: timing.endAt,
+          timeZone: agenda.timeZone,
           date: formatDateRange(timing.startAt, timing.endAt, agenda.timeZone),
           times: formatTimeRangeInZone(timing.startAt, timing.endAt, contractClock(agenda)),
           rooms: agendaOccurrenceRoomIds(session)

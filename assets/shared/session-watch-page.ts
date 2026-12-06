@@ -39,7 +39,15 @@ export interface SessionWatchPageView {
   recordingExpected: boolean;
   share: { url: string; text: string };
   /** When and where; shown for a session that has no recording or slides yet. */
-  schedule?: { startAt?: string; date: string; times: string; rooms: readonly string[] };
+  /** When and where in the event's own zone; `timeZone` lets a reader elsewhere also see their own time. */
+  schedule?: {
+    startAt?: string;
+    endAt?: string;
+    timeZone?: string;
+    date: string;
+    times: string;
+    rooms: readonly string[];
+  };
   participation?: { policyLabel: string; message: string; url: string; label: string };
   calendars?: { event: string; session?: string };
   /** The speakers' other talks with a recording or slides, at any event, most recent first. */

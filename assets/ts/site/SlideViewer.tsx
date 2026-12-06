@@ -141,7 +141,28 @@ export function SlideViewer({ href, title }: { href: string; title: string }) {
     return () => void open?.destroy();
   }, [href]);
   useEffect(() => {
-    if (deck && canvas.current) return drawPage(deck, page, canvas.current, () => setFailed(true));
+    const frame = pageFrame.current;
+    const target = canvas.current;
+    if (!deck || !frame || !target) return;
+    const draw = () => drawPage(deck, page, target, () => setFailed(true));
+    let stop = draw();
+    // The frame only exists once the deck has loaded. Redraw when it changes width, so a widened
+    // window shows the page sharp and at full width.
+    let width = frame.clientWidth;
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (frame.clientWidth === width) return;
+            width = frame.clientWidth;
+            stop();
+            stop = draw();
+          });
+    observer?.observe(frame);
+    return () => {
+      observer?.disconnect();
+      stop();
+    };
   }, [deck, page]);
   if (failed) {
     return (

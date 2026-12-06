@@ -17,11 +17,13 @@ import type { SessionTranscriptParagraph } from "../../shared/schemas/session-tr
 import type { SessionWatchPageView, SessionWatchSpeaker } from "../../shared/session-watch-page";
 import { ButtonLink } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
+import { NEW_TAB_HINT, isExternalHref } from "../ui/new-tab";
 import { Markdown } from "../ui/Markdown";
 import { IconDownload } from "../ui/MediaIcons";
 import { ShareActionHost } from "../ui/ShareAction";
 import { AgendaSpeakerCredit } from "./AgendaSpeaker";
 import { SessionCardGrid } from "./SessionCard";
+import { LocalTime } from "./SiteDate";
 import "./AgendaSpeaker.css";
 import "./SessionWatchPage.css";
 import "./SlideViewer.css";
@@ -112,9 +114,15 @@ function Transcript({
                   <span class="pk-session-watch__transcript-head">
                     {paragraph.speaker ? <strong>{paragraph.speaker}</strong> : null}
                     {moment && href ? (
-                      <a href={href} data-transcript-seconds={paragraph.seconds} aria-label={`Play from ${moment}`}>
+                      // Without script a YouTube moment opens in a new tab and leaves the page in place;
+                      // with it, the player on this page seeks there instead.
+                      <ExternalLink
+                        href={href}
+                        data-transcript-seconds={paragraph.seconds}
+                        aria-label={`Play from ${moment}${isExternalHref(href) ? ` ${NEW_TAB_HINT}` : ""}`}
+                      >
                         {moment}
-                      </a>
+                      </ExternalLink>
                     ) : moment ? (
                       <span>{moment}</span>
                     ) : null}
@@ -203,6 +211,18 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
             {view.schedule.times ? ` · ${view.schedule.times}` : ""}
             {view.schedule.rooms.length ? ` · ${view.schedule.rooms.join(" / ")}` : ""}
           </p>
+          {view.schedule.startAt && view.schedule.timeZone ? (
+            // Shown by the shared local-time script only to a reader in another zone, as on the agenda.
+            <p data-local-time-container data-event-time-zone={view.schedule.timeZone} hidden>
+              Your time · <LocalTime value={view.schedule.startAt} format="date-time" />
+              {view.schedule.endAt ? (
+                <>
+                  {" "}
+                  – <LocalTime value={view.schedule.endAt} format="date-time" />
+                </>
+              ) : null}
+            </p>
+          ) : null}
           {view.participation ? (
             <p>
               {view.participation.message} <a href={view.participation.url}>{view.participation.label}</a>

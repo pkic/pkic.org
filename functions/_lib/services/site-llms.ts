@@ -7,6 +7,11 @@ import { publishedSessionHistory, publishedSessionTranscript, type PublishedSess
 /** One line per talk keeps the file readable at a glance and small enough to fetch whole. */
 const SUMMARY_LENGTH = 200;
 
+/** One line of text: a blank line inside a title or name would split its Markdown link across paragraphs. */
+function line(text: string) {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
 function summary(markdown: string) {
   const text = plainText(markdown).replace(/\s+/gu, " ").trim();
   return text.length > SUMMARY_LENGTH ? `${text.slice(0, SUMMARY_LENGTH).replace(/\s+\S*$/u, "")}…` : text;
@@ -19,9 +24,9 @@ function sessionLine(publication: SitePublicationSnapshot, item: PublishedSessio
   ]
     .filter(Boolean)
     .join(", ");
-  const speakers = item.credits.map(({ credit }) => credit.displayName).join(", ");
+  const speakers = item.credits.map(({ credit }) => line(credit.displayName)).join(", ");
   const about = [speakers, offers, summary(item.session.description)].filter(Boolean).join(". ");
-  return `- [${item.session.title.replace(/[[\]]/gu, "")}](${new URL(item.route, origin).href})${about ? `: ${about}` : ""}`;
+  return `- [${line(item.session.title).replace(/[[\]]/gu, "")}](${new URL(item.route, origin).href})${about ? `: ${about}` : ""}`;
 }
 
 /**
@@ -46,7 +51,7 @@ export function renderLlmsText(publication: SitePublicationSnapshot, origin: str
     `- [Session archive](${new URL("/sessions/", origin).href}): every published conference talk, with its speakers and released materials.`,
     ...[...events.values()].flatMap((items) => [
       "",
-      `## ${items[0]!.agenda.eventName ?? items[0]!.agenda.eventSlug}`,
+      `## ${line(items[0]!.agenda.eventName ?? items[0]!.agenda.eventSlug)}`,
       "",
       ...items.map((item) => sessionLine(publication, item, origin)),
     ]),

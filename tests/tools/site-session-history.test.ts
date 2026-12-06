@@ -127,6 +127,14 @@ describe("approved session archives", () => {
     expect(talk).toContain("Recording");
     expect(talk).toContain("Transcript");
     expect(llms).not.toContain("/private/");
+    // A title with a blank line inside still makes one working link.
+    const retitled = structuredClone(current);
+    retitled.occurrences[0]!.title = "PKI\n\nOperations";
+    const multiline = renderLlmsText(
+      sitePublicationSnapshotSchema.parse({ ...fixture, eventAgendas: { first: retitled } }),
+      "https://pkic.org",
+    );
+    expect(multiline).toContain("- [PKI Operations](https://pkic.org/events/first/sessions/session/)");
     const serialized = serializeStructuredData(graph);
     expect(serialized).not.toContain("</script><script>bad");
     expect(serialized).toContain("\\u003c/script>");

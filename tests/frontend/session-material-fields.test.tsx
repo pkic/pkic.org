@@ -5,6 +5,7 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { sessionMaterialSchema } from "../../assets/shared/schemas/event-session-history";
+import { sessionTranscriptUploadRequestSchema } from "../../assets/shared/schemas/session-transcripts";
 import { MaterialFields } from "../../assets/ts/member-flows/portal/sections/events/detail/agenda/SessionArchiveFields";
 import { chooseOption, controlFor } from "./helpers/labeled-control";
 
@@ -119,6 +120,7 @@ describe("session material fields", () => {
       approvedAt: null,
     });
     const changed = vi.fn();
+    const uploading = vi.fn();
     function ControlledMaterials() {
       const [materials, setMaterials] = useState([initial]);
       return (
@@ -126,26 +128,39 @@ describe("session material fields", () => {
           slug="event"
           occurrenceId="session"
           materials={materials}
-          onChange={(next) => {
-            changed(next);
-            setMaterials(next);
-          }}
+          onUploadingChange={uploading}
+          onChange={(next) =>
+            setMaterials((current) => {
+              const value = typeof next === "function" ? next(current) : next;
+              changed(value);
+              return value;
+            })
+          }
         />
       );
     }
     await act(() => render(<ControlledMaterials />, host));
     const input = controlFor<HTMLInputElement>(host, "Transcript file");
-    const choose = async (text: string) => {
+    const choose = async (text: string | Error) => {
       Object.defineProperty(input, "files", {
         configurable: true,
         // jsdom's File cannot read its own text; a browser's can.
-        value: [Object.assign(new File([text], "talk.md", { type: "text/markdown" }), { text: async () => text })],
+        value: [
+          Object.assign(new File([""], "talk.md", { type: "text/markdown" }), {
+            text: async () => {
+              if (text instanceof Error) throw text;
+              return text;
+            },
+          }),
+        ],
       });
       await act(async () => {
         input.dispatchEvent(new Event("change", { bubbles: true }));
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
     };
+    await choose(new Error("unreadable"));
+    expect(host.textContent).toContain("This file can't be read.");
     await choose("   ");
     expect(api.postValidated).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Add the transcript text.");
@@ -153,6 +168,11 @@ describe("session material fields", () => {
     expect(api.postValidated.mock.calls[0]![0]).toBe(
       "/api/v1/events/event/agenda/occurrences/session/materials/transcripts",
     );
+    expect(sessionTranscriptUploadRequestSchema.parse(api.postValidated.mock.calls[0]![2])).toEqual({
+      markdown: "**Alex Example** [00:00]\nWelcome.",
+    });
+    // The editor holds its save until the stored version is selected.
+    expect(uploading.mock.calls).toEqual([[true], [false]]);
     expect(changed.mock.lastCall![0][0]).toMatchObject({
       transcriptVersionId: versionId,
       version: 3,

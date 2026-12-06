@@ -177,6 +177,15 @@ it("gives a released talk with a session page no dialog and links its title and 
     "Slides",
   ]);
 });
+it("keeps a published placeholder's slides as a working link instead of a page it cannot open", () => {
+  const source = days();
+  source[0]!.slots[0]!.sessions[0]!.placeholder = true;
+  source[0]!.slots[0]!.sessions[0]!.presentationUrl = "/events/example/slides.pdf";
+  const card = mount(source).querySelector<HTMLElement>('[data-agenda-occurrence="first"]')!;
+  expect(card.hasAttribute("data-agenda-session-page")).toBe(false);
+  expect(card.querySelector(".pk-content-agenda__media-note")).toBeNull();
+  expect(card.querySelector("a[href='/events/example/slides.pdf']")).not.toBeNull();
+});
 it("links the session details to the session's own page and shares that page, not the agenda", async () => {
   const root = mount(days());
   const actions = root.querySelector('[data-agenda-occurrence="first"] dialog.session-modal .session-modal__actions')!;

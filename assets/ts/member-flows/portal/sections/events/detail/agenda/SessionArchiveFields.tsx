@@ -21,13 +21,17 @@ export function MaterialFields({
   onChange,
   refreshToken = 0,
   legacyDownloads = [],
+  onUploadingChange,
 }: {
   legacyDownloads?: LegacyAgendaDownload[];
   refreshToken?: number;
   slug: string;
   occurrenceId: string;
   materials: SessionMaterial[];
-  onChange: (value: SessionMaterial[]) => void;
+  /** Takes the next list, or a function of the current one for results that arrive after other edits. */
+  onChange: (value: SessionMaterial[] | ((current: SessionMaterial[]) => SessionMaterial[])) => void;
+  /** Told when a file upload starts and ends, so the archive is not saved before its result is selected. */
+  onUploadingChange?: (uploading: boolean) => void;
 }) {
   const [offset, setOffset] = useState(0),
     [query, setQuery] = useState("");
@@ -168,15 +172,25 @@ export function MaterialFields({
               occurrenceId={occurrenceId}
               value={material.transcriptVersionId}
               version={material.version}
+              onUploadingChange={onUploadingChange}
               onChange={(stored) =>
-                update(index, {
-                  transcriptVersionId: stored.id,
-                  version: stored.version,
-                  url: "",
-                  approvalNonce: null,
-                  approvedAt: null,
-                  status: "draft",
-                })
+                // The upload finishes after other edits may have landed: apply it to the material as it is now,
+                // and drop it if that material was removed or is no longer a transcript.
+                onChange((current) =>
+                  current.map((item) =>
+                    item.id === material.id && item.kind === "transcript"
+                      ? {
+                          ...item,
+                          transcriptVersionId: stored.id,
+                          version: stored.version,
+                          url: "",
+                          approvalNonce: null,
+                          approvedAt: null,
+                          status: "draft",
+                        }
+                      : item,
+                  ),
+                )
               }
             />
           )}

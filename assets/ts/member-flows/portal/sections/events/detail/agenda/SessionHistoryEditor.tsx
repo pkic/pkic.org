@@ -47,6 +47,8 @@ export function SessionHistoryEditor({
   const [legacyPaths, setLegacyPaths] = useState(occurrence.history?.legacyPaths.join("\n") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Transcript uploads still running; the archive waits for their versions to be selected before it saves.
+  const [uploads, setUploads] = useState(0);
   const history = {
     ...sessionHistoryMetadataSchema.parse(occurrence.history ?? {}),
     prerequisites,
@@ -66,7 +68,7 @@ export function SessionHistoryEditor({
   ]);
   async function save(event: Event) {
     event.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || uploads > 0) return;
     const checked = form.submit();
     if (!checked.data) {
       tabs.revealErrors();
@@ -167,6 +169,7 @@ export function SessionHistoryEditor({
                 materials={materials}
                 legacyDownloads={occurrence.history?.legacyDownloads ?? []}
                 onChange={setMaterials}
+                onUploadingChange={(uploading) => setUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
               />
             </div>
             <div {...tabs.panel("speakers")}>
@@ -208,8 +211,8 @@ export function SessionHistoryEditor({
             {error && <ErrorAlert error={error} />}
             <div class="pk-cluster pk-cluster--end">
               <Button onClick={onClose}>Cancel</Button>
-              <Button type="submit" variant="primary" disabled={busy}>
-                {busy ? "Saving…" : "Save archive details"}
+              <Button type="submit" variant="primary" disabled={busy || uploads > 0}>
+                {busy ? "Saving…" : uploads > 0 ? "Storing transcript…" : "Save archive details"}
               </Button>
             </div>
           </form>

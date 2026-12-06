@@ -24,12 +24,14 @@ export function SessionTranscriptVersionField({
   value,
   version,
   onChange,
+  onUploadingChange,
 }: {
   slug: string;
   occurrenceId: string;
   value: string | null;
   version: number;
   onChange: (stored: SessionTranscriptVersion) => void;
+  onUploadingChange?: (uploading: boolean) => void;
 }) {
   const markdown = useRef("");
   const form = useContractForm(sessionTranscriptUploadRequestSchema, () => ({ markdown: markdown.current }));
@@ -39,13 +41,19 @@ export function SessionTranscriptVersionField({
   async function store(file: File | null) {
     if (!file) return;
     setError("");
-    markdown.current = await file.text();
+    try {
+      markdown.current = await file.text();
+    } catch {
+      setError("This file can't be read. Choose a Markdown or plain text file.");
+      return;
+    }
     const checked = form.submit();
     if (!checked.data) {
       if (checked.formMessage) setError(checked.formMessage);
       return;
     }
     setBusy(true);
+    onUploadingChange?.(true);
     try {
       const stored = await postValidated(
         `/api/v1/events/${encodeURIComponent(slug)}/agenda/occurrences/${encodeURIComponent(occurrenceId)}/materials/transcripts`,
@@ -61,6 +69,7 @@ export function SessionTranscriptVersionField({
       setError(form.refuse(refused));
     } finally {
       setBusy(false);
+      onUploadingChange?.(false);
     }
   }
   return (

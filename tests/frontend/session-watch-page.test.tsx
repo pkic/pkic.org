@@ -147,6 +147,27 @@ describe("session page", () => {
     expect(document.body.textContent).toContain("A recording of this session is planned.");
   });
 
+  it("adds the reader's own time beside the event's, for the local-time script to show elsewhere", async () => {
+    const upcoming = {
+      ...view,
+      media: { recording: null, slides: null },
+      schedule: {
+        ...view.schedule!,
+        startAt: "2026-12-01T08:00:00.000Z",
+        endAt: "2026-12-01T08:30:00.000Z",
+        timeZone: "Europe/Amsterdam",
+      },
+    };
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={upcoming} />);
+    const local = document.querySelector<HTMLElement>("[data-local-time-container]")!;
+    expect(local.hidden).toBe(true);
+    expect(local.dataset.eventTimeZone).toBe("Europe/Amsterdam");
+    expect(
+      [...local.querySelectorAll("[data-local-time]")].map((time) => time.getAttribute("data-local-time")),
+    ).toEqual(["2026-12-01T08:00:00.000Z", "2026-12-01T08:30:00.000Z"]);
+    expect(local.textContent).toContain("Your time");
+  });
+
   it("opens slides hosted elsewhere instead of promising a download, and lists the other materials", async () => {
     const elsewhere = {
       ...view,
@@ -220,7 +241,10 @@ describe("session page", () => {
     expect(details.open).toBe(false);
     expect(details.textContent).toContain("Thank you, all.");
     const moment = host.querySelector<HTMLAnchorElement>("a[data-transcript-seconds='3729']")!;
-    expect(moment.textContent).toBe("1:02:09");
+    expect(moment.textContent).toBe(`1:02:09 ${NEW_TAB_HINT}`);
+    // Without script the YouTube moment opens beside the page rather than replacing it.
+    expect(moment.target).toBe("_blank");
+    expect(moment.getAttribute("aria-label")).toBe(`Play from 1:02:09 ${NEW_TAB_HINT}`);
     expect(moment.href).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3729s");
     initializeSessionWatch(host);
     moment.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
