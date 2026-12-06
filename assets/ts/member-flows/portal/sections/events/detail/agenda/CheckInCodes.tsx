@@ -30,6 +30,7 @@ import { DownloadAction } from "../../../../../../ui/DownloadAction";
 import { RowActions } from "../../../../../../ui/RowActions";
 import { toast } from "../../../../ui";
 import { attendancePath } from "./attendance-navigation";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type PointsResponse = ReturnType<typeof attendancePointsResponseSchema.parse>;
 
@@ -64,7 +65,7 @@ export function CheckInCodes({ slug, basePath }: { slug: string; basePath: strin
       toast("Check-in codes reissued. Download and print them again.", "success");
       await actions.current?.reload();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not reissue the codes.", "error");
+      toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not reissue the codes.", "error");
     } finally {
       setReissuing(false);
     }

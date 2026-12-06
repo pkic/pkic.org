@@ -27,6 +27,7 @@ import { RowActions } from "../../../../../../../ui/RowActions";
 import { toast } from "../../../../../ui";
 import { TicketOrganizationDialog, type TicketOrganizationStart } from "./TicketOrganizationDialog";
 import { ticketsEndpoint } from "./tickets-endpoint";
+import { friendlyErrorMessage } from "../../../../../../../shared/error-copy";
 
 type Row = EventTicketOrganization;
 type EventTicketOrganizationList = z.infer<typeof eventTicketOrganizationListSchema>;
@@ -114,7 +115,7 @@ export function TicketOrganizationsWorkbench({
         answered += batch.length;
       }
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The test did not finish. Try again.", "error");
+      toast(cause instanceof Error ? friendlyErrorMessage(cause) : "The test did not finish. Try again.", "error");
     } finally {
       setProgress("");
       setBusy(null);
@@ -141,7 +142,10 @@ export function TicketOrganizationsWorkbench({
         "success",
       );
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The tickets could not be saved. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The tickets could not be saved. Try again.",
+        "error",
+      );
     } finally {
       setBusy(null);
     }

@@ -29,6 +29,7 @@ import { StudioItemRow } from "./studio/StudioItemRow";
 import { liveOutputsDisabled, type LiveTargets } from "./live-output-targets";
 import { takeLiveStage } from "./live-stage-preview";
 import "./LivePollsPanel.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Send = (message: LiveRoomClientMessage) => boolean;
 
@@ -80,7 +81,7 @@ function confirmed(dialog: { title: string; body: string; confirmLabel: string }
     void (async () => {
       if (await confirmAction({ ...dialog, tone: "danger" })) run();
     })().catch((error: unknown) =>
-      toast(error instanceof Error ? error.message : "Could not complete the action.", "error"),
+      toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not complete the action.", "error"),
     );
   };
 }

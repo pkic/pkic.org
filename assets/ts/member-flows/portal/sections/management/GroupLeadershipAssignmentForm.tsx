@@ -21,6 +21,7 @@ import type { ServerCatalog } from "../../../../shared/server-catalog";
 import { fromCalendarDateInput, toCalendarDateInput } from "../../ui";
 import { GroupLeadershipTitleInput } from "./GroupLeadershipTermForm";
 import { capacityLabel, groupLeadershipRoleOptions } from "./group-leadership";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 function candidateLabel(candidate: GroupLeadershipCandidate): string {
   return `${candidate.userName} — ${capacityLabel(candidate)}`;
@@ -104,7 +105,7 @@ export function GroupLeadershipAssignmentForm({
       );
       await onAssigned();
     } catch (cause) {
-      setError(cause instanceof ApiClientError ? cause.message : "Could not add this leadership term.");
+      setError(cause instanceof ApiClientError ? friendlyErrorMessage(cause) : "Could not add this leadership term.");
     } finally {
       setSaving(false);
     }

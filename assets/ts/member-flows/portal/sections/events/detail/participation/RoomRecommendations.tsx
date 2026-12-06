@@ -7,6 +7,7 @@ import { DataTable } from "../../../../../../ui/DataTable";
 import { Button } from "../../../../../../ui/Button";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 type Response = z.infer<typeof roomRecommendationsResponseSchema>;
 export type RoomProposal = Response["recommendations"][number];
 export function RoomRecommendations({
@@ -35,7 +36,7 @@ export function RoomRecommendations({
       .then(setData)
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : "Could not load room demand.");
+          setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not load room demand.");
       });
     return () => controller.abort();
   }, [slug, occurrenceId, refreshKey, refresh]);

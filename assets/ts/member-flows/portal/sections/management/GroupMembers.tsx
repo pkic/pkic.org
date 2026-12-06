@@ -32,6 +32,7 @@ import { GroupMembersRoster } from "./GroupMembersRoster";
 import { GroupMembershipSeatForm } from "./GroupMembershipSeatForm";
 import { capacityLabel } from "./group-leadership";
 import { usePortalHashLocation } from "../../hash-location";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** How the membership came to be, in product language rather than enum keys. */
 const SOURCE_LABELS: Record<GroupMembershipSource, string> = {
@@ -148,7 +149,9 @@ function GroupMembersManager({
       );
       await changed();
     } catch (cause) {
-      setMutationError(cause instanceof ApiClientError ? cause.message : "Could not end this membership.");
+      setMutationError(
+        cause instanceof ApiClientError ? friendlyErrorMessage(cause) : "Could not end this membership.",
+      );
     } finally {
       setBusyId(null);
     }

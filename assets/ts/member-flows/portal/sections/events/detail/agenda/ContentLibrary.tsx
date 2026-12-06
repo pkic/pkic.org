@@ -32,6 +32,7 @@ import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { FormActions } from "../../../../../../components/FormActions";
 import { HistoricalMappingReview } from "./HistoricalMappingReview";
 import { AGENDA_SESSION_KIND_LABELS } from "../../../../../../../shared/event-agenda-labels";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 type Content = z.infer<typeof agendaContentSchema>;
 const kindLabels: Record<Content["kind"], string> = AGENDA_SESSION_KIND_LABELS;
 export function ContentLibrary({
@@ -166,7 +167,7 @@ export function ContentLibrary({
       setMessage(
         `${formatNumber(completed)} of ${formatNumber(items.length)} ${copyAsNew ? "copies" : "repeated occurrences"} confirmed before stopping. The last request may have completed; review Sessions before retrying.`,
       );
-      setError(error instanceof Error ? error.message : "The occurrence could not be created.");
+      setError(error instanceof Error ? friendlyErrorMessage(error) : "The occurrence could not be created.");
       if (completed) await table.current?.reload();
     } finally {
       setBusy(false);

@@ -27,6 +27,7 @@ import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { FormSection } from "../../../../../../ui/FormSection";
 import type { CollectionLoader } from "../../../../../../hooks/useServerCollection";
 import { SectionHeading } from "../../../../../../ui/SectionHeading";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function RecordingSourceEditor({
   slug,
@@ -124,7 +125,7 @@ export function RecordingSourceEditor({
       setMeeting(await postJson(`${endpoint}/meetings`, checked.data, eventRecordingMeetingSchema));
       setRecording(null);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The meeting could not be linked.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "The meeting could not be linked.");
     } finally {
       setBusy(false);
     }
@@ -141,7 +142,7 @@ export function RecordingSourceEditor({
     try {
       onSaved(await postJson(`${endpoint}/sources`, checked.data, eventRecordingSourceSchema));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The recording could not be added.");
+      setError(failure instanceof Error ? friendlyErrorMessage(failure) : "The recording could not be added.");
     } finally {
       setBusy(false);
     }
@@ -206,7 +207,7 @@ export function RecordingSourceEditor({
         {...form.handlers}
         onSubmit={(event) => {
           void save(event).catch((error: unknown) =>
-            setError(error instanceof Error ? error.message : "The recording could not be added."),
+            setError(error instanceof Error ? friendlyErrorMessage(error) : "The recording could not be added."),
           );
         }}
       >

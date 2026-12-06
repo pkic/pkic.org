@@ -16,6 +16,7 @@ import { ApiClientError, postJson } from "../../../../shared/api-client";
 import { Alert } from "../../../../ui/Alert";
 import { Dialog } from "../../../../ui/Dialog";
 import { CURRENT_USER_API } from "./current-user-api";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const ENDPOINT = `${CURRENT_USER_API}/identities/reinstatement`;
 
@@ -26,7 +27,7 @@ function linkError(error: unknown): string {
   if (error instanceof ApiClientError && [404, 409, 410].includes(error.status)) {
     return "This link has expired, was already used, or was replaced by a newer one. Send a new one from your past identities.";
   }
-  return error instanceof ApiClientError ? error.message : "Couldn't check this link.";
+  return error instanceof ApiClientError ? friendlyErrorMessage(error) : "Couldn't check this link.";
 }
 
 export function ReinstatementLinkDialog({

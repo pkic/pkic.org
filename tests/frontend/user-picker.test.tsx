@@ -7,7 +7,10 @@ import { getJson } from "../../assets/ts/shared/api-client";
 import type { UserCatalogItem } from "../../assets/shared/schemas/user-catalog";
 import { usersListResponseSchema } from "../../assets/shared/schemas/user-management";
 
-vi.mock("../../assets/ts/shared/api-client", () => ({ getJson: vi.fn() }));
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...{ getJson: vi.fn() },
+}));
 
 interface Deferred<T> {
   promise: Promise<T>;

@@ -24,6 +24,7 @@ import { DescriptionList } from "../../../../../../ui/DescriptionList";
 import { Menu, type MenuItem } from "../../../../../../ui/Menu";
 import { Panel, PanelBody, PanelHeader } from "../../../../../../ui/Panel";
 import { fmt, toast } from "../../../../ui";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 const SOURCE_LABELS: Record<TicketAssignmentSource, string> = {
   code: "With a code",
@@ -101,7 +102,10 @@ export function RegistrationTicketPanel({
       await postJson(`${endpoint}/review`, { decision }, successResponseSchema);
       await changed(decision === "keep" ? "Ticket kept." : "Ticket moved.");
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The ticket could not be changed. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The ticket could not be changed. Try again.",
+        "error",
+      );
     }
   }
   async function sync() {
@@ -115,7 +119,10 @@ export function RegistrationTicketPanel({
           : "The ticket already matches the payment provider.",
       );
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The payment provider could not be read. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The payment provider could not be read. Try again.",
+        "error",
+      );
     } finally {
       setSaving(false);
     }

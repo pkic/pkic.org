@@ -278,8 +278,13 @@ describe("event email campaign UI", () => {
     );
     await composeAndPreview(container);
 
-    expect(container.querySelector('[role="status"]')!.textContent).toBe("Recipient query failed.");
-    expect(notify).toHaveBeenCalledWith("Recipient query failed.", "error");
+    expect(container.querySelector('[role="status"]')!.textContent).toBe(
+      "Something went wrong on our side. Try again, and let us know if it keeps happening.",
+    );
+    expect(notify).toHaveBeenCalledWith(
+      "Something went wrong on our side. Try again, and let us know if it keeps happening.",
+      "error",
+    );
     // No preview means no confirmation checkbox, and the send button stays
     // disabled: a failed preview can never become a send.
     expect(confirmationBox(container)).toBeNull();

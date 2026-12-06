@@ -18,12 +18,16 @@ export class ApiClientError extends Error {
 
   details: unknown;
 
-  constructor(payload: ApiErrorPayload, status: number) {
+  /** The server's `x-request-id` for this response, which its log entries carry. */
+  requestId: string | null;
+
+  constructor(payload: ApiErrorPayload, status: number, requestId: string | null = null) {
     super(payload.error.message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = payload.error.code;
     this.details = payload.error.details ?? null;
+    this.requestId = requestId;
   }
 }
 
@@ -226,7 +230,11 @@ async function sendJsonRequest<Schema extends z.ZodType>(
       unauthorizedHandler?.(response.status);
     }
     const intercepted = errorPayloadInterceptor?.(payload, response.status) ?? payload;
-    throw new ApiClientError(mapError?.(intercepted, response.status) ?? intercepted, response.status);
+    throw new ApiClientError(
+      mapError?.(intercepted, response.status) ?? intercepted,
+      response.status,
+      response.headers.get("x-request-id"),
+    );
   }
 
   return schema.parse(body);

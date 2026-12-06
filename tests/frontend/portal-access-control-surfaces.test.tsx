@@ -354,7 +354,7 @@ describe("RoleDetail on the design system", () => {
     const container = mount(<RoleDetail roleId={ROLE.id} canGrant canRevoke />);
     await settle();
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Role not found");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("This wasn't found");
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelectorAll("h2, h3")).toHaveLength(0);
     // The way back out of the failure is still there.

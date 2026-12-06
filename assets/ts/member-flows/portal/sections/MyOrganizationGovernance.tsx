@@ -18,6 +18,7 @@ import { ApiClientError, deleteJson, getJson, putJson } from "../../../shared/ap
 import { profile as profileSignal } from "../state";
 import type { MyOrganizationProfile, MyOrganizationSponsorship } from "../types";
 import { fmtDate, toast } from "../ui";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 function organizationPath(organizationId: string): string {
   return `/api/v1/organizations/${encodeURIComponent(organizationId)}`;
@@ -63,7 +64,7 @@ function SecondaryContactSection({
     } catch (error) {
       setValue(org.pendingSecondaryContactUserId ?? "");
       form.refuse(error);
-      toast(error instanceof ApiClientError ? error.message : "Could not update nomination.", "error");
+      toast(error instanceof ApiClientError ? friendlyErrorMessage(error) : "Could not update nomination.", "error");
     } finally {
       setSaving(false);
     }
@@ -188,7 +189,7 @@ export function OrganizationSponsorshipCard({ organizationId }: { organizationId
     getJson(`${organizationPath(organizationId)}/sponsors/current`, organizationActiveSponsorshipResponseSchema)
       .then((response) => setSponsorship(response.sponsorship))
       .catch((cause: unknown) =>
-        setError(cause instanceof ApiClientError ? cause.message : "Could not load sponsorship."),
+        setError(cause instanceof ApiClientError ? friendlyErrorMessage(cause) : "Could not load sponsorship."),
       );
   }, [organizationId]);
 

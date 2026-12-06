@@ -44,6 +44,7 @@ import { portalHasGlobalPermission } from "../../shell/portal-navigation";
 // writes the class name has to import the stylesheet itself, or the permission
 // code renders in the body face once the page stops loading Bootstrap.
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const FILTERS = ["", "pending", "awaiting_payment", "completed", "expired", "failed"] as const;
 
@@ -87,7 +88,7 @@ function DonationSyncActions({
       );
       await onSynced?.();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setSyncing(null);
     }

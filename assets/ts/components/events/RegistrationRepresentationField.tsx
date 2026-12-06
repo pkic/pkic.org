@@ -13,7 +13,7 @@ import type { SessionActingIdentity } from "../../../shared/session-acting-ident
 import { ApiClientError, getJson } from "../../shared/api-client";
 import { RegistrationIdentityField } from "../RegistrationIdentitySelect";
 import { useData } from "../../hooks/useData";
-import { friendlyErrorMessage } from "../ErrorAlert";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 import { Alert } from "../../ui/Alert";
 import { Button, ButtonLink } from "../../ui/Button";
 import { Spinner } from "../Spinner";

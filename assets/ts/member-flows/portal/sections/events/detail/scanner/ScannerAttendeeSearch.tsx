@@ -10,6 +10,7 @@ import { SearchPicker } from "../../../../../../components/SearchPicker";
 import type { FieldControlProps } from "../../../../../../ui/Field";
 import { Alert } from "../../../../../../ui/Alert";
 import { requestJson } from "../../../../../../shared/api-client";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Why someone without a confirmed registration is not admitted, and where the operator sends them. */
 function notRegisteredNotice(attendee: ScannerAttendee, name: string): string | null {
@@ -78,7 +79,11 @@ export function ScannerAttendeeSearch({
       if (!request.signal.aborted) onBadge(badge.badgeId);
     } catch (cause) {
       if (!request.signal.aborted)
-        setError(cause instanceof Error ? cause.message : "Badge unavailable. Enter the printed badge code instead.");
+        setError(
+          cause instanceof Error
+            ? friendlyErrorMessage(cause)
+            : "Badge unavailable. Enter the printed badge code instead.",
+        );
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }

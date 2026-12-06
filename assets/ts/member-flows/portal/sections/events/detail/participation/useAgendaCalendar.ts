@@ -8,6 +8,7 @@ import {
   type AgendaCalendarSettings,
 } from "../../../../../../../shared/schemas/event-agenda-calendar";
 import { deleteJson, getJson, postJson, putJson } from "../../../../../../shared/api-client";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** The viewer's calendar link and reminder preferences for one event, read together and kept in step. */
 export function useAgendaCalendar(slug: string) {
@@ -34,7 +35,9 @@ export function useAgendaCalendar(slug: string) {
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : "Your calendar settings could not be loaded.");
+          setError(
+            reason instanceof Error ? friendlyErrorMessage(reason) : "Your calendar settings could not be loaded.",
+          );
       });
     return () => controller.abort();
   }, [base, attempt]);

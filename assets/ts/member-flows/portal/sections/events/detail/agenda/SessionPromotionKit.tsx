@@ -15,6 +15,7 @@ import { Field } from "../../../../../../ui/Field";
 import { TextInput, Textarea } from "../../../../../../ui/TextControl";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { PersonalPromotionKit } from "./PersonalPromotionKit";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 export function SessionPromotionKit({
   slug,
   occurrence,
@@ -114,7 +115,7 @@ export function SessionPromotionKit({
           onConfirm={() => void approve()}
           onCancel={() => {
             void closeEditing().catch((cause: unknown) =>
-              setError(cause instanceof Error ? cause.message : "Could not close the editor."),
+              setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the editor."),
             );
           }}
         >

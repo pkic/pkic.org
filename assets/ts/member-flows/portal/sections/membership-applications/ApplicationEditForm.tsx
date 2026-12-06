@@ -8,7 +8,7 @@ import {
 import { useContractForm } from "../../../../hooks/useContractForm";
 import { ApplicationAnswerFields } from "./ApplicationAnswerFields";
 import type { MembershipCategoryCatalogEntry } from "../../../../../shared/schemas/membership-categories";
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { Alert } from "../../../../ui/Alert";
 import { Button } from "../../../../ui/Button";
 import { Field } from "../../../../ui/Field";

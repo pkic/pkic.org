@@ -5,7 +5,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { MeetingAgendaEditor } from "../../assets/ts/member-flows/portal/sections/management/MeetingAgendaEditor";
 import { meetingAgendaSchema, meetingAgendaSaveSchema } from "../../assets/shared/schemas/meeting-agenda";
 const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn() }));
-vi.mock("../../assets/ts/shared/api-client", () => api);
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...api,
+}));
 const host = document.createElement("div");
 document.body.append(host);
 afterEach(() => {

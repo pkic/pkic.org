@@ -26,6 +26,7 @@ import { eventCheckInPath } from "../../../../../../shared/event-participant-pat
 import { CheckInScanner } from "./CheckInScanner";
 import { EventCard } from "./EventCard";
 import { checkInActionLabel, checkInHeading, checkInNotes, checkInOutcome } from "./check-in-copy";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 
 const href = usePortalHashLocation.hrefs;
 
@@ -80,7 +81,7 @@ function CheckInConfirmation({ slug, token }: { slug: string; token: string }) {
         ),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not record the check-in. Try again.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not record the check-in. Try again.");
     } finally {
       setSaving(false);
     }

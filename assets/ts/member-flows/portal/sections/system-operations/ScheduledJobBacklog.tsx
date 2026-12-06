@@ -15,6 +15,7 @@ import { RowActions } from "../../../../ui/RowActions";
 import { fmt, toast } from "../../ui";
 import { scheduledJobTitle } from "./scheduled-job-title";
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const loadPortalCollection: CollectionLoader = (url, signal, schema) => getJson(url, schema, { signal });
 
@@ -42,7 +43,7 @@ export function ScheduledJobBacklog({ jobKey }: { jobKey: string }) {
       if (outcome.finished) toast(`${item.typeLabel} for ${item.title} is done.`, "success");
       else toast(outcome.error ? `It failed again: ${outcome.error}` : "It failed again.", "error");
     } catch (retryError) {
-      toast((retryError as Error).message, "error");
+      toast(friendlyErrorMessage(retryError), "error");
     } finally {
       setBusyItem(null);
     }

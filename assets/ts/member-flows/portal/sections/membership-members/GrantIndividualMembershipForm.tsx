@@ -4,7 +4,7 @@ import {
   memberCapacityMutationResponseSchema,
 } from "../../../../../shared/schemas/membership-management";
 import type { MembershipCategoryCatalogEntry } from "../../../../../shared/schemas/membership-categories";
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { UserPicker, type PickedUser } from "../../../../components/UserPicker";
 import { useContractForm } from "../../../../hooks/useContractForm";
 import { postJson } from "../../../../shared/api-client";

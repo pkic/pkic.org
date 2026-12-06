@@ -1,4 +1,4 @@
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { FormSubmissionForm } from "../../../../components/forms/FormSubmissionForm";
 import { postJson } from "../../../../shared/api-client";
 import { ApiClientError } from "../../../../shared/api-client";

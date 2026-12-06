@@ -31,6 +31,7 @@ import { usePortalHashLocation } from "../../../../hash-location";
 import { useHashQueryParam } from "../../../../../../hooks/useHashQueryParam";
 import { databaseIdSchema } from "../../../../../../../shared/schemas/identifiers";
 import { SponsorLeadDetail } from "./SponsorLeadDetail";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 const EventScanner = lazy(() => import("../scanner/EventScanner").then((module) => ({ default: module.EventScanner })));
 
 export function SponsorLeads({
@@ -180,7 +181,7 @@ function ScopedSponsorLeads({ slug, timeZone }: { slug: string; timeZone: ClockZ
       setListVersion((value) => value + 1);
       toast(all ? "Lead removed for this sponsor" : "Your scans removed", "success");
     } catch (cause) {
-      setRemovalError(cause instanceof Error ? cause.message : "Could not remove this lead.");
+      setRemovalError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not remove this lead.");
     } finally {
       setRemovingLeadId(null);
     }

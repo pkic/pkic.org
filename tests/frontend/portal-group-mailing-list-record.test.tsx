@@ -194,7 +194,7 @@ describe("group mailing-list record", () => {
         finish(json({ error: { code: "SERVER_ERROR", message: "Subscriber reload failed" } }, 500)),
       );
       await settle();
-      expect(container.textContent).toContain("Subscriber reload failed");
+      expect(container.textContent).toContain("Something went wrong on our side");
       expect(summary().querySelectorAll(".pk-stat-card")).toHaveLength(0);
 
       respond = () => payload(2);

@@ -75,6 +75,7 @@ import { MarkdownEditor } from "../../../../../components/markdown-editor/Markdo
 import { Markdown } from "../../../../../ui/Markdown";
 import { TextInput } from "../../../../../ui/TextControl";
 import { useContractForm } from "../../../../../hooks/useContractForm";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 
 const DETAIL_TABS: DetailTab[] = ["submission", "speakers", "reviews", "presentation", "audit-log", "decision"];
 const DEFAULT_TAB: DetailTab = "submission";
@@ -236,7 +237,7 @@ export function ProposalDetailPage({
       toast(`Proposal ${action === "delete" ? "deleted" : `marked as ${action}`}`, "success");
       void reload();
     } catch (err) {
-      setCommandError((err as Error).message);
+      setCommandError(friendlyErrorMessage(err));
     }
   }
 
@@ -250,7 +251,7 @@ export function ProposalDetailPage({
       );
       window.open(manageUrl, "_blank", "noopener");
     } catch (e) {
-      setCommandError((e as Error).message);
+      setCommandError(friendlyErrorMessage(e));
     }
   }
 
@@ -278,7 +279,7 @@ export function ProposalDetailPage({
         "success",
       );
     } catch (caught) {
-      setCommandError((caught as Error).message);
+      setCommandError(friendlyErrorMessage(caught));
     }
   }
 

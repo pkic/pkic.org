@@ -16,6 +16,7 @@ import type { useScannerManualEntry } from "./useScannerManualEntry";
 import type { useScannerCamera } from "./useScannerCamera";
 import type { useScanCooldown } from "./useScanCooldown";
 import type { useOfflineAdmission } from "./useOfflineAdmission";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 type Feedback = ReturnType<typeof useScannerFeedback>;
 type Outbox = ReturnType<typeof useScannerOutboxSync>;
@@ -137,7 +138,9 @@ export function createScannerCaptureActions({
       const retryable = !persisted && error instanceof ScannerCapturePersistenceError && error.retryAllowed;
       if (retryable) collection.clear();
       failure(
-        error instanceof Error ? error.message : "Unable to save this scan. Keep the attendee here and retry.",
+        error instanceof Error
+          ? friendlyErrorMessage(error)
+          : "Unable to save this scan. Keep the attendee here and retry.",
         retryable,
       );
     } finally {
@@ -213,7 +216,7 @@ export function createScannerCaptureActions({
       setBadge(raw);
       if (fastMode && receiptMatchesOperation(operation, lastOperation.current)) cooldown.feedback();
       if (receiptMatchesOperation(operation, lastOperation.current))
-        failure(error instanceof Error ? error.message : "Unable to save scan. Retry.", retryable);
+        failure(error instanceof Error ? friendlyErrorMessage(error) : "Unable to save scan. Retry.", retryable);
     }
   }
   return { capture, scanCredential };

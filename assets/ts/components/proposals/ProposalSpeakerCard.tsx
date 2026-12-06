@@ -69,6 +69,7 @@ import {
   independentCapacityActions,
 } from "./IndependentCapacityReview";
 import { ProposalSpeakerRoleDialog } from "./ProposalSpeakerRoleDialog";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 export type { ProposalSpeaker };
 
@@ -221,7 +222,7 @@ export function ProposalSpeakerCard({
       );
       notify(`${kind === "profile" ? "Profile" : "Presentation"} reminder sent`, "success");
     } catch (caught) {
-      notify((caught as Error).message, "error");
+      notify(friendlyErrorMessage(caught), "error");
     }
   }
 
@@ -244,7 +245,7 @@ export function ProposalSpeakerCard({
       notify("Speaker removed", "success");
       onRemoved();
     } catch (caught) {
-      notify((caught as Error).message, "error");
+      notify(friendlyErrorMessage(caught), "error");
     } finally {
       setRemoving(false);
     }
@@ -332,13 +333,13 @@ export function ProposalSpeakerCard({
             );
             onProfileChanged?.();
           } catch (error) {
-            notify((error as Error).message, "error");
+            notify(friendlyErrorMessage(error), "error");
           } finally {
             setAccepting(false);
           }
         })().catch((error: unknown) => {
           notify(
-            error instanceof Error ? error.message : "Could not confirm participation. Please try again.",
+            error instanceof Error ? friendlyErrorMessage(error) : "Could not confirm participation. Please try again.",
             "error",
           );
         });
@@ -375,7 +376,7 @@ export function ProposalSpeakerCard({
             notify("Late participation declined", "success");
             onProfileChanged?.();
           } catch (error) {
-            notify((error as Error).message, "error");
+            notify(friendlyErrorMessage(error), "error");
           } finally {
             setAccepting(false);
           }

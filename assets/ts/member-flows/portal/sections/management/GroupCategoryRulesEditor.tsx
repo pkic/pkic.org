@@ -19,6 +19,7 @@ import { RowActions } from "../../../../ui/RowActions";
 import { DataTable } from "../../../../ui/DataTable";
 import { Panel, PanelBody, PanelHeader } from "../../../../ui/Panel";
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 type RuleDraft = Omit<GroupCategoryRule, "groupId">;
 
@@ -62,7 +63,8 @@ export function GroupCategoryRulesEditor({ groupId, onUpdated }: { groupId: stri
         setCategories(categoryCatalog);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof ApiClientError ? cause.message : "Could not load category rules.");
+        if (!cancelled)
+          setError(cause instanceof ApiClientError ? friendlyErrorMessage(cause) : "Could not load category rules.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

@@ -29,6 +29,7 @@ import { PersonCell } from "../../../../ui/PersonCell";
 import { StatCard } from "../../../../ui/StatCard";
 import { usePortalHashLocation } from "../../hash-location";
 import { fmtDate, toast } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** How an organizer reads each payment state; only a state that needs attention carries a tone. */
 const PAYMENT_LABELS: Record<IssuedTicketPaymentState, { label: string; tone?: "warn" | "info" | "danger" }> = {
@@ -144,7 +145,10 @@ export function GroupEventTickets({
         failed ? "error" : "success",
       );
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The payment provider could not be read. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The payment provider could not be read. Try again.",
+        "error",
+      );
     } finally {
       setUpdating(false);
       await reload();
@@ -166,7 +170,10 @@ export function GroupEventTickets({
       );
       await reload();
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "The payment provider could not be read. Try again.", "error");
+      toast(
+        cause instanceof Error ? friendlyErrorMessage(cause) : "The payment provider could not be read. Try again.",
+        "error",
+      );
     }
   }
 

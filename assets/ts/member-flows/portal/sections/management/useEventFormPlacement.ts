@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { groupEventFormResponseSchema } from "../../../../../shared/schemas/group-event-forms";
 import type { EventFormsPurpose } from "../../../../../shared/schemas/forms";
 import { getJson } from "../../../../shared/api-client";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 export type EventFormPlacement = z.infer<typeof groupEventFormResponseSchema>;
 
@@ -30,7 +31,7 @@ export function useEventFormPlacement(groupId: string, eventId: string, purpose:
     try {
       setPlacement(await getJson(base, groupEventFormResponseSchema));
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(friendlyErrorMessage(cause));
     } finally {
       setLoading(false);
     }

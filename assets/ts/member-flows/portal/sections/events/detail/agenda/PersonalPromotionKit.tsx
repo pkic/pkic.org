@@ -23,6 +23,7 @@ import { PromotionTile, type PromotionTileSelection } from "./PromotionTile";
 import { copyText } from "../../../../../../shared/clipboard";
 import { toast } from "../../../../ui";
 import "./PromotionGallery.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 type Kit = z.infer<typeof promotionKitSchema>;
 type Format = z.infer<typeof promotionFormatSchema>;
 type BadgeFormat = "badge-landscape" | "badge-square";
@@ -65,7 +66,7 @@ export function PersonalPromotionKit({
         if (!cancelled) setKit(value);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load promotion materials.");
+        if (!cancelled) setError(e instanceof Error ? friendlyErrorMessage(e) : "Could not load promotion materials.");
       });
     return () => {
       cancelled = true;
@@ -132,7 +133,9 @@ export function PersonalPromotionKit({
                               void dismiss()
                                 .then(showEditing)
                                 .catch((cause: unknown) =>
-                                  setError(cause instanceof Error ? cause.message : "Could not open the editor."),
+                                  setError(
+                                    cause instanceof Error ? friendlyErrorMessage(cause) : "Could not open the editor.",
+                                  ),
                                 )
                             }
                           >
@@ -179,13 +182,13 @@ export function PersonalPromotionKit({
                 base={base}
                 onCancel={() => {
                   void closeEditing().catch((cause: unknown) =>
-                    setError(cause instanceof Error ? cause.message : "Could not close the editor."),
+                    setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the editor."),
                   );
                 }}
                 onSaved={(value) => {
                   setKit(value);
                   void closeEditing().catch((cause: unknown) =>
-                    setError(cause instanceof Error ? cause.message : "Could not close the editor."),
+                    setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not close the editor."),
                   );
                 }}
               />

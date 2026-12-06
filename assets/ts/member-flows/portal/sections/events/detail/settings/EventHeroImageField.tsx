@@ -13,6 +13,7 @@ import { TextInput } from "../../../../../../ui/TextControl";
 import { PictureTile } from "../../../../../../components/PictureTile";
 import type { FieldPresentation } from "../../../../../../hooks/useContractForm";
 import { IMAGE_UPLOAD_ALLOWED_MIME_TYPES } from "../../../../../../../shared/schemas/images";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 export function EventHeroImageField({
   file,
@@ -55,7 +56,7 @@ export function EventHeroImageField({
         onFileChange(new File([cropped], "event-header.jpg", { type: "image/jpeg" }));
     } catch (error) {
       if (attempt === selection.current)
-        toast(error instanceof Error ? error.message : "Could not crop the image.", "error");
+        toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not crop the image.", "error");
     }
   }
   const [source, setSource] = useState<"upload" | "address">("upload");

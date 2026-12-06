@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgendaSnapshot } from "../../../../../../../shared/schemas/event-agenda";
 import { saveAcceptedProposalAt } from "./accepted-proposal-placement";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 export const acceptedProposalDragType = "application/x-pkic-accepted-proposal";
 export function useAcceptedProposalPlacement(
   scope: string,
@@ -45,7 +46,7 @@ export function useAcceptedProposalPlacement(
       options.onSaved(result.agenda);
       setSelected(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not place the accepted proposal.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not place the accepted proposal.");
     } finally {
       pending.current = false;
       setBusy(false);
@@ -66,7 +67,7 @@ export function useAcceptedProposalPlacement(
     place,
     placeFromEvent: (startAt: string, roomId: string) => {
       void place(startAt, roomId).catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : "Could not place the accepted proposal.");
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not place the accepted proposal.");
       });
     },
   };

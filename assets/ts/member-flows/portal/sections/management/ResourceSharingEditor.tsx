@@ -28,6 +28,7 @@ import { Select } from "../../../../ui/TextControl";
 import { ServerSearchSelect } from "../../../../components/ServerSearchSelect";
 import { postJson, deleteJson } from "../../../../shared/api-client";
 import { managedGroupCatalog } from "./catalog";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 type ResourceSharingKind = "event" | "formPlacement" | "vote" | "mailingList";
 
@@ -125,7 +126,7 @@ export function ResourceSharingEditor({
       setSaved(true);
       await tableActions.current?.reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to add the sharing grant.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Unable to add the sharing grant.");
     } finally {
       setSaving(false);
     }
@@ -151,7 +152,7 @@ export function ResourceSharingEditor({
       );
       await tableActions.current?.reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to revoke the sharing grant.");
+      setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Unable to revoke the sharing grant.");
     }
   }
 
@@ -167,7 +168,7 @@ export function ResourceSharingEditor({
           aria-label={`Share this ${resourceLabel}`}
           onSubmit={(event) => {
             void addGrant(event).catch((error: unknown) =>
-              setError(error instanceof Error ? error.message : "Could not share this resource."),
+              setError(error instanceof Error ? friendlyErrorMessage(error) : "Could not share this resource."),
             );
           }}
         >

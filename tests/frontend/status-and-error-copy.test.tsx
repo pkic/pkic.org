@@ -4,7 +4,8 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sponsorshipEventsListResponseSchema } from "../../assets/shared/schemas/sponsorship-management";
 import { Badge, statusTone, statusLabel } from "../../assets/ts/components/Badge";
-import { ErrorAlert, friendlyErrorMessage } from "../../assets/ts/components/ErrorAlert";
+import { ErrorAlert } from "../../assets/ts/components/ErrorAlert";
+import { friendlyErrorMessage } from "../../assets/ts/shared/error-copy";
 import { useHashQueryParam } from "../../assets/ts/hooks/useHashQueryParam";
 import { usePortalHashLocation } from "../../assets/ts/member-flows/portal/hash-location";
 

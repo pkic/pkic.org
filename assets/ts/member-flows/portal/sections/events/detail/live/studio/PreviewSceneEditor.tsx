@@ -37,6 +37,7 @@ import { useSceneDraft, type SceneDraft, type SceneEndpoints } from "../../setti
 import { previewSceneOf } from "./SceneChoices";
 import { useHoldUnsavedScene } from "./useHoldUnsavedScene";
 import "./PreviewSceneEditor.css";
+import { friendlyErrorMessage } from "../../../../../../../shared/error-copy";
 
 /** Whether Preview is unlocked to edit its scene, in this browser; one Preview at a time across the studio. */
 export const previewSceneEditing = signal(false);
@@ -271,7 +272,7 @@ async function copyPreviewScene(slug: string, preview: LiveRoomState, onPreviewS
     previewSceneEditing.value = true;
     toast(`${name} is on Preview to edit.`, "success");
   } catch (error) {
-    toast(error instanceof Error ? error.message : "Could not copy the scene.", "error");
+    toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not copy the scene.", "error");
   }
 }
 

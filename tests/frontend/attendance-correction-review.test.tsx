@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { AttendanceCorrectionReview } from "../../assets/ts/member-flows/portal/sections/events/detail/agenda/AttendanceEvidence";
 import { postJson } from "../../assets/ts/shared/api-client";
 vi.mock("../../assets/ts/components/ApiDataTable", () => ({ ApiDataTable: () => null }));
-vi.mock("../../assets/ts/shared/api-client", () => ({ postJson: vi.fn(async () => ({})) }));
+vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
+  ...{ postJson: vi.fn(async () => ({})) },
+}));
 const observation = {
   id: "11111111-1111-4111-8111-111111111111",
   userId: "22222222-2222-4222-8222-222222222222",

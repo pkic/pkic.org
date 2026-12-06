@@ -58,6 +58,7 @@ import { SessionMove } from "./SessionMove";
 import { SessionSwap } from "./SessionSwap";
 import { RoomEditor } from "./RoomEditor";
 import "./AgendaEditor.css";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 const Locations = lazy(() => import("./AgendaLocations").then((module) => ({ default: module.AgendaLocations })));
 
 const SessionBookings = lazy(() =>
@@ -201,7 +202,7 @@ export function AgendaEditor({
       );
       setUndo(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to undo this edit");
+      setError(e instanceof Error ? friendlyErrorMessage(e) : "Unable to undo this edit");
       setSnapshot(null);
       setUndo(null);
       await source.reload();

@@ -17,7 +17,7 @@ import {
 } from "../../../shared/schemas/own-identity-profile";
 import { ApiClientError } from "../../shared/api-client";
 import { withOrganizationJobTitle } from "../../../shared/schemas/identity-job-title";
-import { friendlyErrorMessage } from "../ErrorAlert";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 import { Alert } from "../../ui/Alert";
 import { Button } from "../../ui/Button";
 import {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { rateLimitErrorDetailsSchema } from "../../shared/schemas/api-common";
 import { ApiClientError } from "../shared/api-client";
 import { useAsyncSubmission } from "./useAsyncSubmission";
+import { friendlyErrorMessage } from "../shared/error-copy";
 
 /**
  * A throttled request sent nothing and nothing failed, so the reader is told
@@ -48,7 +49,7 @@ export function useMagicLinkRequest(fallbackError: string, { resendCooldownSecon
     } catch (error) {
       const hint = magicLinkWaitHint(error);
       if (hint) setWaitHint(hint);
-      else submission.setError(error instanceof ApiClientError ? error.message : fallbackError);
+      else submission.setError(error instanceof ApiClientError ? friendlyErrorMessage(error) : fallbackError);
       return false;
     } finally {
       submission.finish();

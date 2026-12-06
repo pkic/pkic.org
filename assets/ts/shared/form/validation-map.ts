@@ -1,6 +1,7 @@
 import { applyFieldState, type FieldState } from "../../ui/field-state";
 import { ZodError } from "zod";
 import { ApiClientError } from "../api-client";
+import { friendlyErrorMessage } from "../error-copy";
 import { apiValidationErrorDetailsSchema } from "../../../shared/schemas/api-common";
 
 export interface ValidationState {
@@ -95,7 +96,7 @@ export function normalizeValidation(error: unknown): ValidationState {
   );
 
   return {
-    globalMessage: details?.formErrors?.[0] ?? error.message,
+    globalMessage: details?.formErrors?.[0] ?? friendlyErrorMessage(error),
     fields: flattened,
   };
 }

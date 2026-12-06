@@ -9,6 +9,7 @@ import { confirmAction } from "../../../../components/ConfirmDialog";
 import { toast } from "../../ui";
 import { ClassifierQuestions } from "./ClassifierQuestions";
 import type { ClassifierQuestionRow } from "./ClassifierQuestionTable";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 export interface ClassifierLayerNames {
   /** The scope below, as the From column names it: "All content", "PKIC-wide". */
@@ -60,7 +61,7 @@ export function LayeredClassifierQuestions({
   onSave: (patch: LayerPatch) => Promise<void>;
 }) {
   const inherited = new Set(below.map((question) => question.id));
-  const report = (error: unknown) => toast((error as Error).message, "error");
+  const report = (error: unknown) => toast(friendlyErrorMessage(error), "error");
 
   async function saveQuestion(question: ClassifierQuestion, replacing: string | null) {
     const others = layer.questions.filter((candidate) => candidate.id !== (replacing ?? question.id));

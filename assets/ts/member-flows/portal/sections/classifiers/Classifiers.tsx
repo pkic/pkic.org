@@ -36,6 +36,7 @@ import { ClassifierContext } from "./ClassifierContext";
 import { ClassifierQuestions } from "./ClassifierQuestions";
 import { ClassifierTrial } from "./ClassifierTrial";
 import { LayeredClassifierQuestions } from "./LayeredClassifierQuestions";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 const CLASSIFIERS_API = "/api/v1/classifiers";
 type Scope = ClassifierKind | typeof CLASSIFIER_SHARED_SCOPE;
@@ -109,7 +110,7 @@ function SharedSettings({
         canWrite={canWrite}
         onSave={saveQuestion}
         onRemove={(question) =>
-          void removeQuestion(question).catch((error: unknown) => toast((error as Error).message, "error"))
+          void removeQuestion(question).catch((error: unknown) => toast(friendlyErrorMessage(error), "error"))
         }
       />
     </>

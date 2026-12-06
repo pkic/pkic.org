@@ -25,6 +25,7 @@ import { NotFoundPanel } from "../components/NotFoundPanel";
 import { publicVoteGetResponseSchema, type PublicVoteGetResponse } from "../../shared/schemas/votes";
 
 import { VoteDetailView } from "../site/PublicVoteDetail";
+import { friendlyErrorMessage } from "../shared/error-copy";
 export { VoteDetailView } from "../site/PublicVoteDetail";
 type PublicVote = PublicVoteGetResponse["vote"];
 
@@ -45,7 +46,7 @@ export function VoteDetailPage({ apiBase, indexHref }: { apiBase: string; indexH
       .then((response) => setVote(response.vote))
       .catch((e) => {
         if (e instanceof ApiClientError && e.status === 404) setNotFound(true);
-        else setError((e as Error).message);
+        else setError(friendlyErrorMessage(e));
       });
   }, [apiBase]);
 

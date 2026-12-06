@@ -16,7 +16,7 @@ import {
   orderedForChoice,
   PERSONAL_IDENTITY_LABEL,
 } from "../../../shared/acting-identity-catalog";
-import { friendlyErrorMessage } from "../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 import { Alert } from "../../../ui/Alert";
 import { Avatar } from "../../../ui/Avatar";
 import { Button } from "../../../ui/Button";
@@ -56,7 +56,7 @@ function actingHeading(identity: ActingIdentityChoice): string {
 }
 
 function switchErrorMessage(cause: unknown): string {
-  return cause instanceof ApiClientError ? cause.message : SWITCH_FAILED;
+  return cause instanceof ApiClientError ? friendlyErrorMessage(cause) : SWITCH_FAILED;
 }
 
 /** Asked once after sign-in when a person holds several identities and this device remembers no choice. */

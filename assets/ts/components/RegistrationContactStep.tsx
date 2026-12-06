@@ -17,7 +17,7 @@ import {
   VerifiedOrganizationDetails,
   type VerifiedOrganizationController,
 } from "./identities/VerifiedOrganizationDetails";
-import { friendlyErrorMessage } from "./ErrorAlert";
+import { friendlyErrorMessage } from "../shared/error-copy";
 import { Alert } from "../ui/Alert";
 import { SignInCard } from "./sign-in/SignInCard";
 import { signInReturnPath } from "../shared/query-context";

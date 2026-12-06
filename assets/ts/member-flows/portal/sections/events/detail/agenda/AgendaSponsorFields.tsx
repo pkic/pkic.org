@@ -43,7 +43,7 @@ export function AgendaSponsorFields({
           />
         )}
       </Field>
-      {listing.error && <ErrorAlert error={listing.error.message} />}
+      {listing.error && <ErrorAlert error={listing.error} />}
       <Field
         label="Sponsors"
         help="Choose existing event sponsors whose logos should appear with this break. Use Ctrl or Command to select several."

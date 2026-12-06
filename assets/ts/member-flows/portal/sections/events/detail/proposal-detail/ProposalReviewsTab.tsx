@@ -8,6 +8,7 @@ import {
   type ProposalReviewSummary,
 } from "../../../../../../../shared/schemas/proposal-reviews";
 import { proposalResourcePath } from "./proposal-api";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 interface ProposalReviewsTabProps {
   proposalId: string;
@@ -60,7 +61,7 @@ export function ProposalReviewsTab({
         return result.review;
       }}
       onSaved={onSaved}
-      onError={(error) => toast((error as Error).message, "error")}
+      onError={(error) => toast(friendlyErrorMessage(error), "error")}
     />
   );
 }

@@ -44,6 +44,7 @@ import { AttendeeParticipationSections } from "../events/detail/registration-det
 import { ButtonLink } from "../../../../ui/Button";
 import { portalSession } from "../../state";
 import { portalHasGlobalPermission } from "../../shell/portal-navigation";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** The source vocabulary in product words. */
 const SOURCE_LABELS: Record<string, string> = {
@@ -140,7 +141,7 @@ export function GroupEventRegistrationRecord({
       await patchJson(registrationEndpoint, { action: "cancel" }, eventRegistrationManagerUpdateResponseSchema);
       await reloadAfter("Registration cancelled; the attendee was notified.");
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }
@@ -156,7 +157,7 @@ export function GroupEventRegistrationRecord({
       );
       toast("Registration email queued", "success");
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }
@@ -173,7 +174,7 @@ export function GroupEventRegistrationRecord({
       );
       window.open(manageUrl, "_blank", "noopener");
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }

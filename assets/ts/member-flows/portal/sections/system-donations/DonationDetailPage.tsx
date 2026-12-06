@@ -23,6 +23,7 @@ import {
 // reached through a component, so this module pulls their stylesheet into its
 // own chunk. Without the import the record renders unstyled.
 import "../../../../ui/Content.css";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /**
  * One term and its value inside the record's `pk-datalist`.
@@ -82,7 +83,7 @@ function DonationDetailView({ donationId, canSync }: { donationId: string; canSy
       else toast(result?.error ?? "Sync failed.", "error");
       await reload();
     } catch (e) {
-      toast((e as Error).message, "error");
+      toast(friendlyErrorMessage(e), "error");
     } finally {
       setSyncing(false);
     }
@@ -132,7 +133,7 @@ function DonationDetailView({ donationId, canSync }: { donationId: string; canSy
                 disabled={syncing}
                 onClick={() => {
                   void handleSync(d.checkout_session_id).catch((error: unknown) =>
-                    toast(error instanceof Error ? error.message : "Could not sync donation.", "error"),
+                    toast(error instanceof Error ? friendlyErrorMessage(error) : "Could not sync donation.", "error"),
                   );
                 }}
               >

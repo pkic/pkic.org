@@ -2,6 +2,7 @@ import { successResponseSchema } from "../../../../../shared/schemas/api-common"
 import { confirmAction } from "../../../../components/ConfirmDialog";
 import { ApiClientError, deleteJson } from "../../../../shared/api-client";
 import { toast } from "../../ui";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
 /** One correction command for current and former representation rows. */
 export async function removeIncorrectRepresentation(
@@ -33,7 +34,7 @@ export async function removeIncorrectRepresentation(
       onCorrect();
       return;
     }
-    toast(cause instanceof Error ? cause.message : "Could not remove the representation.", "error");
+    toast(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not remove the representation.", "error");
   } finally {
     onBusy(false);
   }

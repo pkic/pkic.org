@@ -23,6 +23,7 @@ import { Select, TextInput } from "../../../../../ui/TextControl";
 import { UserPicker, type PickedUser } from "../../../../../components/UserPicker";
 import { toast } from "../../../ui";
 import { MarkdownEditor } from "../../../../../components/markdown-editor/MarkdownInput";
+import { friendlyErrorMessage } from "../../../../../shared/error-copy";
 
 /** The tiers on offer, plus whatever this sponsorship already holds. */
 function tierOptions(catalog: readonly string[], current: string | null): readonly string[] {
@@ -79,7 +80,7 @@ export function SponsorshipRecordForm({
       toast("Saved", "success");
       await onSaved();
     } catch (error) {
-      toast((error as Error).message, "error");
+      toast(friendlyErrorMessage(error), "error");
     } finally {
       setBusy(false);
     }

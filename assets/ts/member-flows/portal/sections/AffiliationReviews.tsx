@@ -28,6 +28,7 @@ import { DescriptionList } from "../../../ui/DescriptionList";
 import { PageHeader } from "../../../ui/PageHeader";
 import { Panel, PanelBody, PanelHeader } from "../../../ui/Panel";
 import { fmt, toast } from "../ui";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 const API_BASE = "/api/v1/identities/reviews";
 const GROUPS_API = `${API_BASE}/groups`;
@@ -145,7 +146,7 @@ function GroupDetail({
       );
       toast(`${formatNumber(result.decided)} ${result.decided === 1 ? "review" : "reviews"} dismissed`, "success");
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(friendlyErrorMessage(caught));
     } finally {
       setBusy(false);
       await changed();

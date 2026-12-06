@@ -21,6 +21,7 @@ import { isAuthed, portalSession } from "../../../../state";
 import type { PortalSession } from "../../../../types";
 import { useSessionExpiry } from "../../../../use-session-expiry";
 import type { z } from "zod";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 /** Route and session changes discard the private artifact; metadata never restores it. */
 export function BadgeCredentialPrint(props: {
@@ -135,7 +136,8 @@ function SessionBadgePrint({
         throw new Error("The print document changed. Prepare it again.");
       setArtifact({ owner: request, print: result, printing, body });
     } catch (cause) {
-      if (current()) setError(cause instanceof Error ? cause.message : "Could not prepare this badge for printing.");
+      if (current())
+        setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not prepare this badge for printing.");
     } finally {
       if (running.current === request) running.current = null;
       if (current()) setBusy(false);
@@ -150,7 +152,7 @@ function SessionBadgePrint({
       return true;
     } catch (cause) {
       setArtifact(null);
-      if (current()) setError(cause instanceof Error ? cause.message : "Could not check this badge.");
+      if (current()) setError(cause instanceof Error ? friendlyErrorMessage(cause) : "Could not check this badge.");
       return false;
     }
   }

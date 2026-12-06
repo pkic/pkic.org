@@ -153,6 +153,18 @@ describe("public sponsor wall", () => {
     expect(root.querySelector("[class*='text-danger']")).toBeNull();
   });
 
+  it("states a server failure in words rather than the server's own message", async () => {
+    const root = mountShell("level");
+    installApi(() => json({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } }, 500));
+
+    await boot();
+
+    const alert = root.querySelector("[role='alert']");
+    expect(alert?.textContent).toContain("Sponsors could not be loaded");
+    expect(alert?.textContent).toContain("Something went wrong on our side");
+    expect(alert?.textContent).not.toContain("Internal server error");
+  });
+
   it("renders nothing at all when a tier query comes back empty", async () => {
     const root = mountShell("level");
     installApi(() => json({ groups: [], page: { limit: 200, offset: 0, total: 0, count: 0, hasMore: false } }));

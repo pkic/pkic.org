@@ -29,6 +29,7 @@ import {
   organizationContentReviewCreateSchema,
   organizationContentReviewCreateResponseSchema,
 } from "../../../../shared/schemas/organization-self-service";
+import { friendlyErrorMessage } from "../../../shared/error-copy";
 
 /** The text the classifier reads: the slogan, the description and the long page. */
 function checkedTextOf(body: { slogan?: string | null; description?: string | null; contentMarkdown?: string | null }) {
@@ -64,7 +65,7 @@ function PendingSubmission({
       toast("Submission withdrawn", "success");
       await onWithdrawn();
     } catch (e) {
-      toast(e instanceof ApiClientError ? e.message : "Could not withdraw.", "error");
+      toast(e instanceof ApiClientError ? friendlyErrorMessage(e) : "Could not withdraw.", "error");
     } finally {
       setBusy(false);
     }

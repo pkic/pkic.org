@@ -36,6 +36,7 @@ import { proposalResourcePath } from "./proposal-api";
 // component, so this module has to pull its stylesheet into its own chunk.
 import "../../../../../../ui/Content.css";
 import { MarkdownEditor } from "../../../../../../components/markdown-editor/MarkdownInput";
+import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 
 function formatBytes(bytes: number | null): string {
   if (bytes == null) return "—";
@@ -141,7 +142,7 @@ function PresentationVersions({
       setUploadView(false);
       onChanged?.();
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(friendlyErrorMessage(caught));
     } finally {
       setUploading(false);
     }
@@ -190,7 +191,7 @@ function PresentationVersions({
       await tableRef.current?.reload();
       onChanged?.();
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(friendlyErrorMessage(caught));
     } finally {
       setDeletingId(null);
     }
@@ -212,7 +213,7 @@ function PresentationVersions({
         disabled={uploading}
         onChange={(event) => {
           void handlePresentationUpload(event).catch((error: unknown) =>
-            setError(error instanceof Error ? error.message : "Presentation upload failed."),
+            setError(error instanceof Error ? friendlyErrorMessage(error) : "Presentation upload failed."),
           );
         }}
       />

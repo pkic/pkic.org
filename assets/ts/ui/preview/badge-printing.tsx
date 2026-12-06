@@ -12,6 +12,7 @@ import { BADGE_LABEL_PRINTING_CONTEXT } from "../../../shared/badge-label-policy
 import { BadgePrintPreview } from "../../components/event-badges/BadgePrintPreview";
 import { Alert } from "../Alert";
 import type { PreviewSection } from "./PreviewShell";
+import { friendlyErrorMessage } from "../../shared/error-copy";
 
 const group = { key: "lead", source: "event" as const, tierName: "Diamond" };
 const sampleBranding = {
@@ -58,7 +59,11 @@ function BadgeExample() {
       })
       .catch((cause: unknown) => {
         if (active)
-          setError(cause instanceof Error ? cause.message : "Could not load the badge preview. Reload to try again.");
+          setError(
+            cause instanceof Error
+              ? friendlyErrorMessage(cause)
+              : "Could not load the badge preview. Reload to try again.",
+          );
       });
     return () => {
       active = false;

@@ -10,7 +10,7 @@ import {
   type MembershipCategoryCatalogEntry,
 } from "../../../../../shared/schemas/membership-categories";
 import { statusLabel } from "../../../../components/Badge";
-import { friendlyErrorMessage } from "../../../../components/ErrorAlert";
+import { friendlyErrorMessage } from "../../../../shared/error-copy";
 import { Spinner } from "../../../../components/Spinner";
 import { useContractForm } from "../../../../hooks/useContractForm";
 import { getJson, patchJson } from "../../../../shared/api-client";
@@ -73,7 +73,7 @@ export function MemberEditForm({
         setStatus(found.status);
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setLoadError((cause as Error).message);
+        if (!cancelled) setLoadError(friendlyErrorMessage(cause));
       });
     return () => {
       cancelled = true;

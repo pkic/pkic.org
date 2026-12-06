@@ -157,4 +157,13 @@ describe("handleError", () => {
     expect(consoleError).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });
+
+  it("logs a crash with the request ID the reader is shown as a reference", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    handleError(new Error("boom"), "3f2a9c1b-0000-4000-8000-000000000001");
+
+    expect(consoleError.mock.calls[0]?.[0]).toContain("3f2a9c1b-0000-4000-8000-000000000001");
+    consoleError.mockRestore();
+  });
 });
