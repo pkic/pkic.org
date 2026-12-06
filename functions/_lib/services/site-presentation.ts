@@ -56,12 +56,11 @@ export function createSitePresentation<TDocument extends SitePresentationDocumen
   });
 
   const parameterSource = (document: TDocument, key: string): TDocument =>
-    ancestors(document)
-      .reverse()
-      .find(
-        (candidate) =>
-          Object.hasOwn(candidate.data.params ?? {}, key) || Object.hasOwn(candidate.data.cascade?.params ?? {}, key),
-      ) ?? document;
+    Object.hasOwn(document.data.params ?? {}, key)
+      ? document
+      : (ancestors(document)
+          .reverse()
+          .find((candidate) => Object.hasOwn(candidate.data.cascade?.params ?? {}, key)) ?? document);
 
   const rawDescriptionFor = (document: TDocument): string | undefined => {
     const description =
@@ -199,13 +198,25 @@ export function createSitePresentation<TDocument extends SitePresentationDocumen
 
   const socialCardFor = (document: TDocument) => {
     const params = paramsFor(document);
-    const image = params.socialCardImage ?? document.data.socialCardImage;
+    const imageParam = params.socialCardImage;
+    const backgroundParam = params.socialCardBackgroundImage;
+    const image = imageParam ?? document.data.socialCardImage;
+    const background = backgroundParam ?? document.data.socialCardBackgroundImage;
     const variant =
       params.eventType === "webinar" || document.data.eventType === "webinar" ? ("webinar" as const) : undefined;
     return {
       variant,
       imageSrc:
-        typeof image === "string" ? contentAssetUrl(parameterSource(document, "socialCardImage"), image) : undefined,
+        typeof image === "string"
+          ? contentAssetUrl(imageParam == null ? document : parameterSource(document, "socialCardImage"), image)
+          : undefined,
+      backgroundSrc:
+        typeof background === "string"
+          ? contentAssetUrl(
+              backgroundParam == null ? document : parameterSource(document, "socialCardBackgroundImage"),
+              background,
+            )
+          : undefined,
       imageRound: false,
       sponsorSlug: typeof params.sponsor === "string" ? params.sponsor : undefined,
     };

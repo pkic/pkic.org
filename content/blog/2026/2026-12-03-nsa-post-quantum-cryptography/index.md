@@ -1,12 +1,18 @@
 ---
 title: "NSA Says Move to Post-Quantum Cryptography Now: What It Means for PKI"
-summary: "The NSA has told owners, operators and vendors of National Security Systems to move to post-quantum cryptography now. Two of its six immediate actions are PKI work."
+summary: "NSA urges immediate PQC migration for National Security Systems; two of its six actions are PKI work."
 authors:
 - Chris Bailey
 date: 2026-12-03T08:00:00.000Z
 keywords: [pqc, post-quantum cryptography, nsa, cnsa 2.0, ncsc, pki, certificate authority, code signing]
 tags: [PQC, NSA, NCSC, PKI, Conference]
+params:
+  heroImage: nsa-pqc-alert-hero.png
+  heroImageCredit: Illustration adapted from NSA advisory graphic
+  socialCardBackgroundImage: nsa-pqc-social-background.png
 ---
+
+{{< figure src="nsa-immediate-actions-pqc.png" alt="NSA Releases: Immediate Actions to Push Toward Post-Quantum Cybersecurity Advisory" title="NSA graphic for its December 2, 2026 cybersecurity advisory. Image: National Security Agency." link="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/" width="1920" height="1080" >}}
 
 On 2nd December, at the close of day two of our Post-Quantum Cryptography Conference in Amsterdam, the US National Security Agency issued a directive to owners, operators and vendors of National Security systems to immediately begin the process of transitioning to post-quantum cryptography. Two of the six immediate actions they list are PKI work. We changed the agenda for Thursday overnight to put that advisory on the main stage with the people who were already in the building.
 
