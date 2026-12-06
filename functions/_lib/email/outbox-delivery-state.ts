@@ -8,7 +8,7 @@ import { parseJsonSafe, stringifyJson } from "../utils/json";
 import { nowIso } from "../utils/time";
 import { SENT_ATTACHMENT_NAMES_KEY } from "./attachments";
 import { canSwitchEmailProvider, type EmailDeliveryProvider, type EmailProviderFallback } from "./delivery-provider";
-import { EMAIL_OUTBOX_EXPIRED_LEASE_QUERY } from "./outbox-delivery-queries";
+import { EMAIL_OUTBOX_EXPIRED_LEASE_QUERY, EMAIL_OUTBOX_FALLBACK_AFTER_UNKNOWN } from "./outbox-delivery-queries";
 
 import { OUTBOX_SUPPRESSED_RECIPIENTS_SQL } from "./recipient-suppressions";
 
@@ -202,7 +202,7 @@ export async function markOutboxDeliveryUnknown(
      SET attempts = ?, status = 'delivery_unknown', template_version = ?,
          provider_message_id = COALESCE(?, provider_message_id), last_error = ?,
          processing_token = NULL, lease_expires_at = NULL, updated_at = ?,
-         provider_fallback = CASE WHEN provider_fallback = 'available' THEN NULL ELSE provider_fallback END
+         provider_fallback = ${EMAIL_OUTBOX_FALLBACK_AFTER_UNKNOWN}
      WHERE id = ? AND status = 'sending' AND processing_token = ?`,
     [
       row.attempts + 1,

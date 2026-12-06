@@ -12,6 +12,8 @@ export function emailOutboxDueSql(excludeInFlight = false) {
 }
 export const EMAIL_OUTBOX_DUE_QUERY = emailOutboxDueSql();
 
+export const EMAIL_OUTBOX_FALLBACK_AFTER_UNKNOWN = "CASE WHEN provider_fallback = 'used' THEN 'used' END";
+
 export const EMAIL_OUTBOX_EXPIRED_LEASE_QUERY = `
   UPDATE email_outbox
      SET status = 'delivery_unknown', attempts = attempts + 1,
@@ -19,7 +21,8 @@ export const EMAIL_OUTBOX_EXPIRED_LEASE_QUERY = `
            WHEN 'cloudflare' THEN 'CLOUDFLARE_DELIVERY_UNKNOWN'
            ELSE 'SENDGRID_DELIVERY_UNKNOWN'
          END || ': Send interrupted before its delivery outcome was persisted',
-         processing_token = NULL, lease_expires_at = NULL, updated_at = ?
+         processing_token = NULL, lease_expires_at = NULL, updated_at = ?,
+         provider_fallback = ${EMAIL_OUTBOX_FALLBACK_AFTER_UNKNOWN}
    WHERE id IN (
      SELECT id
        FROM email_outbox INDEXED BY idx_email_outbox_expired_lease
