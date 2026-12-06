@@ -158,6 +158,22 @@ it("puts actual media actions before the abstract with no duplicate bottom actio
   );
   expect(dialog.querySelector("details, summary")).toBeNull();
 });
+it("links the session details to the session's own page and shares that page, not the agenda", async () => {
+  const root = mount(days());
+  const actions = root.querySelector('[data-agenda-occurrence="first"] dialog.session-modal .session-modal__actions')!;
+  expect(actions.querySelector("a[href='/events/example/sessions/first/']")?.textContent).toBe("Open session page");
+  const share = actions.querySelector<HTMLElement>("[data-share-action]")!;
+  expect(share.dataset.shareUrl).toBe("/events/example/sessions/first/");
+  const { startShareActions } = await import("../../assets/ts/ui/share-action-hosts");
+  startShareActions(root);
+  share.querySelector("button")!.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const linkedin = [...document.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === "LinkedIn",
+  );
+  expect(linkedin?.href).toContain(encodeURIComponent(`${location.origin}/events/example/sessions/first/`));
+});
+
 it("derives upcoming/live strips from the existing timer and refuses unknown ends and breaks", () => {
   vi.useFakeTimers();
   vi.setSystemTime("2026-12-01T08:44:00.000Z");

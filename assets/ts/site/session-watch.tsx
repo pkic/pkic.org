@@ -1,10 +1,9 @@
 /**
  * The session page's behavior, loaded only when the page is a session page:
- * the player starts on the reader's press, the Share control becomes
- * interactive, and each slide deck is drawn page by page.
+ * the player starts on the reader's press, and each slide deck is drawn page
+ * by page. Its Share control starts with every other one (share-action-hosts).
  */
 import { render } from "preact";
-import { ShareAction } from "../ui/ShareAction";
 
 function startPlayers(root: ParentNode) {
   for (const player of root.querySelectorAll<HTMLElement>("[data-session-player]")) {
@@ -21,15 +20,6 @@ function startPlayers(root: ParentNode) {
       player.replaceChildren(frame);
       frame.focus();
     });
-  }
-}
-
-function startShareActions(root: ParentNode) {
-  for (const host of root.querySelectorAll<HTMLElement>("[data-share-action]")) {
-    const { shareUrl, shareText } = host.dataset;
-    if (!shareUrl || !shareText) continue;
-    host.replaceChildren();
-    render(<ShareAction url={shareUrl} text={shareText} />, host);
   }
 }
 
@@ -55,6 +45,5 @@ async function startSlideViewers(root: ParentNode) {
 
 export function initializeSessionWatch(root: ParentNode = document) {
   startPlayers(root);
-  startShareActions(root);
   void startSlideViewers(root);
 }

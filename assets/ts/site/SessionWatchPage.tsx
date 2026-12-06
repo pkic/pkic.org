@@ -15,7 +15,7 @@ import { ExternalLink } from "../ui/ExternalLink";
 import { Markdown } from "../ui/Markdown";
 import { IconDownload } from "../ui/MediaIcons";
 import { NEW_TAB_ATTRIBUTES } from "../ui/new-tab";
-import { ShareAction } from "../ui/ShareAction";
+import { ShareActionHost } from "../ui/ShareAction";
 import { AgendaSpeakerCredit } from "./AgendaSpeaker";
 import { SessionCardGrid } from "./SessionCard";
 import "../ui/Kicker.css";
@@ -127,9 +127,7 @@ export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
         {media.slides ? (
           <SlidesButton href={media.slides.href} previewable={media.slides.previewable} variant="primary" />
         ) : null}
-        <span data-share-action data-share-url={view.share.url} data-share-text={view.share.text}>
-          <ShareAction url={view.share.url} text={view.share.text} />
-        </span>
+        <ShareActionHost url={view.share.url} text={view.share.text} />
         {media.recording?.kind === "youtube" ? (
           <ExternalLink class="pk-session-watch__elsewhere" href={media.recording.watchUrl}>
             Watch on YouTube

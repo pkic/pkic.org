@@ -3,6 +3,7 @@ import { ButtonLink } from "../ui/Button";
 import { IconDownload, IconRemote, IconVideo } from "../ui/MediaIcons";
 import { AgendaParticipationControls, type AgendaPersonalSession } from "./AgendaParticipationControls";
 import { ExternalLink } from "../ui/ExternalLink";
+import { ShareActionHost } from "../ui/ShareAction";
 
 /**
  * Only actual published capabilities or authenticated portal intent become actions. In the session
@@ -32,7 +33,10 @@ export function AgendaSessionActions({
   /** Portal-only viewer marks; public and organizer agendas omit it. */
   personal?: AgendaPersonalSession;
 }) {
-  if (detail && !(recordingUrl || session.youtube || session.presentationUrl || onlineAccessUrl)) return null;
+  // The session's own page: the address people share, so Share sends them there rather than to the agenda.
+  const sessionPage = !editor ? session.sessionUrl : undefined;
+  if (detail && !(recordingUrl || session.youtube || session.presentationUrl || onlineAccessUrl || sessionPage))
+    return null;
   if (detail)
     return (
       <>
@@ -62,6 +66,12 @@ export function AgendaSessionActions({
               Join online
             </ButtonLink>
           )}
+          {sessionPage ? (
+            <>
+              <ButtonLink href={sessionPage}>Open session page</ButtonLink>
+              <ShareActionHost url={sessionPage} text={session.title} />
+            </>
+          ) : null}
         </div>
       </>
     );

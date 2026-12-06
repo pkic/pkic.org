@@ -50,7 +50,12 @@ async function start(): Promise<void> {
     // Working-group section nav: its disclosures and the page side menu.
     whenPresent("#wgSectionNav, .wg-sidebar", () => import("../js/wg-nav.js")),
     whenPresent("[data-countdown]", () => import("../js/modules/event-countdown.js")),
-    // A session page: its player, Share control and slide decks.
+    // Share controls on the session page and in the agenda's session details.
+    whenPresent("[data-share-action]", async () => {
+      const { startShareActions } = await import("./ui/share-action-hosts");
+      startShareActions();
+    }),
+    // A session page: its player and slide decks.
     whenPresent("[data-session-watch]", async () => {
       const { initializeSessionWatch } = await import("./site/session-watch");
       initializeSessionWatch();

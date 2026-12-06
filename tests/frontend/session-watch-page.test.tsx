@@ -8,7 +8,7 @@
 import { render } from "preact";
 import { renderToStringAsync } from "preact-render-to-string";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionWatchMedia } from "../../assets/shared/session-watch-media";
 import type { SessionWatchPageView } from "../../assets/shared/session-watch-page";
 import { socialShareLinks } from "../../assets/shared/social-share";
@@ -37,6 +37,16 @@ const slides = (url: string) =>
   ({ ...released, id: "deck", kind: "presentation", title: "Slides", url }) as Parameters<
     typeof sessionWatchMedia
   >[0][number];
+
+// Slide decks wait off screen until they come into view; jsdom has no IntersectionObserver.
+vi.stubGlobal(
+  "IntersectionObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -162,6 +172,15 @@ describe("session page", () => {
   });
 
   it("loads the player only when the reader presses play", async () => {
+    // The slides wait off screen; jsdom has no IntersectionObserver.
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const host = document.createElement("div");
     document.body.append(host);
     host.innerHTML = await renderToStringAsync(<SessionWatchPage view={view} />);

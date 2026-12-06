@@ -18,7 +18,7 @@ import { Menu, type MenuItem } from "./Menu";
 import "./ShareAction.css";
 
 export interface ShareActionProps {
-  /** The page's canonical address. */
+  /** The page's canonical address; a site path is resolved against the current page in the browser. */
   url: string;
   /** The suggested post: what is being shared, such as the session title and its event. */
   text: string;
@@ -66,7 +66,12 @@ function nativeShareAvailable(): boolean {
   );
 }
 
-export function ShareAction({ url, text }: ShareActionProps) {
+function absolute(url: string): string {
+  return typeof location === "undefined" ? url : new URL(url, location.href).href;
+}
+
+export function ShareAction({ url: address, text }: ShareActionProps) {
+  const url = absolute(address);
   const [status, setStatus] = useState("");
   const [native, setNative] = useState(false);
   const clear = useRef<ReturnType<typeof setTimeout>>();
@@ -128,6 +133,18 @@ export function ShareAction({ url, text }: ShareActionProps) {
       <span class="pk-share-action__status" role="status">
         {status}
       </span>
+    </span>
+  );
+}
+
+/**
+ * ShareAction on a server-rendered page: the markup works as is, and
+ * `startShareActions` (share-action-hosts.tsx) makes it interactive.
+ */
+export function ShareActionHost({ url, text }: ShareActionProps) {
+  return (
+    <span data-share-action data-share-url={url} data-share-text={text}>
+      <ShareAction url={url} text={text} />
     </span>
   );
 }
