@@ -15,8 +15,9 @@ export async function getStaticPaths() {
   return Promise.all(publishedPersonPages(publication).map(async (person) => {
     const profile = publishedPersonProfile(publication, person);
     const groups = [...new Set(profile.groups.map((group) => group.groupName))];
+    const events = [...new Set(profile.talks.map((talk) => talk.eventName))];
     const contributions = [
-      profile.events.length ? `spoke at ${profile.events.map((event) => event.eventName).join(", ")}` : "",
+      events.length ? `spoke at ${events.join(", ")}` : "",
       groups.length ? `contributes to ${groups.join(", ")}` : "",
     ].filter(Boolean).join("; ");
     const pageInputs = await publicationPageInputs({ route: person.route,
@@ -29,7 +30,7 @@ export async function getStaticPaths() {
         ...(profile.imageSrc ? [{ source: profile.imageSrc, portrait: true }] : []),
         ...[...new Set([
           ...profile.identities.flatMap((identity) => identity.organization?.logoSrc ? [identity.organization.logoSrc] : []),
-          ...profile.events.flatMap((event) => event.sessions.flatMap((session) => affiliationLogoSources(session.affiliations))),
+          ...profile.talks.flatMap((talk) => affiliationLogoSources(talk.affiliations)),
         ])].map((source) => ({ source, portrait: true })),
       ],
     });
@@ -43,7 +44,7 @@ const { profile, pageInputs } = Astro.props;
 ---
 <PublicPage title={pageInputs.title} pageInputs={pageInputs}>
   <div class="pk-section pk-container" data-pagefind-body>
-    {profile.events.length ? <Breadcrumb items={[{ label: "Session archive", href: "/sessions/" }, { label: profile.name }]} /> : null}
+    {profile.talks.length ? <Breadcrumb items={[{ label: "Session archive", href: "/sessions/" }, { label: profile.name }]} /> : null}
     <ProfileShowcase profile={profile} mode="public" />
   </div>
 </PublicPage>
