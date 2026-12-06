@@ -325,7 +325,6 @@ function homeContent(language: SiteContentLanguage = "en"): SiteHomeContent {
       .map((link) => ({ href: link.url!, label: link.text!, primary: link.primary })),
     recentPosts: posts.slice(0, 3).map(listingItem),
     upcomingEvent: upcomingEvent ? { ...listingItem(upcomingEvent), date: eventDate(upcomingEvent) } : undefined,
-    upcomingEventCount: upcomingEvents.length,
     workingGroups: workingGroups.map(listingItem),
   };
 }

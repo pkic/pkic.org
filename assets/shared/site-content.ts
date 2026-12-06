@@ -137,8 +137,6 @@ export interface SiteHomeContent {
   memberCount?: number;
   recentPosts: SiteListingItem[];
   upcomingEvent?: SiteListingItem;
-  /** How many events are still to come, which the hero counts down from. */
-  upcomingEventCount?: number;
   workingGroups: SiteListingItem[];
 }
 

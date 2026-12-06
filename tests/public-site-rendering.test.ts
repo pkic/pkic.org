@@ -319,7 +319,8 @@ describe("Vite public-site rendering", () => {
     expect(html).toContain('id="pkic-members-mega"');
     expect(html).toContain('id="pkicSearchPanel"');
     expect(html).toContain("pkic-home-hero");
-    expect(html).toContain("pkic-hero-post-card");
+    expect(html).toContain("pkic-home-updates");
+    expect(html).toContain("pkic-home-figures");
     expect(html).toContain("pkic-wg-spotlight");
     expect(html).toContain("pkic-wg-spotlight--pkimm");
     expect(html).toContain("pkic-wg-spotlight-icon");
