@@ -479,9 +479,9 @@ export const constants = {
   "grad-brand": `linear-gradient(135deg, ${palette.green} 0%, ${palette.blue} 50%, ${palette.orange} 100%)`,
   // A video poster or talk thumbnail with no picture of its own: near black in both themes, as a player is,
   // lit by a soft wash of the brand's green and blue.
-  "media-ground": "#111413",
-  "media-glow": `radial-gradient(60% 80% at 92% 100%, color-mix(in srgb, ${palette.blue} 40%, transparent), transparent 70%), radial-gradient(55% 65% at 5% 0%, color-mix(in srgb, ${palette.green} 42%, transparent), transparent 70%)`,
-  "on-media": "#ffffff",
+  "public-media-ground": "#111413",
+  "public-media-glow": `radial-gradient(60% 80% at 92% 100%, color-mix(in srgb, ${palette.blue} 40%, transparent), transparent 70%), radial-gradient(55% 65% at 5% 0%, color-mix(in srgb, ${palette.green} 42%, transparent), transparent 70%)`,
+  "public-on-media": "#ffffff",
   "tour-highlight": palette.blue,
   ...scannerTokens,
   stripe: `linear-gradient(90deg, ${palette.green} 0%, ${palette.blue} 50%, ${palette.orange} 100%)`,

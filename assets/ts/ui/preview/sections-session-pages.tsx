@@ -2,6 +2,7 @@
  * Session pages and the person page that lists a speaker's talks, in each
  * state a session can be in: recording and slides, slides only, neither yet.
  */
+import "../../../design/tokens.public.generated.css";
 import { useEffect, useRef } from "preact/hooks";
 import type { SessionWatchMedia } from "../../../shared/session-watch-media";
 import type { SessionCardContent, SessionWatchPageView } from "../../../shared/session-watch-page";

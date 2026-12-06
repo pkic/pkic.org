@@ -63,7 +63,7 @@
     justify-content: center;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    background: var(--pk-media-glow), var(--pk-media-ground);
+    background: var(--pk-public-media-glow), var(--pk-public-media-ground);
     border-radius: var(--pk-radius-lg);
   }
 
@@ -81,7 +81,7 @@
 
   .pk-session-player video {
     object-fit: contain;
-    background: var(--pk-media-ground);
+    background: var(--pk-public-media-ground);
   }
 
   .pk-session-player__play {
@@ -91,8 +91,8 @@
     justify-content: center;
     inline-size: 4.5rem;
     block-size: 4.5rem;
-    color: var(--pk-media-ground);
-    background: var(--pk-on-media);
+    color: var(--pk-public-media-ground);
+    background: var(--pk-public-on-media);
     border-radius: 50%;
     box-shadow: var(--pk-shadow-2);
     transition: transform var(--pk-dur-fast) var(--pk-ease);
