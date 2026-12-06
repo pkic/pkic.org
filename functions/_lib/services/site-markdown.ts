@@ -35,7 +35,6 @@ export interface FrontMatter {
   heroLinks?: Array<{ primary?: boolean; text?: string; url?: string }>;
   heroTitle?: string;
   socialCardImage?: string;
-  socialCardBackgroundImage?: string;
   color?: string;
   deliverables?: Array<{ description?: string; menuTitle?: string; status?: string; title?: string; url?: string }>;
   fullwidth?: boolean;

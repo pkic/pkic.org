@@ -7,7 +7,8 @@ date: 2026-12-03T08:00:00.000Z
 keywords: [pqc, post-quantum cryptography, nsa, cnsa 2.0, ncsc, pki, certificate authority, code signing]
 tags: [PQC, NSA, NCSC, PKI, Conference]
 params:
-  socialCardBackgroundImage: nsa-pqc-alert-background.png
+  heroImage: nsa-pqc-alert-hero.png
+  heroImageCredit: Illustration adapted from NSA advisory graphic
 ---
 
 {{< figure src="nsa-immediate-actions-pqc.png" alt="NSA Releases: Immediate Actions to Push Toward Post-Quantum Cybersecurity Advisory" title="NSA graphic for its December 2, 2026 cybersecurity advisory. Image: National Security Agency." link="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/" width="1920" height="1080" >}}

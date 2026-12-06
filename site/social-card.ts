@@ -80,7 +80,7 @@ export function socialCardDescriptor({
           }[kind] ??
           "PKI Consortium"),
     accent: content?.pageAccent ?? content?.hero.tone ?? "green",
-    hero: content?.socialCard?.backgroundSrc ?? content?.hero.imageSrc,
+    hero: content?.hero.imageSrc,
     visual: member?.logoUrl ?? content?.socialCard?.imageSrc ?? author?.headshot ?? webinarSponsor?.logoUrl,
     visualRound: Boolean(member ? individual : author?.headshot || content?.socialCard?.imageRound),
     authors: content?.blog?.authors.map((author) => ({ name: author.name, photo: author.headshot })) ?? [],
