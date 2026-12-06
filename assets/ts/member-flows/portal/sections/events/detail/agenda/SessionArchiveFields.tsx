@@ -43,6 +43,18 @@ export function MaterialFields({
       ),
     [slug, occurrenceId, offset, query, refreshToken],
   );
+  // Materials whose transcript is still uploading keep their type and stay in the draft until it ends, so the
+  // upload field is never remounted and cannot start a second upload that finishes out of order.
+  const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
+  const markUploading = (id: string, active: boolean) => {
+    setUploading((current) => {
+      const next = new Set(current);
+      if (active) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+    onUploadingChange?.(active);
+  };
   const update = (index: number, patch: Partial<SessionMaterial>) =>
     onChange(materials.map((value, i) => (i === index ? { ...value, ...patch } : value)));
   const searchable = Boolean(catalog.data?.page.total) || query !== "" || offset > 0;
@@ -73,6 +85,7 @@ export function MaterialFields({
               <Select
                 {...control}
                 value={material.kind}
+                disabled={uploading.has(material.id)}
                 onChange={(e) =>
                   update(index, {
                     kind: sessionMaterialSchema.shape.kind.parse(e.currentTarget.value),
@@ -172,7 +185,7 @@ export function MaterialFields({
               occurrenceId={occurrenceId}
               value={material.transcriptVersionId}
               version={material.version}
-              onUploadingChange={onUploadingChange}
+              onUploadingChange={(active) => markUploading(material.id, active)}
               onChange={(stored) =>
                 // The upload finishes after other edits may have landed: apply it to the material as it is now,
                 // and drop it if that material was removed or is no longer a transcript.
@@ -305,7 +318,11 @@ export function MaterialFields({
               )}
             </Field>
             <div class="pk-cluster">
-              <Button variant="danger-quiet" onClick={() => onChange(materials.filter((_, i) => i !== index))}>
+              <Button
+                variant="danger-quiet"
+                disabled={uploading.has(material.id)}
+                onClick={() => onChange(materials.filter((_, i) => i !== index))}
+              >
                 Remove from draft
               </Button>
             </div>

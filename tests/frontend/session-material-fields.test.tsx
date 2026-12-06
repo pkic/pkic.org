@@ -102,9 +102,16 @@ describe("session material fields", () => {
       schema.parse({ versions: [], page: { limit: 200, offset: 0, total: 0, hasMore: false } }),
     );
     const versionId = crypto.randomUUID();
-    api.postValidated.mockResolvedValue({
-      version: { id: versionId, version: 3, characters: 40, uploadedAt: "2026-12-06T10:00:00.000Z" },
-    });
+    let finishUpload = () => {};
+    api.postValidated.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = () =>
+            resolve({
+              version: { id: versionId, version: 3, characters: 40, uploadedAt: "2026-12-06T10:00:00.000Z" },
+            });
+        }),
+    );
     const initial = sessionMaterialSchema.parse({
       id: "release",
       kind: "transcript",
@@ -187,6 +194,17 @@ describe("session material fields", () => {
     expect(api.postValidated).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Add the transcript text.");
     await choose("**Alex Example** [00:00]\nWelcome.");
+    // While the upload runs, the material keeps its type and stays in the draft, so its field is never remounted
+    // into a second upload that could finish out of order.
+    const remove = [...host.querySelectorAll("button")].find((button) => button.textContent === "Remove from draft")!;
+    expect(controlFor<HTMLSelectElement>(host, "Material type").disabled).toBe(true);
+    expect(remove.disabled).toBe(true);
+    await act(async () => {
+      finishUpload();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(controlFor<HTMLSelectElement>(host, "Material type").disabled).toBe(false);
+    expect(remove.disabled).toBe(false);
     expect(api.postValidated.mock.calls[0]![0]).toBe(
       "/api/v1/events/event/agenda/occurrences/session/materials/transcripts",
     );
