@@ -3,7 +3,7 @@ date: 2026-02-24T08:00:00Z
 title: Post-Quantum Cryptography Conference - December 1 - 3, 2026 - Amsterdam, The Netherlands
 linkTitle: Overview
 summary: |
-  The PKI Consortium will host the next Post-Quantum Cryptography (PQC) Conference in Amsterdam. Over three days, we will bring together public- and private-sector leaders, standards bodies, and implementers to share practical migration experience and to accelerate real-world post-quantum readiness.
+  The PKI Consortium's Post-Quantum Cryptography (PQC) Conference in Amsterdam was a great success. The slides are now available on the agenda, and the recordings will follow soon.
 
 
 
@@ -22,9 +22,12 @@ params:
   eventDuration: 3
   heroHeight: 65vh
   heroButton:
-    label: "Secure your seat →"
-    link: register/
-  heroTitle: Post-Quantum Cryptography Conference
+    label: "View the slides →"
+    link: agenda/
+  heroSecondaryButton:
+    label: "Next: Toronto 2027 →"
+    link: /events/2027/pqc-conference-toronto-ca/
+  heroTitle: Post-Quantum Cryptography Conference 2026
 
 data:
   name: Post-Quantum Cryptography Conference
@@ -1597,6 +1600,11 @@ data:
       - time: "17:05"
         title: "End of day three — thank you for joining us!"
 ---
+
+> **Thank you for a great conference.** The Post-Quantum Cryptography Conference 2026 in Amsterdam was a great success. The slides are now available on [the agenda](agenda/), and the recordings will follow soon. Follow us on [LinkedIn](https://www.linkedin.com/company/pki-consortium/) or subscribe to our [YouTube channel](https://www.youtube.com/@pkiconsortium) to hear when they are online.
+>
+> **Join us next in Toronto.** The [Post-Quantum Cryptography Conference 2027](/events/2027/pqc-conference-toronto-ca/) takes place November 16 - 18, 2027, in Toronto, Canada, in person and online.
+{.callout-info}
 
 Quantum computers will soon break the cryptographic foundation of the modern enterprise. This is no longer a theoretical risk for cryptography experts to debate—it is an imminent business continuity crisis that every digital organisation must solve.
 

@@ -12,6 +12,7 @@
     --pk-public-text-stat: 1.6rem;
     --pk-public-text-wg-title: 2rem;
     --pk-public-text-card-icon: 2.25rem;
+    --pk-public-text-error-code: clamp(5rem, min(22vw, 18vh), 11rem);
     --pk-public-radius-card-lg: 1.5rem;
     --pk-public-prose-callout: #111827;
     --pk-public-home-feature-ink: #cde8d8;

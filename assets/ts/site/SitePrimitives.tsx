@@ -34,6 +34,25 @@ function heroTitleClass(title: string): string {
  * against that ground rather than against the page, and the lead's links stay
  * white with the wavy underline instead of taking the page's accent ink.
  */
+/** The hero's call to action, and a second one beside it when the page sets one. */
+function HeroButtons({ hero }: { hero: SiteHero }) {
+  if (!hero.button && !hero.secondaryButton) return null;
+  return (
+    <div class="pk-cluster pk-cluster--center">
+      {hero.button ? (
+        <ButtonLink href={hero.button.href} size="lg" variant="primary">
+          {hero.button.label}
+        </ButtonLink>
+      ) : null}
+      {hero.secondaryButton ? (
+        <ButtonLink href={hero.secondaryButton.href} size="lg" variant="secondary">
+          {hero.secondaryButton.label}
+        </ButtonLink>
+      ) : null}
+    </div>
+  );
+}
+
 export function SiteHero({ children, hero }: { children?: ComponentChildren; hero: SiteHero }) {
   const credit = hero.imageCredit ? (
     <p class="pkic-hero-media__credit">
@@ -75,13 +94,7 @@ export function SiteHero({ children, hero }: { children?: ComponentChildren; her
             ) : hero.description ? (
               <p class="pkic-hero-lead">{hero.description}</p>
             ) : null}
-            {hero.button ? (
-              <div class="pk-cluster pk-cluster--center">
-                <ButtonLink href={hero.button.href} size="lg" variant="primary">
-                  {hero.button.label}
-                </ButtonLink>
-              </div>
-            ) : null}
+            <HeroButtons hero={hero} />
             {children}
           </div>
         </div>
@@ -102,13 +115,7 @@ export function SiteHero({ children, hero }: { children?: ComponentChildren; her
         ) : hero.description ? (
           <p class="pkic-hero-lead">{hero.description}</p>
         ) : null}
-        {hero.button ? (
-          <div class="pk-cluster pk-cluster--center">
-            <ButtonLink href={hero.button.href} size="lg" variant="primary">
-              {hero.button.label}
-            </ButtonLink>
-          </div>
-        ) : null}
+        <HeroButtons hero={hero} />
         {children}
       </div>
       {hero.sponsor ? <HeroSponsors sponsor={hero.sponsor} /> : null}

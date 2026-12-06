@@ -1,16 +1,9 @@
 ---
 import PublicPage from "../layouts/PublicPage.astro";
+import { NotFoundPage } from "../../assets/ts/site/ErrorPage";
 ---
 <PublicPage title="Page not found" privatePage>
-  <section class="pk-section pk-container pk-not-found">
-    <h1>Page not found</h1>
-    <p>This page has moved or isn't published. A session from an event without public pages, for example, has no page of its own.</p>
-    <ul>
-      <li><a href="/search/" data-not-found-search>Search the site</a></li>
-      <li><a href="/sessions/">Browse the session archive</a></li>
-      <li><a href="/events/">See all events</a></li>
-    </ul>
-  </section>
+  <NotFoundPage />
 </PublicPage>
 <script>
   // Offer the missing address's own words as the search, so "/sessions/opening-talk/" searches "opening talk".
@@ -28,7 +21,3 @@ import PublicPage from "../layouts/PublicPage.astro";
     search.textContent = `Search for “${words}”`;
   }
 </script>
-<style>
-  .pk-not-found { max-inline-size: 40rem; }
-  .pk-not-found ul { display: flex; flex-direction: column; gap: var(--pk-2); padding-inline-start: var(--pk-5); }
-</style>

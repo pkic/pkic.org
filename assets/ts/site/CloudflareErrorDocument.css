@@ -1,0 +1,93 @@
+/*
+ * The frame of a self-contained error page: what the public header, footer
+ * and hero give the site's 404, without any of their scripts or assets.
+ * Only the Cloudflare error pages load this sheet.
+ */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+  }
+}
+
+@layer components {
+  .pkic-error-document {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    font-family: var(--pk-font);
+    color: var(--pk-on-solid);
+    background: var(--pk-public-hero);
+  }
+
+  .pkic-error-document a:not(.pk-btn) {
+    color: inherit;
+  }
+
+  .pkic-error-document__header {
+    padding: var(--pk-5) var(--pk-5) 0;
+  }
+
+  .pkic-error-document__logo {
+    display: inline-block;
+    width: 10rem;
+  }
+
+  .pkic-error-document__logo img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .pkic-error-document__main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    padding: var(--pk-7) 0;
+  }
+
+  /* Cloudflare's own explanation, written into the placeholder at the edge. */
+  .pkic-error-document__details {
+    width: 100%;
+    padding: var(--pk-4) var(--pk-5);
+    text-align: start;
+    font-size: var(--pk-text-md);
+    background: var(--pkic-error-box);
+    border: 1px solid var(--pkic-error-line);
+    border-radius: var(--pk-radius-card);
+  }
+
+  .pkic-error-document__details :is(h1, h2, h3) {
+    margin: 0 0 var(--pk-2);
+    font-size: var(--pk-text-lg);
+  }
+
+  .pkic-error-document__details p {
+    margin: 0 0 var(--pk-2);
+  }
+
+  .pkic-error-document__footer {
+    padding: var(--pk-4) var(--pk-5);
+    font-family: var(--pk-font-mono);
+    font-size: var(--pk-text-sm);
+    text-align: center;
+    color: var(--pkic-error-muted);
+    border-top: 0.5rem solid transparent;
+    border-image: linear-gradient(
+        90deg,
+        var(--pk-palette-green) 0%,
+        var(--pk-palette-blue) 50%,
+        var(--pk-palette-orange) 100%
+      )
+      1;
+  }
+
+  .pkic-error-document__footer p {
+    margin: 0;
+  }
+}
