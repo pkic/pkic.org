@@ -130,12 +130,22 @@ describe("session material fields", () => {
     const uploading = vi.fn();
     function ControlledMaterials() {
       const [materials, setMaterials] = useState([initial]);
+      const [active, setActive] = useState<ReadonlySet<string>>(new Set());
       return (
         <MaterialFields
           slug="event"
           occurrenceId="session"
           materials={materials}
-          onUploadingChange={uploading}
+          uploading={active}
+          onUploadingChange={(id, busy) => {
+            uploading(busy);
+            setActive((current) => {
+              const next = new Set(current);
+              if (busy) next.add(id);
+              else next.delete(id);
+              return next;
+            });
+          }}
           onChange={(next) =>
             setMaterials((current) => {
               const value = typeof next === "function" ? next(current) : next;

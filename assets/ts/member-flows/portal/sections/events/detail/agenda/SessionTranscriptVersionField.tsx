@@ -21,6 +21,7 @@ export function SessionTranscriptVersionField({
   value,
   version,
   onChange,
+  locked = false,
   onUploadingChange,
 }: {
   slug: string;
@@ -28,6 +29,8 @@ export function SessionTranscriptVersionField({
   value: string | null;
   version: number;
   onChange: (stored: SessionTranscriptVersion) => void;
+  /** An upload this field started before it was remounted is still running. */
+  locked?: boolean;
   onUploadingChange?: (uploading: boolean) => void;
 }) {
   const markdown = useRef("");
@@ -89,7 +92,7 @@ export function SessionTranscriptVersionField({
             {...control}
             name="markdown"
             accept=".md,text/markdown,text/plain"
-            disabled={busy}
+            disabled={busy || locked}
             resetKey={resetKey}
             onFileChange={(file) => void store(file)}
           />

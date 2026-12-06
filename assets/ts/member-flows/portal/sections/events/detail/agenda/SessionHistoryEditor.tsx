@@ -47,8 +47,10 @@ export function SessionHistoryEditor({
   const [legacyPaths, setLegacyPaths] = useState(occurrence.history?.legacyPaths.join("\n") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // Transcript uploads still running; the archive waits for their versions to be selected before it saves.
-  const [uploads, setUploads] = useState(0);
+  // Materials whose transcript upload is still running. Kept here, above every view, so a view change (the menu,
+  // or the browser's Back and Forward) cannot remount the fields unlocked; saving waits for their versions too.
+  const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
+  const uploads = uploading.size;
   const history = {
     ...sessionHistoryMetadataSchema.parse(occurrence.history ?? {}),
     prerequisites,
@@ -171,7 +173,15 @@ export function SessionHistoryEditor({
                 materials={materials}
                 legacyDownloads={occurrence.history?.legacyDownloads ?? []}
                 onChange={setMaterials}
-                onUploadingChange={(uploading) => setUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
+                uploading={uploading}
+                onUploadingChange={(materialId, active) =>
+                  setUploading((current) => {
+                    const next = new Set(current);
+                    if (active) next.add(materialId);
+                    else next.delete(materialId);
+                    return next;
+                  })
+                }
               />
             </div>
             <div {...tabs.panel("speakers")}>

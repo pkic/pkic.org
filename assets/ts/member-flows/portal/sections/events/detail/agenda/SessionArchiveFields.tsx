@@ -21,6 +21,7 @@ export function MaterialFields({
   onChange,
   refreshToken = 0,
   legacyDownloads = [],
+  uploading = new Set(),
   onUploadingChange,
 }: {
   legacyDownloads?: LegacyAgendaDownload[];
@@ -30,8 +31,13 @@ export function MaterialFields({
   materials: SessionMaterial[];
   /** Takes the next list, or a function of the current one for results that arrive after other edits. */
   onChange: (value: SessionMaterial[] | ((current: SessionMaterial[]) => SessionMaterial[])) => void;
-  /** Told when a file upload starts and ends, so the archive is not saved before its result is selected. */
-  onUploadingChange?: (uploading: boolean) => void;
+  /**
+   * Materials whose transcript is still uploading. The owner keeps this, because it outlives these fields: a view
+   * change can remount them mid-upload, and they must stay locked until the upload ends.
+   */
+  uploading?: ReadonlySet<string>;
+  /** Told when a material's file upload starts and ends. */
+  onUploadingChange?: (materialId: string, uploading: boolean) => void;
 }) {
   const [offset, setOffset] = useState(0),
     [query, setQuery] = useState("");
@@ -43,18 +49,7 @@ export function MaterialFields({
       ),
     [slug, occurrenceId, offset, query, refreshToken],
   );
-  // Materials whose transcript is still uploading keep their type and stay in the draft until it ends, so the
-  // upload field is never remounted and cannot start a second upload that finishes out of order.
-  const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
-  const markUploading = (id: string, active: boolean) => {
-    setUploading((current) => {
-      const next = new Set(current);
-      if (active) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-    onUploadingChange?.(active);
-  };
+  // A material whose transcript is uploading keeps its type and stays in the draft until the upload ends.
   const update = (index: number, patch: Partial<SessionMaterial>) =>
     onChange(materials.map((value, i) => (i === index ? { ...value, ...patch } : value)));
   const searchable = Boolean(catalog.data?.page.total) || query !== "" || offset > 0;
@@ -185,7 +180,8 @@ export function MaterialFields({
               occurrenceId={occurrenceId}
               value={material.transcriptVersionId}
               version={material.version}
-              onUploadingChange={(active) => markUploading(material.id, active)}
+              locked={uploading.has(material.id)}
+              onUploadingChange={(active) => onUploadingChange?.(material.id, active)}
               onChange={(stored) =>
                 // The upload finishes after other edits may have landed: apply it to the material as it is now,
                 // and drop it if that material was removed or is no longer a transcript.
