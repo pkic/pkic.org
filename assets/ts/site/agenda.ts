@@ -303,7 +303,11 @@ export function initializeContentAgenda(root: HTMLElement): () => void {
     if (tabs.length !== 1) return;
     const dialog = target.closest<HTMLDialogElement>("dialog");
     const dialogId = target.dataset.agendaFragmentDialog ?? dialog?.id;
-    if (dialogId && !(uniqueElementById(dialogId) instanceof HTMLDialogElement)) return;
+    // A talk that opens its own page has no dialog; its legacy fragments lead to that page instead.
+    const pageCards = [...root.querySelectorAll<HTMLElement>("[data-agenda-session-page]")].filter(
+      (card) => card.dataset.agendaSessionDialog === dialogId,
+    );
+    if (dialogId && !(uniqueElementById(dialogId) instanceof HTMLDialogElement) && pageCards.length !== 1) return;
     root.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((open) => {
       if (open.id !== dialogId) open.close();
     });

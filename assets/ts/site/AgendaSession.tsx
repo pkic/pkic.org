@@ -170,9 +170,10 @@ export function AgendaSession({
         onlineAccessUrl)),
   );
   // A talk with a released recording or slides has its own page, where it is watched, read and shared; the
-  // agenda opens that page instead of the details dialog.
+  // agenda opens that page instead of the details dialog. A portal viewer keeps the dialog: it holds their
+  // check-in and participation controls.
   const sessionPage =
-    !editor && session.sessionUrl && (recordingUrl || session.youtube || session.presentationUrl)
+    !editor && !personal && session.sessionUrl && (recordingUrl || session.youtube || session.presentationUrl)
       ? session.sessionUrl
       : undefined;
   const retainDialog = !sessionPage && (hasDetails || legacyFragments.length > 0);

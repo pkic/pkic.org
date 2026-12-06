@@ -123,6 +123,23 @@ it("refuses duplicate, malformed, unknown and outside-root fragment targets", as
   }
   outside.remove();
 });
+it("follows a released talk's legacy fragment to its session page and refuses one no card owns", async () => {
+  root.querySelector("#agenda-day-two")!.insertAdjacentHTML(
+    "beforeend",
+    `<article data-agenda-session-dialog="page-dialog" data-agenda-session-page="#released-talk">
+      <span id="sessionModal-released" hidden data-agenda-fragment-dialog="page-dialog"></span>
+    </article>
+    <span id="sessionModal-orphan" hidden data-agenda-fragment-dialog="missing-dialog"></span>`,
+  );
+  fragment("sessionModal-orphan");
+  await initialize();
+  expect(selected()).toBe("one");
+  fragment("sessionModal-released");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(selected()).toBe("two");
+  expect(location.hash).toBe("#released-talk");
+  expect(showModal).not.toHaveBeenCalled();
+});
 it("leaves authenticated preview and editing hashes to the portal router", async () => {
   root.removeAttribute("data-agenda-public-fragments");
   fragment("sessionModal-original");

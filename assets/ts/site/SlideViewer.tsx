@@ -93,11 +93,10 @@ function Thumbnail({
     // when the deck first appears.
     const thumb = button.current;
     const strip = thumb?.parentElement;
-    if (!current || !thumb || !strip) return;
-    if (!shown.current) {
-      shown.current = true;
-      return;
-    }
+    // Every thumbnail counts its mount as shown, so the first page it is selected scrolls it into view.
+    const mounted = shown.current;
+    shown.current = true;
+    if (!mounted || !current || !thumb || !strip) return;
     const vertical = strip.scrollHeight > strip.clientHeight;
     if (vertical) {
       const top = thumb.offsetTop; // The strip is positioned, so this is within it.
