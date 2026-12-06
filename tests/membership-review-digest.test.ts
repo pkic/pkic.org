@@ -397,10 +397,15 @@ it("uses the cleaned payload when delivery selected a shared digest before the r
     .mockResolvedValue(new Response(null, { status: 202, headers: { "x-message-id": "cleaned-digest" } }));
   vi.stubGlobal("fetch", send);
   vi.setSystemTime(new Date(digest.send_after));
-  const gate = gateNextFirst(env.DB, "RETURNING payload_json");
+  const gate = gateNextFirst(env.DB, "SET status = 'sending', processing_token =");
   const delivery = processPendingOutbox(gate.db, env as Env);
-  await gate.reached;
   try {
+    await Promise.race([
+      gate.reached,
+      delivery.then(() => {
+        throw new Error("Delivery finished before reaching the outbox claim");
+      }),
+    ]);
     const restart = await prepareWorkflowRestart(moved, true);
     expect((await restart()).status).toBe(200);
   } finally {
