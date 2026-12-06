@@ -82,7 +82,17 @@ export function EventSettingsSummary({
           <PanelHeader title="Session types" headingLevel={2}>
             {actions}
           </PanelHeader>
-          <PanelBody>
+          <PanelBody class="pk-stack">
+            <DescriptionList
+              items={[
+                {
+                  term: "Presentation upload deadline",
+                  value: event.presentationDeadline
+                    ? formatDateTimeInZone(event.presentationDeadline, zone)
+                    : "No deadline",
+                },
+              ]}
+            />
             <DataTable
               caption="Session types"
               rows={event.sessionTypes ?? []}

@@ -8,6 +8,8 @@ export interface EventRouteRow {
   base_path: string | null;
   starts_at: string | null;
   settings_json: string;
+  /** The event's IANA zone, for times shown in its emails. */
+  timezone?: string;
 }
 
 export interface DueInviteRow {
@@ -58,7 +60,9 @@ export interface DuePresentationRow {
   event_slug: string;
   event_base_path: string | null;
   event_starts_at: string | null;
+  event_timezone: string;
   event_settings_json: string;
+  /** The effective upload deadline: the proposal's own, or the event's presentation upload deadline. */
   presentation_deadline: string | null;
   reminder_count: number;
 }

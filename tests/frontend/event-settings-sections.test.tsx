@@ -58,7 +58,11 @@ it("opens session type settings read-only and saves only that section", async ()
     host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
   const request = eventSettingsUpdateSchema.parse(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)));
-  expect(request).toEqual({ expectedUpdatedAt: event.updatedAt, sessionTypes: event.sessionTypes });
+  expect(request).toEqual({
+    expectedUpdatedAt: event.updatedAt,
+    sessionTypes: event.sessionTypes,
+    presentationDeadline: null,
+  });
 });
 
 it("uses exact group authority and the group settings endpoint for portal session type edits", async () => {
@@ -114,6 +118,7 @@ it("uses exact group authority and the group settings endpoint for portal sessio
   expect(groupEventSettingsUpdateSchema.parse(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)))).toEqual({
     expectedUpdatedAt: event.updatedAt,
     sessionTypes: event.sessionTypes,
+    presentationDeadline: null,
   });
   expect(onSaved).toHaveBeenCalledOnce();
 });

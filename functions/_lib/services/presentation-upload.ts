@@ -177,8 +177,8 @@ export async function uploadProposalPresentation(
   }
   if (
     payload.enforceDeadline &&
-    context.presentation_deadline &&
-    new Date(context.presentation_deadline) < new Date()
+    context.effective_presentation_deadline &&
+    new Date(context.effective_presentation_deadline) < new Date()
   ) {
     throw new AppError(
       409,

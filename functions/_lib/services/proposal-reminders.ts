@@ -26,6 +26,8 @@ import {
   effectiveProposalSpeakerInviteExpirySql,
   effectiveStoredInviteExpiry,
 } from "../invite-validity";
+import { presentationDeadlineEmailValue } from "../email/event-email-variables";
+import { effectivePresentationDeadline } from "./presentation-deadline";
 
 interface ReminderProposal {
   proposal_type: string;
@@ -36,6 +38,7 @@ interface ReminderProposal {
   proposer_user_id: string;
   status: string;
   decision_status: string | null;
+  presentation_deadline: string | null;
 }
 
 interface ReminderSpeaker {
@@ -57,7 +60,7 @@ async function loadReminderProposal(db: DatabaseLike, proposalId: string): Promi
   const proposal = await first<ReminderProposal>(
     db,
     `SELECT sp.id, sp.event_id, sp.title, sp.abstract, sp.proposer_user_id, sp.status, sp.proposal_type,
-            pd.final_status AS decision_status
+            sp.presentation_deadline, pd.final_status AS decision_status
      FROM session_proposals sp
      LEFT JOIN proposal_decisions pd ON pd.proposal_id = sp.id
      WHERE sp.id = ? AND sp.deleted_at IS NULL`,
@@ -237,7 +240,14 @@ export async function sendProposalSpeakerReminders(
                 hasHeadshot: speaker.headshot_r2_key ? "true" : "",
                 hasBio: speaker.biography ? "true" : "",
               }
-            : { uploadUrl: actionUrl, hasPresentation: speaker.presentation_id ? "true" : "" }),
+            : {
+                uploadUrl: actionUrl,
+                hasPresentation: speaker.presentation_id ? "true" : "",
+                deadline: presentationDeadlineEmailValue(
+                  effectivePresentationDeadline(proposal.presentation_deadline, event.settings_json),
+                  event,
+                ),
+              }),
         },
       },
       now,

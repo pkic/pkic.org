@@ -7,6 +7,7 @@ import { lateSpeakerResponseAwaitingReviewSql } from "../../../assets/shared/pro
 import { effectiveProposalSpeakerInviteExpirySql, inactiveEffectiveInviteExpirySql } from "../invite-validity";
 import { proposalRequiresPresentationSql } from "./event-presentation";
 import { speakerInvitedAddressOwnedSql } from "./proposal-speaker-invited-address";
+import { effectivePresentationDeadlineSql } from "./presentation-deadline";
 
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
@@ -40,12 +41,12 @@ export const PRESENTATION_SPEAKER_STANDING_SQL = `(SELECT CASE
 
 export const PRESENTATION_REQUIRED_SQL = proposalRequiresPresentationSql("sp", "e");
 
-/** Reminders count down to the same instant: the proposal's deadline, or the event start. */
-export const PRESENTATION_DUE_AT_SQL = "COALESCE(sp.presentation_deadline, e.starts_at)";
+/** Reminders count down to the same instant: the effective upload deadline, or the event start. */
+export const PRESENTATION_DUE_AT_SQL = `COALESCE(${effectivePresentationDeadlineSql("sp", "e")}, e.starts_at)`;
 
-/** Uploads are refused once the proposal's own deadline has passed; the event start alone does not close them. */
-export const PRESENTATION_UPLOAD_CLOSED_SQL = `(sp.presentation_deadline IS NOT NULL
-  AND ${normalizedInstantSql("sp.presentation_deadline")} <= ${NOW_SQL})`;
+/** Uploads are refused once the effective deadline has passed; the event start alone does not close them. */
+export const PRESENTATION_UPLOAD_CLOSED_SQL = `(${effectivePresentationDeadlineSql("sp", "e")} IS NOT NULL
+  AND ${normalizedInstantSql(effectivePresentationDeadlineSql("sp", "e"))} <= ${NOW_SQL})`;
 
 export const CURRENT_PRESENTATION_SQL =
   "presentation_versions pv WHERE pv.proposal_id = sp.id AND pv.is_current = 1 AND pv.deleted_at IS NULL";

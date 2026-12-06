@@ -113,6 +113,8 @@ export const eventSettingsSchema = z.object({
   city: eventCitySchema.nullable().optional(),
   country: countryCodeSchema.nullable().optional(),
   sessionTypes: proposalSessionTypesSchema.nullable().optional(),
+  /** When speakers' presentations are due for every accepted proposal; null removes the deadline. */
+  presentationDeadline: utcInstantSchema.nullable().optional(),
   registrationFormKey: z
     .string()
     .trim()
@@ -342,6 +344,8 @@ export const eventDetailSchema = eventResourceCoreSchema.extend({
   virtualUrl: httpUrlSchema.nullable(),
   heroImageUrl: httpOrSameOriginUrlSchema.nullable(),
   sessionTypes: proposalSessionTypesSchema.nullable(),
+  /** The event's presentation upload deadline; a proposal's own deadline overrides it. */
+  presentationDeadline: utcInstantSchema.nullable().default(null),
   links: linksSchema,
   /** Where a person registers, when the event's registration flow is open; never the event's base page. */
   registrationPath: z.string().nullable(),

@@ -23,16 +23,14 @@ import {
 import { checkUploadedPresentation } from "../../../../../../_lib/services/classifiers/presentation-checks";
 import { requireInternalSecret } from "../../../../../../_lib/request";
 import { requestDb } from "../../../../../../_lib/db/context";
-import {
-  getCurrentPresentationVersion,
-  presentationDownloadResponse,
-} from "../../../../../../_lib/services/presentation-versions";
+import { getCurrentPresentationVersion } from "../../../../../../_lib/services/presentation-versions";
 import {
   speakerPresentationUploadResponseSchema,
   speakerPresentationUploadRouteSchema,
   speakerPresentationDownloadRouteSchema,
 } from "../../../../../../../assets/shared/schemas/speaker-self-service";
 import { openApiRoute } from "../../../../../../_lib/openapi/route";
+import { presentationDownloadResponse } from "../../../../../../_lib/services/presentation-download-response";
 
 export async function onRequestGet(c: any, token: ParticipantAuthority): Promise<Response> {
   const { speaker, proposal } = await getSpeakerByManageToken(requestDb(c), token, requireInternalSecret(c.env));

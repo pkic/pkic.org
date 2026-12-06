@@ -10,6 +10,8 @@ import { eventSessionTypeRequiresPresentation } from "../event-presentation";
 import type { ProposalDecisionEmailMessage, ProposalDecisionEmailPlan } from "./types";
 import { assertProposalDecisionStateAllowed, assertProposalFinalizeAccess } from "./context";
 import { snapshotProposalDecisionSpeaker } from "./snapshot";
+import { presentationDeadlineEmailValue } from "../../email/event-email-variables";
+import { effectivePresentationDeadline } from "../presentation-deadline";
 
 interface EventEmailSource {
   id: string;
@@ -17,6 +19,7 @@ interface EventEmailSource {
   slug: string;
   base_path: string | null;
   starts_at: string | null;
+  timezone: string;
   settings_json: string;
 }
 
@@ -58,7 +61,7 @@ export async function buildProposalDecisionEmailPlan(
 
   const event = await first<EventEmailSource>(
     db,
-    "SELECT id, name, slug, base_path, starts_at, settings_json FROM events WHERE id = ?",
+    "SELECT id, name, slug, base_path, starts_at, timezone, settings_json FROM events WHERE id = ?",
     [proposal.event_id],
   );
   if (!event) throw new AppError(409, "PROPOSAL_EVENT_NOT_FOUND", "The proposal event no longer exists");
@@ -133,7 +136,11 @@ export async function buildProposalDecisionEmailPlan(
         firstName: emailPlainText(speaker.first_name ?? ""),
         proposalTitle: emailPlainText(proposal.title),
         uploadUrl: speakerPresentationsPageUrl(options.appBaseUrl, event, proposal.id, speaker.user_id),
-        deadline: payload.presentationDeadline ?? proposal.presentation_deadline ?? "",
+        deadline: presentationDeadlineEmailValue(
+          payload.presentationDeadline ??
+            effectivePresentationDeadline(proposal.presentation_deadline, event.settings_json),
+          event,
+        ),
       },
     });
     presentationReminderUserIds.add(speaker.user_id);

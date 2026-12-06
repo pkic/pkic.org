@@ -51,6 +51,7 @@ const portalEvent = {
   city: null,
   country: null,
   sessionTypes: null,
+  presentationDeadline: null,
   ownerGroupId: "20000000-0000-4000-8000-000000000001",
   sourceMode: "portal",
   seriesId: null,
@@ -125,6 +126,37 @@ describe("admin event general settings", () => {
     await submitForm(container);
     expect(bodies).toHaveLength(1);
     expect(start.getAttribute("aria-invalid")).toBe("true");
+  });
+  it("shows the presentation upload deadline in event time and saves it as UTC with the session types", async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "PATCH") {
+          bodies.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify({ error: { code: "CONFLICT", message: "Test conflict" } }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return json({ forms: [], page: { limit: 100, offset: 0, total: 0, hasMore: false } });
+      }),
+    );
+    const withDeadline = { ...writableEvent, presentationDeadline: "2026-08-25T15:00:00.000Z" };
+    const container = mount(<GeneralTab section="session-types" event={withDeadline} onUpdated={vi.fn()} />);
+    await settle();
+    expect(container.textContent).toContain("Presentation upload deadline");
+    await beginRecordEdit(container, "Event settings actions");
+    const deadline = controlFor(container, "Presentation upload deadline") as HTMLInputElement;
+    expect(deadline.value).toBe("2026-08-25T17:00");
+    await typeInto(deadline, "2026-08-28T18:30");
+    await submitForm(container);
+    expect(eventSettingsUpdateSchema.parse(bodies[0])).toMatchObject({
+      presentationDeadline: "2026-08-28T16:30:00.000Z",
+    });
+    await typeInto(deadline, "");
+    await submitForm(container);
+    expect(eventSettingsUpdateSchema.parse(bodies[1]).presentationDeadline).toBeNull();
   });
   it("discards an abandoned edit and saves a changed name while the event keeps its own wall clock", async () => {
     const bodies: unknown[] = [];

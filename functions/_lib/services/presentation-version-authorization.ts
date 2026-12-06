@@ -3,6 +3,7 @@ import { preparePermissionsAuthorizationGuard, requirePermission } from "../auth
 import { prepareAuthorizationGuard } from "../db/authorization-guard";
 import { first } from "../db/queries";
 import { AppError } from "../errors";
+import { effectivePresentationDeadlineSql } from "./presentation-deadline";
 import type { AuthAdmin, DatabaseLike, StatementLike } from "../types";
 
 export interface PresentationProposalContext {
@@ -12,7 +13,10 @@ export interface PresentationProposalContext {
   updated_at: string;
   title: string;
   event_slug: string;
+  /** The proposal's own deadline, which guards the commit against a concurrent decision. */
   presentation_deadline: string | null;
+  /** The deadline uploads obey: the proposal's own, or the event's presentation upload deadline. */
+  effective_presentation_deadline: string | null;
 }
 
 /** Live staff authorization for a proposal presentation operation. */
@@ -31,7 +35,8 @@ export async function getPresentationProposalContext(
 ): Promise<PresentationProposalContext> {
   const proposal = await first<PresentationProposalContext>(
     db,
-    `SELECT sp.id, sp.event_id, sp.status, sp.updated_at, sp.title, sp.presentation_deadline, e.slug AS event_slug
+    `SELECT sp.id, sp.event_id, sp.status, sp.updated_at, sp.title, sp.presentation_deadline,
+            ${effectivePresentationDeadlineSql("sp", "e")} AS effective_presentation_deadline, e.slug AS event_slug
      FROM session_proposals sp
      JOIN events e ON e.id = sp.event_id
      WHERE sp.id = ? AND sp.deleted_at IS NULL`,

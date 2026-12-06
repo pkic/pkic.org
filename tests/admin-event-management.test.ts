@@ -436,12 +436,14 @@ describe("admin event management endpoints", () => {
         ],
         registrationFormKey: "pqc-reg-form",
         proposalFormKey: null,
+        presentationDeadline: "2026-09-01T15:00:00.000Z",
       }),
     });
 
     expect(patchResponse.status).toBe(200);
     const patchPayload = eventManagementDetailResponseSchema.parse(await patchResponse.json());
     expect(patchPayload.event.name).toBe("PQC Conference 2026 - Updated");
+    expect(patchPayload.event.presentationDeadline).toBe("2026-09-01T15:00:00.000Z");
     expect(patchPayload.event.settings.venue).toBe("The Hague Conference Center");
     expect(patchPayload.event.settings.virtualUrl).toBe("https://pkic.org/live/pqc-2026/");
     expect(patchPayload.event.userRetentionDays).toBe(180);
@@ -463,6 +465,18 @@ describe("admin event management endpoints", () => {
       event_registration: "pqc-reg-form",
       proposal_submission: null,
     });
+
+    const clearResponse = await callAdmin("/api/v1/events/pqc-2026/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ expectedUpdatedAt: patchPayload.event.updatedAt, presentationDeadline: null }),
+    });
+    expect(clearResponse.status).toBe(200);
+    const cleared = eventManagementDetailResponseSchema.parse(await clearResponse.json());
+    expect(cleared.event.presentationDeadline).toBeNull();
+    expect(cleared.event.sessionTypes).toEqual([
+      { label: "talk", requiresPresentation: true },
+      { label: "panel", requiresPresentation: false },
+    ]);
   });
 
   it("keeps portal-owned registration authoring in the owning group context", async () => {

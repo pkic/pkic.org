@@ -32,6 +32,7 @@ import { preparePermissionsAuthorizationGuard } from "../auth/permissions";
 import { withProposalWriteContextGuard, type ProposalWriteAuthorization } from "./proposal-write-authorization";
 import { proposalActingIdentityReadModel } from "./proposal-speaker-identity";
 import { listCurrentIndependentDisclosures } from "./proposal-speaker-independent-disclosure";
+import { effectivePresentationDeadlineSql } from "./presentation-deadline";
 
 interface ProposalRosterRow {
   id: string;
@@ -96,9 +97,11 @@ export async function getProposalSpeakerRoster(
   const [proposalResult, speakersResult] = await db.batch([
     db
       .prepare(
-        `SELECT sp.id, sp.event_id, sp.title, sp.status, sp.presentation_deadline,
+        `SELECT sp.id, sp.event_id, sp.title, sp.status,
+                ${effectivePresentationDeadlineSql("sp", "e")} AS presentation_deadline,
                 pv.uploaded_at AS presentation_uploaded_at
          FROM session_proposals sp
+         JOIN events e ON e.id = sp.event_id
          LEFT JOIN presentation_versions pv
            ON pv.proposal_id = sp.id AND pv.is_current = 1 AND pv.deleted_at IS NULL
          WHERE sp.id = ? AND sp.deleted_at IS NULL`,
