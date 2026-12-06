@@ -1,13 +1,13 @@
 /*
- * ProfileShowcase: the conference-field header, then each section on the
- * page's own surface, separated by the shared rule.
+ * ProfileShowcase: who the person is, then their talks as a video library,
+ * then the About beside the shorter facts (organizations, groups, elections).
  */
 @layer components {
   .pk-profile-showcase {
     display: flex;
     flex-direction: column;
-    gap: var(--pk-5);
-    max-inline-size: 60rem;
+    gap: var(--pk-6);
+    max-inline-size: 65rem;
     margin-inline: auto;
   }
 
@@ -23,39 +23,92 @@
     font-size: var(--pk-text-xl);
   }
 
+  /* Beside the About the headings are small tracked labels, so the facts read as one quiet column. */
+  .pk-profile-showcase__section > h2.pk-profile-showcase__label {
+    font-size: var(--pk-text-2xs);
+    font-weight: 700;
+    letter-spacing: var(--pk-tracking-label);
+    color: var(--pk-ink-muted);
+    text-transform: uppercase;
+  }
+
+  .pk-profile-showcase__columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pk-6) var(--pk-7);
+    padding-block-start: var(--pk-5);
+    border-block-start: 1px solid var(--pk-line);
+  }
+
+  .pk-profile-showcase__columns > .pk-profile-showcase__section {
+    flex: 999 1 26rem;
+    min-inline-size: 0;
+    font-size: var(--pk-text-lg);
+    line-height: 1.6;
+  }
+
+  .pk-profile-showcase__aside {
+    display: flex;
+    flex: 1 1 17rem;
+    flex-direction: column;
+    gap: var(--pk-5);
+    min-inline-size: 0;
+  }
+
   .pk-profile-showcase__identities,
   .pk-profile-showcase__list {
     display: flex;
     flex-direction: column;
-    gap: var(--pk-4);
+    gap: var(--pk-3);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .pk-profile-showcase__list {
-    gap: var(--pk-3);
-  }
-
-  /* Each entry reads as name, then role, then when: three short lines, not one joined string. */
+  /* A group: its name, then the role and when, on two short lines between hairlines. */
   .pk-profile-showcase__list > li {
     display: flex;
     flex-direction: column;
+    gap: var(--pk-1);
+    padding-block-end: var(--pk-3);
+    border-block-end: 1px solid var(--pk-line);
   }
 
-  /* The organization's mark beside the capacity, aligned to its first line. */
+  .pk-profile-showcase__list > li > span {
+    font-size: var(--pk-text-sm);
+    color: var(--pk-ink-muted);
+  }
+
+  /* The organization's logo on its own light tile, wide enough for a wordmark, beside the capacity. */
   .pk-profile-showcase__identity {
-    display: grid;
-    grid-template-columns: 4rem minmax(0, 1fr);
+    display: flex;
     gap: var(--pk-3);
-    align-items: start;
+    align-items: flex-start;
   }
 
-  /* The column keeps its width without a logo, so every capacity starts on the same line. */
   .pk-profile-showcase__mark {
     display: flex;
+    flex: 0 0 6.5rem;
+    align-items: center;
     justify-content: center;
-    min-block-size: 2.5rem;
+    block-size: 2.75rem;
+    padding: var(--pk-1) var(--pk-2);
+    background: var(--pk-logo-surface);
+    border: 1px solid var(--pk-line);
+    border-radius: var(--pk-radius);
+  }
+
+  .pk-profile-showcase__mark .pk-agenda-speaker-organization {
+    --pk-agenda-mark-block: 1.75rem;
+    --pk-agenda-mark-inline: 5.5rem;
+  }
+
+  .pk-profile-showcase__mark .pk-agenda-speaker-organization__logo {
+    object-position: center;
+  }
+
+  .pk-profile-showcase__identity > .pk-stack {
+    min-inline-size: 0;
   }
 
   .pk-profile-showcase__identity h3,
@@ -64,21 +117,13 @@
   }
 
   .pk-profile-showcase__identity h3 {
-    font-size: var(--pk-text-lg);
+    font-size: var(--pk-text-md);
+    line-height: 1.35;
   }
 
-  .pk-profile-showcase__organization {
+  .pk-profile-showcase__organization,
+  .pk-profile-showcase__identity .pk-small {
+    font-size: var(--pk-text-sm);
     color: var(--pk-ink-muted);
-  }
-
-  /*
-   * On a profile an event is named, not labeled, so the agenda session list's
-   * heading is the event's name in sentence case rather than a tracked caps label.
-   */
-  .pk-profile-showcase .pk-agenda-speaker-profile__sessions h3 {
-    margin: 0;
-    font-size: var(--pk-text-lg);
-    letter-spacing: normal;
-    text-transform: none;
   }
 }

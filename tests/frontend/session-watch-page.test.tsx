@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+/**
+ * A session's public page: what it plays and shows is read once from the
+ * released materials; it leads with the recording, else the slides, else when
+ * and where; the player loads only on press; Share offers the networks; and
+ * the page suggests other talks of the same event that have something to watch.
+ */
+import { render } from "preact";
+import { renderToStringAsync } from "preact-render-to-string";
+import { act } from "preact/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
+import { sessionWatchMedia } from "../../assets/shared/session-watch-media";
+import type { SessionWatchPageView } from "../../assets/shared/session-watch-page";
+import { socialShareLinks } from "../../assets/shared/social-share";
+import { sessionPresentationPublicUrl } from "../../assets/shared/session-presentation-public-url";
+import { sitePublicationSnapshotSchema } from "../../assets/shared/schemas/site-publication";
+import { SessionWatchPage } from "../../assets/ts/site/SessionWatchPage";
+import { initializeSessionWatch } from "../../assets/ts/site/session-watch";
+import { sessionWatchPageView } from "../../functions/_lib/services/site-session-page";
+import { publishedSessionHistory } from "../../functions/_lib/services/site-session-history";
+import { approvedAgendaPublication, approvedAgendaSnapshot } from "../fixtures/approved-agenda";
+
+const released = {
+  presentationVersionId: null,
+  version: 1,
+  rightsConfirmed: true,
+  consentConfirmed: true,
+  validated: true,
+  status: "approved" as const,
+  approvedAt: "2026-12-01T09:00:00.000Z",
+};
+const recording = (url: string) =>
+  ({ ...released, id: "rec", kind: "recording", title: "Recording", url }) as Parameters<
+    typeof sessionWatchMedia
+  >[0][number];
+const slides = (url: string) =>
+  ({ ...released, id: "deck", kind: "presentation", title: "Slides", url }) as Parameters<
+    typeof sessionWatchMedia
+  >[0][number];
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("session media", () => {
+  it("plays a YouTube recording in the privacy-enhanced player and keeps its watch page", () => {
+    const { recording: video } = sessionWatchMedia([recording("https://youtu.be/dQw4w9WgXcQ?t=90")]);
+    expect(video).toMatchObject({
+      kind: "youtube",
+      videoId: "dQw4w9WgXcQ",
+      watchUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    });
+    expect(video?.kind === "youtube" && video.embedUrl).toMatch(
+      /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?.*start=90/,
+    );
+  });
+
+  it("starts at the time in a shared link, in seconds or minutes and seconds", () => {
+    for (const link of ["https://youtu.be/dQw4w9WgXcQ?t=90", "https://youtu.be/dQw4w9WgXcQ?t=1m30s"]) {
+      const { recording: video } = sessionWatchMedia([recording(link)]);
+      expect(video?.kind === "youtube" && video.embedUrl).toContain("start=90");
+    }
+  });
+
+  it("links to any other player and previews only uploaded slide releases", () => {
+    const upload = sessionPresentationPublicUrl({
+      eventSlug: "pqc-2026",
+      occurrenceId: "00000000-0000-4000-8000-000000000001",
+      versionId: "00000000-0000-4000-8000-000000000002",
+      digest: "a".repeat(64),
+    });
+    expect(sessionWatchMedia([recording("https://vimeo.com/1"), slides(upload)])).toEqual({
+      recording: { kind: "link", href: "https://vimeo.com/1" },
+      slides: { href: upload, previewable: true },
+    });
+    expect(sessionWatchMedia([slides("https://example.org/deck.pdf")]).slides?.previewable).toBe(false);
+  });
+
+  it("ignores materials that are not released", () => {
+    expect(sessionWatchMedia([{ ...recording("https://youtu.be/dQw4w9WgXcQ"), status: "draft" }])).toEqual({
+      recording: null,
+      slides: null,
+    });
+  });
+});
+
+it("builds each network's composer address from the page and the suggested post", () => {
+  const links = socialShareLinks("https://pkic.org/s/", "Opening · PQC");
+  expect(links.linkedin).toBe("https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fpkic.org%2Fs%2F");
+  expect(links.bluesky).toBe(
+    `https://bsky.app/intent/compose?text=${encodeURIComponent("Opening · PQC\nhttps://pkic.org/s/")}`,
+  );
+  expect(links.email).toContain("mailto:?subject=");
+});
+
+const view: SessionWatchPageView = {
+  eventName: "PQC Conference",
+  eventHref: "/events/pqc/agenda/",
+  title: "Opening",
+  descriptionMarkdown: "The chairs open the conference.",
+  speakers: [{ speaker: { name: "Alex Example" }, personPath: "/people/alex/" }],
+  media: {
+    recording: sessionWatchMedia([recording("https://youtu.be/dQw4w9WgXcQ")]).recording,
+    slides: { href: "/deck.pdf", previewable: true },
+  },
+  recordingExpected: true,
+  share: { url: "https://pkic.org/events/pqc/sessions/opening/", text: "Opening · PQC Conference" },
+  schedule: { date: "Tuesday, December 1, 2026", times: "09:00–09:30", rooms: ["Red room"] },
+  otherMaterials: [],
+  speakerTalks: [],
+  related: [],
+};
+
+describe("session page", () => {
+  it("leads with the recording, offers the slides under it and shows them page by page", async () => {
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={view} />);
+    expect(document.querySelector("h1")?.textContent).toBe("Opening");
+    expect(document.querySelector(".pk-session-player")).not.toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.querySelector('a[download][href="/deck.pdf"]')?.textContent).toContain("Download slides");
+    expect(document.body.textContent).toContain("Watch on YouTube");
+    expect([...document.querySelectorAll("h2")].map((heading) => heading.textContent)).toContain("Slides");
+    // A recording makes the schedule irrelevant.
+    expect(document.body.textContent).not.toContain("Red room");
+  });
+
+  it("leads with the slides when there is no recording and says one will follow", async () => {
+    const slidesOnly = { ...view, media: { recording: null, slides: { href: "/deck.pdf", previewable: false } } };
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={slidesOnly} />);
+    expect(document.querySelector(".pk-session-player")).toBeNull();
+    expect(document.querySelector(".pk-session-watch > [data-slide-title]")).not.toBeNull();
+    expect(document.body.textContent).toContain("The recording will be published on this page.");
+  });
+
+  it("opens slides hosted elsewhere instead of promising a download, and lists the other materials", async () => {
+    const elsewhere = {
+      ...view,
+      media: { recording: null, slides: { href: "https://example.org/deck.pdf", previewable: false } },
+      otherMaterials: [{ title: "Transcript", href: "https://example.org/transcript.txt" }],
+    };
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={elsewhere} />);
+    expect(document.querySelector("a[download]")).toBeNull();
+    expect(document.body.textContent).toContain("Open slides");
+    expect(document.querySelector('a[href="https://example.org/transcript.txt"]')?.textContent).toContain("Transcript");
+  });
+
+  it("shows when and where when nothing is released, without promising a recording the room doesn't make", async () => {
+    const nothing = { ...view, media: { recording: null, slides: null }, recordingExpected: false };
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={nothing} />);
+    expect(document.body.textContent).toContain("Tuesday, December 1, 2026 · 09:00–09:30 · Red room");
+    expect(document.body.textContent).not.toContain("recording");
+    expect(document.querySelector("a[download]")).toBeNull();
+  });
+
+  it("lists the speaker's other talks under the speaker's name, with every talk a click away", async () => {
+    const card = { href: "/s/other/", title: "Other talk", byline: "PQC 2025", media: view.media };
+    const withTalks = { ...view, speakerTalks: [card], speakersProfileHref: "/people/alex/" };
+    document.body.innerHTML = await renderToStringAsync(<SessionWatchPage view={withTalks} />);
+    const heading = [...document.querySelectorAll("h2")].find((h) => h.textContent === "More from Alex Example");
+    expect(heading?.parentElement?.querySelector("a")?.getAttribute("href")).toBe("/people/alex/");
+    expect(heading?.closest("section")?.textContent).toContain("Other talk");
+  });
+
+  it("loads the player only when the reader presses play", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.innerHTML = await renderToStringAsync(<SessionWatchPage view={view} />);
+    initializeSessionWatch(host);
+    const play = host.querySelector<HTMLAnchorElement>(".pk-session-player__play")!;
+    expect(play.href).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    play.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    expect(host.querySelector("iframe")?.src).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
+  });
+
+  it("offers Copy link first, then the networks, each opening in a new tab", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    await act(() => render(<SessionWatchPage view={view} />, host));
+    await act(() => host.querySelector<HTMLButtonElement>(".pk-share-action button")!.click());
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+    expect(items.map((item) => item.textContent)).toEqual(["Copy link", "LinkedIn", "X", "Bluesky", "Email"]);
+    const linkedin = items[1] as HTMLAnchorElement;
+    expect(linkedin.getAttribute("target")).toBe("_blank");
+    expect(linkedin.href).toContain(encodeURIComponent(view.share.url));
+  });
+});
+
+describe("session page view", () => {
+  const second = {
+    ...approvedAgendaSnapshot.occurrences[0]!,
+    id: "later",
+    title: "Later session",
+    startAt: "2026-12-01T11:00:00.000Z",
+    endAt: "2026-12-01T12:00:00.000Z",
+    speakers: [{ userId: "someone-else", displayName: "Someone else", role: "speaker" as const }],
+    history: { ...approvedAgendaSnapshot.occurrences[0]!.history!, appearances: [] },
+  };
+  const sameSpeaker = {
+    ...approvedAgendaSnapshot.occurrences[0]!,
+    id: "same-speaker",
+    title: "Same speaker again",
+    startAt: "2026-12-02T09:00:00.000Z",
+    endAt: "2026-12-02T10:00:00.000Z",
+  };
+  const silent = {
+    ...second,
+    id: "silent",
+    title: "Session with nothing released",
+    startAt: "2026-12-01T13:00:00.000Z",
+    endAt: "2026-12-01T14:00:00.000Z",
+    history: { ...second.history!, materials: [] },
+  };
+  const publication = sitePublicationSnapshotSchema.parse({
+    ...approvedAgendaPublication,
+    eventAgendas: {
+      "approved-event": {
+        ...approvedAgendaSnapshot,
+        occurrences: [...approvedAgendaSnapshot.occurrences, second, sameSpeaker, silent],
+      },
+    },
+  });
+
+  it("suggests the speaker's other talks, then the event's, each once and never itself", () => {
+    const first = publishedSessionHistory(publication).find((entry) => entry.session.id === "session");
+    const page = sessionWatchPageView(publication, first!, "https://pkic.org");
+    expect(page.speakerTalks.map((card) => card.title)).toEqual(["Same speaker again"]);
+    expect(page.related.map((card) => card.title)).toEqual(["Later session"]);
+    expect(page.media.slides).toEqual({ href: "/approved-slides.pdf", previewable: false });
+    expect(page.media.recording).toBeNull();
+    expect(page.share.url).toBe(`https://pkic.org${first!.route}`);
+  });
+});

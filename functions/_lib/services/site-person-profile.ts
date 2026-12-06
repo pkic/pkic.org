@@ -6,6 +6,7 @@
  */
 import { agendaSpeakerContent } from "../../../assets/shared/public-agenda-content";
 import { agendaOccurrenceRoomIds } from "../../../assets/shared/event-agenda-rooms";
+import { sessionWatchMedia } from "../../../assets/shared/session-watch-media";
 import { memberProfileHref } from "../../../assets/shared/member-profile-url";
 import { publicationAgendaPage } from "../../../assets/shared/publication-agenda-routes";
 import { publicSessionTiming } from "../../../assets/shared/session-public-timing";
@@ -81,6 +82,7 @@ function appearanceEvents(links: PersonProfileLinks, page: PublishedPersonPage |
       moderator: Boolean(content.moderator),
       ...(content.roleLabel ? { roleLabel: content.roleLabel } : {}),
       ...(content.affiliations ? { affiliations: content.affiliations } : {}),
+      media: sessionWatchMedia(item.materials),
     });
     events.set(item.agenda.eventSlug, event);
   }

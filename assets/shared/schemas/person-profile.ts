@@ -10,6 +10,7 @@ import { requiresSession } from "./route-contract";
 import { sameOriginPathSchema } from "./urls";
 import { publicPageSlugSchema } from "./public-page-slug";
 import { clockCitySchema } from "../event-clock";
+import { sessionWatchMediaSchema } from "../session-watch-media";
 
 /**
  * Whether an identity appears on the profile. Every identity is public unless
@@ -87,6 +88,8 @@ export const personProfileSessionSchema = z.object({
   moderator: z.boolean(),
   roleLabel: z.string().optional(),
   affiliations: z.array(affiliationSchema).optional(),
+  /** What the session's page offers: its recording and slides. */
+  media: sessionWatchMediaSchema.optional(),
 });
 
 export const personProfileEventSchema = z.object({

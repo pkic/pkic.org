@@ -2,7 +2,33 @@
 import PublicPage from "../layouts/PublicPage.astro";
 ---
 <PublicPage title="Page not found" privatePage>
-  <h1>Page not found</h1>
-  <p>The page is no longer available.</p>
-  <a href="/members/">Browse members</a>
+  <section class="pk-section pk-container pk-not-found">
+    <h1>Page not found</h1>
+    <p>This page has moved or isn't published. A session from an event without public pages, for example, has no page of its own.</p>
+    <ul>
+      <li><a href="/search/" data-not-found-search>Search the site</a></li>
+      <li><a href="/sessions/">Browse the session archive</a></li>
+      <li><a href="/events/">See all events</a></li>
+    </ul>
+  </section>
 </PublicPage>
+<script>
+  // Offer the missing address's own words as the search, so "/sessions/opening-talk/" searches "opening talk".
+  let segment = "";
+  try {
+    segment = decodeURIComponent(location.pathname.split("/").filter(Boolean).at(-1) ?? "");
+  } catch {
+    // A malformed address offers the plain search.
+  }
+  // An identifier names nothing a reader would search for.
+  const words = /^[0-9a-f-]{20,}$/i.test(segment) ? "" : segment.replace(/[-_]+/g, " ").trim();
+  const search = document.querySelector<HTMLAnchorElement>("[data-not-found-search]");
+  if (search && words) {
+    search.href = `/search/#q=${encodeURIComponent(words)}`;
+    search.textContent = `Search for “${words}”`;
+  }
+</script>
+<style>
+  .pk-not-found { max-inline-size: 40rem; }
+  .pk-not-found ul { display: flex; flex-direction: column; gap: var(--pk-2); padding-inline-start: var(--pk-5); }
+</style>

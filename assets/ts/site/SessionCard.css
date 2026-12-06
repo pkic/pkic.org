@@ -1,0 +1,110 @@
+/*
+ * SessionCard: a 16:9 picture over the title, as a video library lists talks.
+ * Below 40rem each card is a row with a small picture, so a long list stays short.
+ */
+@layer components {
+  .pk-session-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: var(--pk-5) var(--pk-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pk-session-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pk-2);
+    color: var(--pk-ink);
+    text-decoration: none;
+  }
+
+  .pk-session-card__picture {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: var(--pk-media-glow), var(--pk-media-ground);
+    border-radius: var(--pk-radius);
+  }
+
+  /* Nothing to watch or read yet: a quiet tile, so the library's dark pictures mark what plays. */
+  .pk-session-card__picture--empty {
+    background: var(--pk-surface-sunk);
+    border: 1px solid var(--pk-line);
+  }
+
+  .pk-session-card__picture img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    transition: transform var(--pk-dur) var(--pk-ease);
+  }
+
+  .pk-session-card__mark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--pk-on-media);
+    opacity: 0.7;
+  }
+
+  .pk-session-card__mark svg {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+
+  .pk-session-card__text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pk-1);
+    min-inline-size: 0;
+  }
+
+  .pk-session-card__title {
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .pk-session-card__meta {
+    font-size: var(--pk-text-sm);
+    color: var(--pk-ink-muted);
+  }
+
+  .pk-session-card:hover .pk-session-card__title {
+    text-decoration: underline;
+  }
+
+  .pk-session-card:focus-visible {
+    border-radius: var(--pk-radius);
+    outline: none;
+    box-shadow: var(--pk-focus);
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .pk-session-card:hover .pk-session-card__picture img {
+      transform: scale(1.03);
+    }
+  }
+
+  @media (width < 40rem) {
+    .pk-session-card-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--pk-3);
+    }
+
+    .pk-session-card {
+      flex-direction: row;
+      gap: var(--pk-3);
+      align-items: flex-start;
+    }
+
+    .pk-session-card__picture {
+      flex: 0 0 8rem;
+    }
+  }
+}

@@ -77,6 +77,9 @@
     --pk-grad-tonal: linear-gradient(135deg, var(--pk-accent-deep), var(--pk-accent-lift));
     --pk-grad-duo: linear-gradient(135deg, var(--pk-accent-deep) 0%, var(--pk-accent) 45%, var(--pk-accent-2) 100%);
     --pk-grad-brand: linear-gradient(135deg, #198754 0%, #5a9bd5 50%, #ed7d31 100%);
+    --pk-media-ground: #111413;
+    --pk-media-glow: radial-gradient(60% 80% at 92% 100%, color-mix(in srgb, #5a9bd5 40%, transparent), transparent 70%), radial-gradient(55% 65% at 5% 0%, color-mix(in srgb, #198754 42%, transparent), transparent 70%);
+    --pk-on-media: #ffffff;
     --pk-stripe: linear-gradient(90deg, #198754 0%, #5a9bd5 50%, #ed7d31 100%);
 
     --pk-control-y: 0.4rem;

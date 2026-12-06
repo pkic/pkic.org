@@ -1,0 +1,234 @@
+/**
+ * A session's public page: one address per talk that people can share, watch
+ * and find in search.
+ *
+ * The recording leads, with what people do next right under it: download the
+ * slides or share the page. The abstract and the speakers follow, then the
+ * slides page by page, then more talks from the same event. A session without
+ * a recording leads with its slides; one with neither shows when and where it
+ * takes place, which is what a reader needs before the event.
+ */
+import type { SessionWatchRecording } from "../../shared/session-watch-media";
+import type { SessionWatchPageView, SessionWatchSpeaker } from "../../shared/session-watch-page";
+import { ButtonLink } from "../ui/Button";
+import { ExternalLink } from "../ui/ExternalLink";
+import { Markdown } from "../ui/Markdown";
+import { IconDownload } from "../ui/MediaIcons";
+import { NEW_TAB_ATTRIBUTES } from "../ui/new-tab";
+import { ShareAction } from "../ui/ShareAction";
+import { AgendaSpeakerCredit } from "./AgendaSpeaker";
+import { SessionCardGrid } from "./SessionCard";
+import "../ui/Kicker.css";
+import "./AgendaSpeaker.css";
+import "./SessionWatchPage.css";
+import "./SlideViewer.css";
+
+function PlayGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+      <path d="M8 5v14l11-7z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function SessionPlayer({ recording, title }: { recording: SessionWatchRecording; title: string }) {
+  if (recording.kind === "file") {
+    return (
+      <div class="pk-session-player">
+        <video src={recording.src} controls playsInline preload="metadata" aria-label={`Recording: ${title}`} />
+      </div>
+    );
+  }
+  // The player loads only when the reader presses play: before that, only the still comes from YouTube's image host, with no frame, script or cookie.
+  const href = recording.kind === "youtube" ? recording.watchUrl : recording.href;
+  return (
+    <div
+      class="pk-session-player"
+      data-session-player={recording.kind === "youtube" ? recording.embedUrl : undefined}
+      data-session-title={title}
+    >
+      {recording.kind === "youtube" ? (
+        <img class="pk-session-player__poster" src={recording.posterUrl} alt="" decoding="async" />
+      ) : null}
+      <a
+        class="pk-session-player__play"
+        href={href}
+        aria-label={`Play recording: ${title}`}
+        {...(recording.kind === "link" ? NEW_TAB_ATTRIBUTES : {})}
+      >
+        <PlayGlyph />
+      </a>
+    </div>
+  );
+}
+
+/** Same-origin uploads download; slides hosted elsewhere open where they are, since a browser ignores `download` across origins. */
+function SlidesButton({
+  href,
+  previewable,
+  variant,
+}: {
+  href: string;
+  previewable: boolean;
+  variant: "primary" | "secondary";
+}) {
+  return previewable ? (
+    <ButtonLink variant={variant} href={href} download="">
+      <IconDownload />
+      Download slides
+    </ButtonLink>
+  ) : (
+    <ButtonLink variant={variant} href={href}>
+      Open slides
+    </ButtonLink>
+  );
+}
+
+function SlideViewerShell({ href, previewable, title }: { href: string; previewable: boolean; title: string }) {
+  return (
+    <div data-slide-viewer={previewable ? href : undefined} data-slide-title={title}>
+      <div class="pk-slide-viewer__fallback">
+        <p>{previewable ? "Loading the slides…" : "These slides can't be shown on this page."}</p>
+        <SlidesButton href={href} previewable={previewable} variant="secondary" />
+      </div>
+    </div>
+  );
+}
+
+function speakerNames(speakers: readonly SessionWatchSpeaker[]) {
+  return speakers.map(({ speaker, personPath }, index) => (
+    <>
+      {index === 0 ? "" : index === speakers.length - 1 ? " and " : ", "}
+      {personPath ? <a href={personPath}>{speaker.name}</a> : speaker.name}
+    </>
+  ));
+}
+
+export function SessionWatchPage({ view }: { view: SessionWatchPageView }) {
+  const { media } = view;
+  const leadSlides = !media.recording && media.slides;
+  const showSchedule = !media.recording && !media.slides && view.schedule;
+  return (
+    <article class="pk-session-watch" data-session-watch>
+      <header class="pk-session-watch__header">
+        <a class="pk-kicker pk-session-watch__event" href={view.eventHref}>
+          {view.eventName}
+        </a>
+        <h1>{view.title}</h1>
+        {view.speakers.length ? <p class="pk-session-watch__by">{speakerNames(view.speakers)}</p> : null}
+      </header>
+
+      {media.recording ? <SessionPlayer recording={media.recording} title={view.title} /> : null}
+      {leadSlides ? (
+        <SlideViewerShell href={leadSlides.href} previewable={leadSlides.previewable} title={view.title} />
+      ) : null}
+
+      <div class="pk-session-watch__actions">
+        {media.slides ? (
+          <SlidesButton href={media.slides.href} previewable={media.slides.previewable} variant="primary" />
+        ) : null}
+        <span data-share-action data-share-url={view.share.url} data-share-text={view.share.text}>
+          <ShareAction url={view.share.url} text={view.share.text} />
+        </span>
+        {media.recording?.kind === "youtube" ? (
+          <ExternalLink class="pk-session-watch__elsewhere" href={media.recording.watchUrl}>
+            Watch on YouTube
+          </ExternalLink>
+        ) : null}
+      </div>
+
+      {view.otherMaterials.length ? (
+        <ul class="pk-session-watch__materials" aria-label="More materials">
+          {view.otherMaterials.map((material) => (
+            <li key={material.href}>
+              <ExternalLink href={material.href}>{material.title}</ExternalLink>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {!media.recording && view.recordingExpected ? (
+        <p class="pk-session-watch__note">The recording will be published on this page.</p>
+      ) : null}
+
+      {showSchedule && view.schedule ? (
+        <section class="pk-session-watch__schedule" aria-label="When and where">
+          <p>
+            <time dateTime={view.schedule.startAt}>{view.schedule.date}</time>
+            {view.schedule.times ? ` · ${view.schedule.times}` : ""}
+            {view.schedule.rooms.length ? ` · ${view.schedule.rooms.join(" / ")}` : ""}
+          </p>
+          {view.participation ? (
+            <p>
+              {view.participation.message} <a href={view.participation.url}>{view.participation.label}</a>
+            </p>
+          ) : null}
+          {view.calendars ? (
+            <p class="pk-session-watch__calendars">
+              {view.calendars.session ? (
+                <a href={view.calendars.session} download>
+                  Add to calendar
+                </a>
+              ) : null}
+              <a href={view.calendars.event}>Event calendar</a>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      <div class="pk-session-watch__body">
+        <section class="pk-session-watch__about">
+          <h2 class="pk-session-watch__label">About this session</h2>
+          <Markdown markdown={view.descriptionMarkdown} />
+          {view.prerequisitesMarkdown ? (
+            <>
+              <h3>Before attending</h3>
+              <Markdown markdown={view.prerequisitesMarkdown} />
+            </>
+          ) : null}
+        </section>
+        {view.speakers.length ? (
+          <section class="pk-session-watch__speakers">
+            <h2 class="pk-session-watch__label">{view.speakers.length === 1 ? "Speaker" : "Speakers"}</h2>
+            <ul>
+              {view.speakers.map(({ speaker, personPath }) => (
+                <li key={speaker.speakerKey ?? speaker.name}>
+                  <AgendaSpeakerCredit speaker={speaker} personPath={personPath} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+
+      {media.recording && media.slides ? (
+        <section class="pk-session-watch__section">
+          <h2>Slides</h2>
+          <SlideViewerShell href={media.slides.href} previewable={media.slides.previewable} title={view.title} />
+        </section>
+      ) : null}
+
+      {view.speakerTalks.length ? (
+        <section class="pk-session-watch__section pk-session-watch__related" data-pagefind-ignore>
+          <div class="pk-session-watch__section-head">
+            <h2>
+              {view.speakers.length === 1 ? `More from ${view.speakers[0]!.speaker.name}` : "More from these speakers"}
+            </h2>
+            {view.speakersProfileHref ? <a href={view.speakersProfileHref}>All talks</a> : null}
+          </div>
+          <SessionCardGrid sessions={view.speakerTalks} />
+        </section>
+      ) : null}
+
+      {view.related.length ? (
+        <section class="pk-session-watch__section pk-session-watch__related" data-pagefind-ignore>
+          <div class="pk-session-watch__section-head">
+            <h2>More from {view.eventName}</h2>
+            <a href={view.eventHref}>Full agenda</a>
+          </div>
+          <SessionCardGrid sessions={view.related} />
+        </section>
+      ) : null}
+    </article>
+  );
+}

@@ -5,6 +5,7 @@ import { DownloadAction } from "../../ui/DownloadAction";
 import { downloadFile } from "../download-file";
 import { getBlob } from "../api-client";
 import { personalPromotionImagePath } from "../../../shared/personal-promotion-image";
+import { socialShareLinks } from "../../../shared/social-share";
 /**
  * Renders a personalized sharing panel into a container element.
  *
@@ -205,15 +206,9 @@ export function SharePanel({
 }) {
   const { shareUrl, eventName, manageToken, eventSlug } = options;
 
-  const shareText = `I just registered for ${eventName} — join me!`;
-  const twitterText = encodeURIComponent(`${shareText} ${shareUrl}`);
-  const blueskyText = encodeURIComponent(`${shareText}\n${shareUrl}`);
-  const redditTitle = encodeURIComponent(`Join me at ${eventName}`);
-
-  const linkedinUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`;
-  const twitterUrl = `https://twitter.com/intent/tweet?text=${twitterText}`;
-  const blueskyUrl = `https://bsky.app/intent/compose?text=${blueskyText}`;
-  const redditUrl = `https://www.reddit.com/submit?url=${encodeURIComponent(shareUrl)}&title=${redditTitle}`;
+  const links = socialShareLinks(shareUrl, `I just registered for ${eventName} — join me!`);
+  const { linkedin: linkedinUrl, x: twitterUrl, bluesky: blueskyUrl } = links;
+  const redditUrl = socialShareLinks(shareUrl, `Join me at ${eventName}`).reddit;
   const ogBadgeUrl = extractOgBadgeUrl(shareUrl, options.badgeVersion);
   const badgeFilename = `attendee-badge-${nameSlug(options.firstName, options.lastName)}.png`;
 

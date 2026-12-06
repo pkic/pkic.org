@@ -1,0 +1,204 @@
+/**
+ * SlideViewer — a released slide deck shown page by page on the session page.
+ *
+ * The large page is the one being read; the strip beside it (under it on a
+ * phone) shows every page small, so a reader finds a slide by sight. Arrow
+ * keys and the Previous and Next buttons step through. pdf.js draws the pages
+ * and loads only here, the first time a deck is on screen. Its prebuilt
+ * library and worker are served as their own cached files rather than bundled,
+ * since neither splits into chunks of the bundle budget. A file it cannot
+ * read (a PowerPoint deck, a damaged PDF) leaves the download in its place.
+ */
+import { useEffect, useId, useRef, useState } from "preact/hooks";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+
+import { Button, ButtonLink } from "../ui/Button";
+import { IconChevron, IconDownload } from "../ui/MediaIcons";
+import { formatNumber } from "../../shared/format-number";
+import "./SlideViewer.css";
+
+async function openDeck(href: string): Promise<PDFDocumentProxy> {
+  const [library, worker] = await Promise.all([
+    import("pdfjs-dist/build/pdf.min.mjs?url"),
+    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+  ]);
+  const pdfjs: typeof import("pdfjs-dist") = await import(/* @vite-ignore */ library.default);
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  return pdfjs.getDocument({ url: href }).promise;
+}
+
+/**
+ * Draws one page to fill the canvas's own displayed width, sharp on high-density screens. The returned
+ * function stops a drawing still in progress, so stepping quickly through a deck never draws two pages
+ * on one canvas at once.
+ */
+function drawPage(deck: PDFDocumentProxy, pageNumber: number, canvas: HTMLCanvasElement, onError: () => void) {
+  let stopped = false;
+  let cancel = () => {};
+  void deck.getPage(pageNumber).then((page) => {
+    if (stopped) return;
+    const base = page.getViewport({ scale: 1 });
+    const width = canvas.parentElement?.clientWidth || base.width;
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
+    const viewport = page.getViewport({ scale: (width / base.width) * ratio });
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const task = page.render({ canvas, viewport });
+    cancel = () => task.cancel();
+    task.promise.catch((error: unknown) => {
+      if ((error as { name?: string } | null)?.name !== "RenderingCancelledException") onError();
+    });
+  }, onError);
+  return () => {
+    stopped = true;
+    cancel();
+  };
+}
+
+function Thumbnail({
+  deck,
+  pageNumber,
+  current,
+  onChoose,
+}: {
+  deck: PDFDocumentProxy;
+  pageNumber: number;
+  current: boolean;
+  onChoose: () => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const target = canvas.current;
+    if (!target) return;
+    // A long deck draws its thumbnails as they scroll into the strip, not all at once.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        stop = drawPage(deck, pageNumber, target, () => undefined);
+      },
+      { rootMargin: "200px" },
+    );
+    let stop = () => {};
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+      stop();
+    };
+  }, [deck, pageNumber]);
+  useEffect(() => {
+    if (current) button.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current]);
+  return (
+    <button
+      ref={button}
+      type="button"
+      class="pk-slide-viewer__thumb"
+      aria-label={`Page ${formatNumber(pageNumber)}`}
+      aria-current={current ? "true" : undefined}
+      onClick={onChoose}
+    >
+      <canvas ref={canvas} aria-hidden="true" />
+    </button>
+  );
+}
+
+export function SlideViewer({ href, title }: { href: string; title: string }) {
+  const [deck, setDeck] = useState<PDFDocumentProxy | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageFrame = useRef<HTMLDivElement>(null);
+  const hintId = useId();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let open: PDFDocumentProxy | null = null;
+    openDeck(href).then(
+      (loaded) => {
+        open = loaded;
+        setDeck(loaded);
+      },
+      () => setFailed(true),
+    );
+    return () => void open?.destroy();
+  }, [href]);
+  useEffect(() => {
+    if (deck && canvas.current) return drawPage(deck, page, canvas.current, () => setFailed(true));
+  }, [deck, page]);
+  if (failed) {
+    return (
+      <div class="pk-slide-viewer__fallback">
+        <p>The slides can't be shown here.</p>
+        <ButtonLink href={href} download="">
+          <IconDownload />
+          Download slides
+        </ButtonLink>
+      </div>
+    );
+  }
+  if (!deck) return <div class="pk-slide-viewer__fallback" aria-busy="true" />;
+  const count = deck.numPages;
+  const go = (next: number) => setPage(Math.min(count, Math.max(1, next)));
+  // The first or last page disables its button; focus stays in the viewer instead of falling to the page body.
+  const step = (next: number) => {
+    go(next);
+    if (next <= 1 || next >= count) pageFrame.current?.focus();
+  };
+  return (
+    <div
+      class="pk-slide-viewer__deck"
+      role="group"
+      aria-label={`Slides: ${title}`}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight" || event.key === "PageDown") go(page + 1);
+        else if (event.key === "ArrowLeft" || event.key === "PageUp") go(page - 1);
+        else return;
+        event.preventDefault();
+      }}
+    >
+      {/* Focusable, so the arrow keys turn pages without first reaching a button. */}
+      <div class="pk-slide-viewer__page" ref={pageFrame} tabIndex={0} aria-describedby={hintId}>
+        <span id={hintId} class="pk-sr-only">
+          Use the arrow keys to turn pages.
+        </span>
+        <canvas ref={canvas} role="img" aria-label={`Page ${formatNumber(page)} of ${formatNumber(count)}`} />
+      </div>
+      <div class="pk-slide-viewer__strip">
+        {Array.from({ length: count }, (_, index) => (
+          <Thumbnail
+            key={index}
+            deck={deck}
+            pageNumber={index + 1}
+            current={index + 1 === page}
+            onChoose={() => go(index + 1)}
+          />
+        ))}
+      </div>
+      <div class="pk-slide-viewer__controls">
+        <Button
+          variant="secondary"
+          icon
+          aria-label="Previous page"
+          title="Previous page"
+          disabled={page <= 1}
+          onClick={() => step(page - 1)}
+        >
+          <IconChevron pointing="left" />
+        </Button>
+        <span class="pk-slide-viewer__count" aria-live="polite">
+          Page {formatNumber(page)} of {formatNumber(count)}
+        </span>
+        <Button
+          variant="secondary"
+          icon
+          aria-label="Next page"
+          title="Next page"
+          disabled={page >= count}
+          onClick={() => step(page + 1)}
+        >
+          <IconChevron pointing="right" />
+        </Button>
+      </div>
+    </div>
+  );
+}

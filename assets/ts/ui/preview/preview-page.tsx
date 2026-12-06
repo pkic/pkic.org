@@ -29,11 +29,13 @@ async function main(): Promise<void> {
     { eventParticipationSections },
     { eventTicketSections },
     { unfinishedRegistrationSections },
+    { sessionPageSections },
   ] = await Promise.all([
     import("./sections-patterns"),
     import("./sections-event-participation"),
     import("./sections-event-tickets"),
     import("./sections-unfinished-registrations"),
+    import("./sections-session-pages"),
   ]);
   // If the live production chunk fails to load, the rest of the gallery still renders, with a note in its place.
   const live = await import("./sections-live-production").catch(() => null);
@@ -56,6 +58,7 @@ async function main(): Promise<void> {
     ...eventParticipationSections,
     ...eventTicketSections,
     ...unfinishedRegistrationSections,
+    ...sessionPageSections,
     badgePrintingSection,
     registrationRosterActionsSection,
     badgeLabelDeskSection,

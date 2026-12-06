@@ -82,35 +82,19 @@ it("presents one site-wide profile with every event, role and the representation
   expect(host.querySelector("script")).toBeNull();
   expect(host.querySelector(`.pk-profile-header a[href="${LINKEDIN}"]`)).not.toBeNull();
 
-  // Events, most recent first, each heading linking to the event's agenda page.
-  const events = [...host.querySelectorAll(".pk-agenda-speaker-profile__sessions")];
-  expect(events.map((event) => event.querySelector("h3 a")?.textContent)).toEqual([
+  // Talks, most recent first, as cards that open each session page and name the event; a recording's
+  // time, room and the speaker's role belong to the agenda, not to the person's page.
+  const talks = [...host.querySelectorAll<HTMLAnchorElement>(".pk-session-card")];
+  expect(talks.map((talk) => talk.getAttribute("href"))).toEqual([
+    "/events/approved-event/sessions/session/",
+    "/events/earlier-event/sessions/earlier-session/",
+  ]);
+  expect(talks.map((talk) => talk.querySelector(".pk-session-card__meta")?.textContent)).toEqual([
     "Current conference",
     "Earlier conference",
   ]);
-  expect(events[0]!.querySelector("h3 a")?.getAttribute("href")).toBe("/events/approved-event/agenda/");
-  const [current, earlier] = events.map((event) => event.querySelector("li")!);
-  expect(current!.querySelector("a")?.getAttribute("href")).toBe("/events/approved-event/sessions/session/");
-  expect(current!.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-01T09:00:00.000Z");
-  expect(current!.textContent).toContain("Moderator");
-  expect(earlier!.querySelector("a")?.getAttribute("href")).toBe("/events/earlier-event/sessions/earlier-session/");
-  expect(earlier!.textContent).toContain("Panelist");
-  // Every capacity side by side as units of the same structure. A logo names its organization as image
-  // text and tooltip, so its unit reads only the title; an organization without a logo has no mark and is
-  // written out once in the text.
-  const items = [...earlier!.querySelectorAll(".pk-agenda-speaker-affiliations > li")];
-  expect(items.map((item) => item.lastElementChild?.textContent)).toEqual(["Chair", "CEO", "President · LDIQ"]);
-  expect(items.map((item) => item.querySelectorAll(".pk-agenda-speaker-organization").length)).toEqual([1, 1, 0]);
-  const logos = [...earlier!.querySelectorAll(".pk-agenda-speaker-organization")];
-  expect(logos.map((logo) => logo.getAttribute("title"))).toEqual(["PKI Consortium", "Digitorus"]);
-  // The shared avatar inside is decorative; the mark itself carries the organization's name.
-  expect(logos.map((logo) => logo.getAttribute("aria-label"))).toEqual(["PKI Consortium", "Digitorus"]);
-  expect(logos.map((logo) => logo.querySelector("img")?.getAttribute("src"))).toEqual([
-    "/api/v1/members/consortium/logo",
-    "/api/v1/members/digitorus/logo",
-  ]);
-  expect(items[0]!.querySelector("a")?.getAttribute("href")).toBe("/members/example-corp/");
-  expect(earlier!.textContent).not.toContain("Chair · PKI Consortium");
+  expect(talks[0]!.textContent).toContain("Slides");
+  expect(talks[0]!.textContent).not.toContain("Moderator");
 
   expect(personProfileStructuredData(publication, person!, profile, "https://pkic.org").mainEntity.sameAs).toEqual([
     LINKEDIN,

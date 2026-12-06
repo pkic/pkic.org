@@ -1,0 +1,17 @@
+/* ShareAction: the Share button and, beside it, the line that confirms a copied link. */
+@layer components {
+  .pk-share-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--pk-3);
+  }
+
+  .pk-share-action__status {
+    font-size: var(--pk-text-sm);
+    color: var(--pk-ink-muted);
+  }
+
+  .pk-share-action__status:empty {
+    display: none;
+  }
+}
