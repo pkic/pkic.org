@@ -3,6 +3,7 @@ import { getConfig } from "../config";
 import { hasD1QueryCapacity, type D1QueryBudget } from "../db/query-budget";
 import { drainPendingOutbox } from "../email/outbox";
 import type { Env } from "../types";
+import { logInfo } from "../logging";
 import { nowIso } from "../utils/time";
 
 // Elapsed time conservatively bounds CPU work. Leave time for admitted sends
@@ -17,7 +18,8 @@ export async function runScheduledEmailDelivery(env: Env, budget: D1QueryBudget)
   const selectionLimit = Math.max(0, Math.min(100, getConfig(env).scheduledOutboxLimit));
   if (!selectionLimit)
     return { idle: true, summary: { processed: 0, failed: 0, selections: 0, stoppedReason: "disabled" } };
-  const deadline = Date.now() + MAX_ELAPSED_MS;
+  const startedAt = Date.now();
+  const deadline = startedAt + MAX_ELAPSED_MS;
   let active = 0;
   let slowestMessageMs = 0;
   let stoppedReason: string | undefined;
@@ -43,6 +45,7 @@ export async function runScheduledEmailDelivery(env: Env, budget: D1QueryBudget)
     },
   });
   const { exhausted, ...counts } = result;
+  logInfo("EMAIL_OUTBOX_DRAIN", { ...counts, durationMs: Date.now() - startedAt, exhausted });
   // A maintenance window cannot be drained, so it waits for the normal interval.
   const unavailable = stoppedReason === EMAIL_UNAVAILABLE;
   return {

@@ -757,13 +757,13 @@ describe("email outbox batch processing", () => {
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE email_outbox
-              SET status = 'sending', processing_token = 'abandoned',
+              SET status = 'sending', processing_token = 'abandoned', provider_fallback = 'available',
                   lease_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute')
             WHERE id = ?`,
       ).bind(expiredId),
       env.DB.prepare(
         `UPDATE email_outbox
-              SET status = 'sending', processing_token = 'current',
+              SET status = 'sending', processing_token = 'current', provider_fallback = 'available',
                   lease_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+5 minutes')
             WHERE id = ?`,
       ).bind(liveId),
@@ -772,15 +772,15 @@ describe("email outbox batch processing", () => {
     expect(await processPendingOutbox(env.DB, env, 10)).toEqual({ processed: 0, failed: 0 });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(
-      await queryAll<{ id: string; status: string; processing_token: string | null }>(
+      await queryAll(
         env.DB,
-        "SELECT id, status, processing_token FROM email_outbox WHERE id IN (?, ?) ORDER BY id",
+        "SELECT id, status, processing_token, provider_fallback FROM email_outbox WHERE id IN (?, ?) ORDER BY id",
         [expiredId, liveId],
       ),
     ).toEqual(
       [
-        { id: expiredId, status: "delivery_unknown", processing_token: null },
-        { id: liveId, status: "sending", processing_token: "current" },
+        { id: expiredId, status: "delivery_unknown", processing_token: null, provider_fallback: null },
+        { id: liveId, status: "sending", processing_token: "current", provider_fallback: "available" },
       ].sort((a, b) => a.id.localeCompare(b.id)),
     );
   });

@@ -1,3 +1,4 @@
+import type { SendEmail } from "@cloudflare/workers-types";
 import type { LiveStage } from "../../assets/shared/schemas/live-session-room";
 import type { UserSessionTokenClaims } from "./auth/user-session-token";
 import type { LiveProgramSelection, LiveProgramSelectResult } from "../../assets/shared/schemas/live-room-program";
@@ -209,6 +210,14 @@ export interface Env {
   APPLICATION_DOCUMENT_MAX_BYTES?: string;
   APPLICATION_DOCUMENT_MAX_COUNT?: string;
   APPLICATION_DOCUMENT_TOTAL_MAX_BYTES?: string;
+  TRANSACTIONAL_EMAIL?: SendEmail;
+  CLOUDFLARE_EMAIL_ENABLED?: string;
+  CLOUDFLARE_EMAIL_FALLBACK_ENABLED?: string;
+  TRANSACTIONAL_EMAIL_DEFAULT_PROVIDER?: "sendgrid" | "cloudflare";
+  CLOUDFLARE_EMAIL_PILOT_RECIPIENTS?: string;
+  SENDGRID_EMAIL_PREFERRED_RECIPIENTS?: string;
+  CLOUDFLARE_EMAIL_EVENT_DOMAINS?: string;
+  SENDGRID_PROMOTIONAL_GROUP_ID?: string;
   SENDGRID_API_KEY?: string;
   SENDGRID_API_BASE?: string;
   FROM_EMAIL?: string;

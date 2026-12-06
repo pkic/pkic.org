@@ -14,18 +14,23 @@ import { Badge, statusLabel } from "../../../../components/Badge";
 import { Badge as ToneBadge } from "../../../../ui/Badge";
 import { BulkBar } from "../../../../ui/BulkBar";
 import { Button } from "../../../../ui/Button";
+import { buttonClasses } from "../../../../ui/button-classes";
+import { confirmAction } from "../../../../components/ConfirmDialog";
 import { Menu } from "../../../../ui/Menu";
 import { PageHeader } from "../../../../ui/PageHeader";
 import { PersonCell } from "../../../../ui/PersonCell";
 import { getJson, postJson } from "../../../../shared/api-client";
 import type { CollectionLoader } from "../../../../hooks/useServerCollection";
 import { fmt, toast } from "../../ui";
+import { formatNumber } from "../../../../../shared/format-number";
 import { emailMessageTypeSchema } from "../../../../../shared/schemas/api-common";
 import {
   emailOutboxProcessResponseSchema,
   emailOutboxResetFailedResponseSchema,
+  emailOutboxResetFailedSchema,
   emailOutboxResponseSchema,
   emailOutboxStatusSchema,
+  type EmailDeliveryProvider,
   type EmailOutboxResponse,
   type EmailOutboxRow,
 } from "../../../../../shared/schemas/email-outbox";
@@ -177,9 +182,12 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
     setBusy(true);
     try {
       if (reset) {
-        const result = await postJson(endpoint, body, emailOutboxResetFailedResponseSchema);
+        const request = emailOutboxResetFailedSchema.parse(body);
+        const result = await postJson(endpoint, request, emailOutboxResetFailedResponseSchema);
+        const retried = result.processed - result.failed;
+        const skipped = request.ids.length - result.reset + (result.skipped ?? 0);
         toast(
-          `Reset ${result.reset} and processed ${result.processed} message(s).`,
+          `Retried ${formatNumber(retried)} · Failed ${formatNumber(result.failed)} · Skipped ${formatNumber(skipped)}`,
           result.failed > 0 ? "error" : "success",
         );
       } else {
@@ -196,6 +204,23 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function retrySelected(provider?: EmailDeliveryProvider): Promise<void> {
+    const ids = [...selected];
+    if (
+      lastData.current?.outbox.some(
+        (row) => selected.has(row.id) && row.status === "delivery_unknown" && row.provider !== "cloudflare",
+      )
+    ) {
+      const confirmed = await confirmAction({
+        title: "Retry email with unknown delivery?",
+        body: "A previous attempt may already have reached the recipient.",
+        confirmLabel: "Retry selected",
+      });
+      if (!confirmed) return;
+    }
+    await process("/api/v1/email/outbox/reset-failed", { ids, provider }, true);
   }
 
   async function stageCampaigns(): Promise<void> {
@@ -292,16 +317,28 @@ export function EmailOutbox({ canManage }: { canManage: boolean }) {
               >
                 Process selected
               </Button>
-              <Button
-                variant="danger-quiet"
+              <Menu
+                label="Retry selected"
+                variant="plain"
+                align="end"
+                triggerClass={buttonClasses({ variant: "secondary" }, undefined)}
                 disabled={busy || overCap}
-                onClick={() => void process("/api/v1/email/outbox/reset-failed", { ids: [...selected] }, true)}
+                items={[
+                  { id: "retry-default", label: "Use routing policy", onSelect: () => void retrySelected() },
+                  { id: "retry-sendgrid", label: "SendGrid", onSelect: () => void retrySelected("sendgrid") },
+                  {
+                    id: "retry-cloudflare",
+                    label: "Cloudflare (transactional)",
+                    onSelect: () => void retrySelected("cloudflare"),
+                  },
+                ]}
               >
-                Reset failed selected
-              </Button>
+                Retry selected
+              </Menu>
             </BulkBar>
           ) : undefined
         }
+        onQueryChange={() => setSelected(new Set())}
         urlState="outbox"
         endpoint="/api/v1/email/outbox"
         responseSchema={emailOutboxResponseSchema}

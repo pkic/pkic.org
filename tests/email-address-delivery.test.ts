@@ -80,12 +80,23 @@ describe("address delivery evidence", () => {
   });
   it("does not let timestamp-less events change address state while retaining message observability", async () => {
     const id = await message();
-    await event(id, { timestamp: undefined });
+    const timestampLessBounce = { timestamp: undefined, sg_event_id: crypto.randomUUID() };
+    await event(id, timestampLessBounce);
     expect(await delivery()).toEqual({ status: "unknown", observedAt: null });
     expect(await env.DB.prepare("SELECT status FROM email_outbox WHERE id=?").bind(id).first("status")).toBe("bounced");
+    const readWatermark = () =>
+      env.DB.prepare("SELECT provider_delivery_event_at FROM email_outbox WHERE id=?")
+        .bind(id)
+        .first("provider_delivery_event_at");
+    expect(await readWatermark()).toBeNull();
     await event(id);
     await event(id, { event: "delivered", timestamp: undefined });
     expect(await delivery()).toEqual({ status: "bouncing", observedAt: started });
+    expect(await env.DB.prepare("SELECT status FROM email_outbox WHERE id=?").bind(id).first("status")).toBe(
+      "delivered",
+    );
+    expect(await readWatermark()).toBe(started);
+    await event(id, timestampLessBounce);
     expect(await env.DB.prepare("SELECT status FROM email_outbox WHERE id=?").bind(id).first("status")).toBe(
       "delivered",
     );

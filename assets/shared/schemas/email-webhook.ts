@@ -10,6 +10,7 @@ export const sendgridEventSchema = z
     sg_event_id: z.string().trim().min(1).max(500).optional(),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
     type: z.string().trim().max(64).optional(),
+    bounce_classification: z.string().trim().max(64).optional(),
     reason: z.string().trim().max(4000).optional(),
     status: z.string().trim().max(100).optional(),
     response: z.string().trim().max(4000).optional(),
@@ -17,6 +18,7 @@ export const sendgridEventSchema = z
     asm_group_id: z.number().int().positive().optional(),
     env_url: httpUrlSchema.optional(),
     outbox_id: databaseIdSchema.optional(),
+    email_attempt_id: databaseIdSchema.optional(),
   })
   .passthrough();
 

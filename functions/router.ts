@@ -136,6 +136,10 @@ export default {
     const { processIncomingEmail } = await import("./_lib/services/calendar-rsvp-email-ingest");
     await processIncomingEmail(message, withDependencyHandling({ ...env, DB: primaryFirstDb(env.DB) }));
   },
+  async queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
+    const { processCloudflareEmailQueue } = await import("./_lib/services/cloudflare-email-events");
+    await processCloudflareEmailQueue(batch, withDependencyHandling({ ...env, DB: primaryFirstDb(env.DB) }));
+  },
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     if (getAvailability(env, Date.now(), "background").mode === "normal")
       ctx.waitUntil(runScheduledJob(controller, withDependencyHandling({ ...env, DB: primaryFirstDb(env.DB) })));

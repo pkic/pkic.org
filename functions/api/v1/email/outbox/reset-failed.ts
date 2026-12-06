@@ -15,7 +15,9 @@ export const EmailOutboxResetFailedPost = openApiRoute(
     const { db, staff } = await requireStaffPermission(c, "email:read");
     requirePermission(staff, "email:manage");
     return json(
-      emailOutboxResetFailedResponseSchema.parse(await resetFailedEmailOutboxCommand(db, c.env, staff, data.body.ids)),
+      emailOutboxResetFailedResponseSchema.parse(
+        await resetFailedEmailOutboxCommand(db, c.env, staff, data.body.ids, data.body.provider),
+      ),
     );
   },
 );
