@@ -21,11 +21,6 @@ aliases:
 
 ---
 
-{{< alert >}}
-**Next stop:** the **Post-Quantum Cryptography Conference** comes to Toronto, Canada, November 16 - 18, 2027. Registration is open: [secure your seat now](/events/2027/pqc-conference-toronto-ca/)!
-
-Thank you to everyone who joined us in Amsterdam. [Look back at the program](/events/2026/pqc-conference-amsterdam-nl/agenda/).
-{{< /alert >}}
 {{< members limit="80" title="Our Members & Sponsors" >}}
 
 {{< working-groups >}}

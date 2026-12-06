@@ -1,0 +1,226 @@
+@layer components {
+  /*
+   * The home hero: the consortium's name and its two calls to action, with a
+   * band along its foot for the latest post and the next event. The band is
+   * part of the hero so it shows on every width, phones included.
+   */
+  .pkic-home-hero {
+    --pk-canvas: var(--pk-public-hero-home);
+    --pk-accent-ink: var(--pk-on-solid);
+    --pk-ink-muted: color-mix(in srgb, var(--pk-on-solid) 76%, transparent);
+    --pkic-home-label: color-mix(in srgb, var(--pk-palette-teal) 45%, var(--pk-on-solid));
+    --pkic-home-rule: color-mix(in srgb, var(--pk-on-solid) 14%, transparent);
+    background: var(--pk-canvas);
+    color: var(--pk-on-solid);
+  }
+
+  .pkic-home-hero__intro {
+    --pk-gap: var(--pk-4);
+    padding-block: var(--pk-5);
+  }
+
+  .pkic-home-hero__intro > * {
+    max-width: 48rem;
+  }
+
+  .pkic-home-hero__kicker {
+    font-size: var(--pk-text-xs);
+    font-weight: 700;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+    color: var(--pk-ink-muted);
+  }
+
+  .pkic-home-hero__lead {
+    font-size: var(--pk-text-lg);
+    color: var(--pk-ink-muted);
+    max-width: 36rem;
+  }
+
+  /* Clips the row's outer rules, so dividers show only between items however they wrap. */
+  .pkic-home-updates {
+    overflow: hidden;
+    background: color-mix(in srgb, var(--pk-on-solid-ink) 28%, transparent);
+    border-top: 1px solid var(--pkic-home-rule);
+  }
+
+  .pkic-home-updates__row {
+    display: flex;
+    flex-wrap: wrap;
+    margin: -1px calc(-1 * var(--pk-5)) 0;
+  }
+
+  .pkic-home-update {
+    position: relative;
+    display: flex;
+    flex: 1 1 100%;
+    align-items: flex-start;
+    gap: var(--pk-3);
+    min-width: 0;
+    margin-inline-start: -1px;
+    padding: var(--pk-4) var(--pk-5);
+    border-top: 1px solid var(--pkic-home-rule);
+    border-inline-start: 1px solid var(--pkic-home-rule);
+  }
+
+  .pkic-home-update__picture {
+    position: relative;
+    flex: none;
+    width: 5.5rem;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--pk-radius);
+    overflow: hidden;
+    background: var(--pk-public-listing-blog-glow-1), var(--pk-public-listing-blog-ground-1);
+    box-shadow: 0 0 0 1px var(--pkic-home-rule);
+  }
+
+  .pkic-home-update__picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pkic-home-update__tag {
+    position: absolute;
+    inset-inline-start: var(--pk-2);
+    inset-block-end: var(--pk-2);
+    padding: 0 var(--pk-2);
+    border-radius: var(--pk-radius-sm);
+    background: color-mix(in srgb, var(--pk-on-solid-ink) 40%, transparent);
+    font-size: var(--pk-text-2xs);
+    font-weight: 800;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+  }
+
+  .pkic-home-update__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--pk-1);
+    min-width: 0;
+  }
+
+  .pkic-home-update__label {
+    display: flex;
+    align-items: center;
+    gap: var(--pk-2);
+    margin: 0;
+    font-size: var(--pk-text-xs);
+    font-weight: 700;
+    letter-spacing: var(--pk-tracking-label);
+    text-transform: uppercase;
+    color: var(--pkic-home-label);
+  }
+
+  /* Above the stretched title, with a tap area taller than its line. */
+  .pkic-home-update__all {
+    position: relative;
+    z-index: 1;
+    margin-inline-start: auto;
+    padding-block: var(--pk-3);
+    margin-block: calc(-1 * var(--pk-3));
+    font-size: var(--pk-text-sm);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--pk-ink-muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .pkic-home-update__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--pk-text-lg);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--pk-on-solid);
+    text-decoration: none;
+  }
+
+  .pkic-home-update__all:hover,
+  .pkic-home-update__title:hover {
+    text-decoration: underline;
+  }
+
+  .pkic-home-update__meta {
+    font-size: var(--pk-text-md);
+    color: var(--pk-ink-muted);
+  }
+
+  @media (min-width: 768px) {
+    .pkic-home-hero__intro {
+      padding-block: var(--pk-8) var(--pk-7);
+    }
+
+    .pkic-home-hero__lead {
+      font-size: var(--pk-text-xl);
+    }
+
+    .pkic-home-update {
+      gap: var(--pk-4);
+      padding-block: var(--pk-5);
+    }
+
+    .pkic-home-update__picture {
+      width: 8rem;
+    }
+  }
+
+  /* One row once every item fits beside the others; never a ragged second row. */
+  @media (min-width: 64rem) {
+    .pkic-home-update {
+      flex-basis: 0;
+    }
+  }
+
+  /* The figures under the hero, in the sign-in screen's form: number above its label. */
+  .pkic-home-figures {
+    padding-block: var(--pk-6) 0;
+  }
+
+  .pkic-home-figures__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--pk-4);
+    max-width: 48rem;
+    margin: 0 auto;
+    text-align: center;
+  }
+
+  .pkic-home-figures__row > div {
+    position: relative;
+  }
+
+  .pkic-home-figures__row dd {
+    margin: 0;
+  }
+
+  .pkic-home-figures__value {
+    font-size: var(--pk-text-3xl);
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--pk-ink);
+    text-decoration: none;
+  }
+
+  .pkic-home-figures__item--accent .pkic-home-figures__value {
+    color: var(--pk-accent-strong);
+  }
+
+  .pkic-home-figures__label {
+    font-size: var(--pk-text-md);
+    color: var(--pk-ink-muted);
+  }
+
+  @media (min-width: 576px) {
+    .pkic-home-figures__row {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+}
