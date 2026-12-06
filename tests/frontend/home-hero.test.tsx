@@ -1,6 +1,6 @@
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
-import { HomeHero } from "../../assets/ts/site/HomeHero";
+import { HomeFigures, HomeHero } from "../../assets/ts/site/HomeHero";
 import type { SiteHero, SiteHomeContent } from "../../assets/shared/site-content";
 
 const hero: SiteHero = { title: "Public Key Infrastructure Consortium", tone: "default" };
@@ -50,5 +50,42 @@ describe("HomeHero", () => {
     expect(html).toContain("Synthetic event");
     expect(html).not.toContain("pkic-home-update__picture");
     expect(html).not.toContain('href="/blog/"');
+  });
+  it("keeps a webinar's start beside its line, and lets a dated conference line stand alone", () => {
+    const html = render(
+      <HomeHero
+        hero={hero}
+        home={home({
+          upcomingEvent: {
+            href: "/events/webinar/",
+            title: "Synthetic webinar",
+            date: "2027-03-04T15:00:00.000Z",
+            location: "Online | Synthetic webinar",
+          },
+        })}
+      />,
+    );
+    expect(html).toContain('data-local-time="2027-03-04T15:00:00.000Z"');
+    expect(html).toContain("Online | Synthetic webinar");
+    const conference = render(
+      <HomeHero
+        hero={hero}
+        home={home({
+          upcomingEvent: {
+            href: "/events/conference/",
+            title: "Synthetic conference",
+            date: "2027-11-16T00:00:00.000Z",
+            location: "November 16 - 18, 2027 - Synthetic City",
+          },
+        })}
+      />,
+    );
+    expect(conference).not.toContain("<time");
+  });
+
+  it("groups the digits of the figures", () => {
+    const html = render(<HomeFigures home={home({ memberCount: 12345 })} />);
+    expect(html).toContain(new Intl.NumberFormat(undefined).format(12345));
+    expect(html).toContain("Free");
   });
 });

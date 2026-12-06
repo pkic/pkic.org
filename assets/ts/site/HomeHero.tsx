@@ -56,8 +56,20 @@ function HomeUpdate({
   );
 }
 
+/**
+ * An event's when and where. A conference's hero line already leads with its
+ * dates, so it stands alone; any other line, such as a webinar's, follows the
+ * start in the reader's zone.
+ */
 function eventMeta(event: SiteListingItem): ComponentChildren {
-  return event.location ?? (event.date ? <EventTime duration={event.duration} value={event.date} /> : null);
+  const when = event.date ? <EventTime duration={event.duration} value={event.date} /> : null;
+  if (!event.location) return when;
+  if (!when || event.location.includes(event.date!.slice(0, 4))) return event.location;
+  return (
+    <>
+      {when} · {event.location}
+    </>
+  );
 }
 
 /** The latest post and the next event, side by side where they fit and stacked on phones. */
