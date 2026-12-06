@@ -156,6 +156,7 @@ describe("permission-derived attendee scanner navigation", () => {
       proposals: 0,
       speakerProposals: 0,
       speakerSessions: 0,
+      presentationsDue: 0,
       proposalStates: [],
       speakerStates: [],
     };
@@ -179,6 +180,7 @@ describe("permission-derived attendee scanner navigation", () => {
       proposals: 1,
       speakerProposals: 1,
       speakerSessions: 0,
+      presentationsDue: 0,
       proposalStates: [],
       speakerStates: [],
     };
@@ -417,6 +419,7 @@ it("offers Share to an assigned speaker without a proposal or attendee registrat
     proposals: 0,
     speakerProposals: 0,
     speakerSessions: 1,
+    presentationsDue: 0,
     proposalStates: [],
     speakerStates: [],
   };

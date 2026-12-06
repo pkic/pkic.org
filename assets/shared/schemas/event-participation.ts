@@ -19,6 +19,8 @@ export const eventParticipationSchema = z.object({
   proposals: z.number().int().nonnegative(),
   speakerProposals: z.number().int().nonnegative(),
   speakerSessions: z.number().int().nonnegative().default(0),
+  /** Accepted proposals on which the viewer speaks whose required presentation is still due. */
+  presentationsDue: z.number().int().nonnegative().default(0),
   /** Access that admits the viewer where registration is not open: a held invitation or group register access. */
   registrationAccess: eventRegistrationAccessSchema.nullable().optional(),
   /** The viewer's open attendee invitation, which the portal answers without the emailed link. */
