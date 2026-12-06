@@ -15,11 +15,10 @@ export interface LiveRoomActivityRow {
 /**
  * Who took part in the room, per session and person. A location's chat dates
  * each message, and a reaction to it, by the session it was sent during; what
- * a session's room holds, its own chat included, belongs to its session. A
- * room that holds nothing, or was erased, reports no one.
+ * a session's room holds, its own chat included, belongs to its session. The
+ * room checks it still holds data first, so a read never recreates its tables.
  */
 export function readLiveRoomActivity(sql: LiveRoomSql, occurrenceId: string | null): LiveRoomActivityRow[] {
-  if (!sql.holdsData()) return [];
   return sql.rows<LiveRoomActivityRow>(
     `SELECT occurrence_id, user_id, SUM(chat) AS chat_messages, SUM(reaction) AS chat_reactions,
        SUM(question) AS questions, SUM(vote) AS question_votes, SUM(ballot) AS poll_answers

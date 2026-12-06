@@ -529,6 +529,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
 
   /** Who took part in the room, per session and person, as counts, for the event's participation download. */
   async participantActivity(): Promise<LiveRoomActivityRow[]> {
+    if (!this.sql.holdsData()) return [];
     return readLiveRoomActivity(this.sql, this.store.session()?.session.occurrenceId ?? null);
   }
 

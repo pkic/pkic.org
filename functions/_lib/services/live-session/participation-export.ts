@@ -2,6 +2,7 @@ import { LIVE_PARTICIPATION_MAX_BYTES } from "../../../../assets/shared/schemas/
 import { instantToCalendarDate } from "../../../../assets/shared/timezone";
 import { boundedCsvWriter } from "../../csv";
 import { AppError } from "../../errors";
+import { chunkJsonRows } from "../../db/json-bulk";
 import { all } from "../../db/queries";
 import type { AuthAdmin, DatabaseLike, Env } from "../../types";
 import { nowIso } from "../../utils/time";
@@ -35,30 +36,36 @@ const BETWEEN_SESSIONS = "Between sessions";
 
 /** The people still identifiable, by id; an anonymized person leaves the download. */
 async function people(db: DatabaseLike, userIds: string[]): Promise<Map<string, Person>> {
-  if (!userIds.length) return new Map();
-  const rows = await all<Person>(
-    db,
-    `SELECT person.id, ${personDisplayNameSql("person", "Attendee")} AS name, person.email
-     FROM users person WHERE person.id IN (SELECT value FROM json_each(?)) AND person.pii_redacted_at IS NULL`,
-    [JSON.stringify(userIds)],
-  );
-  return new Map(rows.map((row) => [row.id, row]));
+  const found = new Map<string, Person>();
+  for (const chunk of chunkJsonRows(userIds)) {
+    const rows = await all<Person>(
+      db,
+      `SELECT person.id, ${personDisplayNameSql("person", "Attendee")} AS name, person.email
+       FROM users person WHERE person.id IN (SELECT value FROM json_each(?)) AND person.pii_redacted_at IS NULL`,
+      [chunk.json],
+    );
+    for (const row of rows) found.set(row.id, row);
+  }
+  return found;
 }
 
 /** How each person registered for each event day, so the download sets virtual and in-person people apart. */
 async function registrations(db: DatabaseLike, eventId: string, userIds: string[]): Promise<Map<string, string>> {
-  if (!userIds.length) return new Map();
-  const rows = await all<{ user_id: string; day_date: string; attendance_type: string }>(
-    db,
-    `SELECT registration.user_id, day.day_date, attendance.attendance_type
-     FROM registrations registration
-     JOIN registration_day_attendance attendance ON attendance.registration_id = registration.id
-     JOIN event_days day ON day.id = attendance.event_day_id
-     WHERE registration.event_id = ? AND registration.status = 'registered'
-       AND registration.user_id IN (SELECT value FROM json_each(?))`,
-    [eventId, JSON.stringify(userIds)],
-  );
-  return new Map(rows.map((row) => [`${row.user_id}:${row.day_date}`, row.attendance_type]));
+  const found = new Map<string, string>();
+  for (const chunk of chunkJsonRows(userIds)) {
+    const rows = await all<{ user_id: string; day_date: string; attendance_type: string }>(
+      db,
+      `SELECT registration.user_id, day.day_date, attendance.attendance_type
+       FROM registrations registration
+       JOIN registration_day_attendance attendance ON attendance.registration_id = registration.id
+       JOIN event_days day ON day.id = attendance.event_day_id
+       WHERE registration.event_id = ? AND registration.status = 'registered'
+         AND registration.user_id IN (SELECT value FROM json_each(?))`,
+      [eventId, chunk.json],
+    );
+    for (const row of rows) found.set(`${row.user_id}:${row.day_date}`, row.attendance_type);
+  }
+  return found;
 }
 
 /**
@@ -80,7 +87,8 @@ export async function exportEventLiveParticipation(
   const { chats } = await locationChats(db, eventId);
   const sessions = new Map(
     (agenda?.occurrences ?? [])
-      .filter((session) => session.kind !== "break" && !session.placeholder && session.startAt)
+      // A session whose times were cleared still has a room; its rows just have no day.
+      .filter((session) => session.kind !== "break" && !session.placeholder)
       .map((session) => [session.id, session]),
   );
   const roomNames = new Map((agenda?.rooms ?? []).map((room) => [room.id, room.name]));
