@@ -31,12 +31,6 @@ function mountToastArea(): HTMLDivElement {
   return toastArea;
 }
 
-function button(root: ParentNode, label: string): HTMLButtonElement {
-  const found = [...root.querySelectorAll("button")].find((candidate) => candidate.textContent?.includes(label));
-  if (!found) throw new Error(`No button labeled ${label}`);
-  return found;
-}
-
 /**
  * The page's own commands live in its `…` menu (#124), so reaching one means
  * opening the menu named for the page and picking the item by its label.
@@ -284,14 +278,14 @@ describe("portal Operations outbox reads", () => {
     // The bulk commands live in the strip that appears with the selection,
     // announcing its count, not in the always-on toolbar.
     expect(container.querySelector('[role="status"]')?.textContent).toContain("1 of 1 selected");
-    const resetButton = button(container, "Reset failed selected");
+    const resetButton = await pageMenuItem(container, "Retry selected", "Cloudflare (transactional)");
     await act(() => {
       resetButton.click();
     });
     await settle();
     const resetRequest = requests.find(({ url }) => url.pathname === "/api/v1/email/outbox/reset-failed")!;
     expect(resetRequest.method).toBe("POST");
-    expect(emailOutboxResetFailedSchema.parse(resetRequest.body).ids).toEqual([failedId]);
+    expect(emailOutboxResetFailedSchema.parse(resetRequest.body)).toEqual({ ids: [failedId], provider: "cloudflare" });
     expect(
       requests.some(
         ({ url }) => url.pathname.startsWith("/api/v1/admin/") || url.pathname.startsWith("/api/v1/internal/"),

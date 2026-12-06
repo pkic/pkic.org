@@ -283,7 +283,44 @@ describe("SendGrid event webhook security", () => {
     expect(response.status).toBe(403);
   });
 
-  it("processes bounce and unsubscribe effects atomically and idempotently across webhook replay", async () => {
+  it("keeps the newest terminal result when a provider event arrives out of order", async () => {
+    await seedSentOutbox("ordered-events");
+    const environment = {
+      ...env,
+      APP_BASE_URL: "http://localhost:8788",
+      SENDGRID_WEBHOOK_VERIFICATION_KEY: undefined,
+    } as Env;
+    const message = { sg_message_id: "ordered-events.filter0", email: "recipient@example.test" };
+    const delivery = JSON.stringify([{ ...message, event: "delivered", timestamp: 1796544002 }]);
+    const oldBounce = JSON.stringify([{ ...message, event: "bounce", timestamp: 1796544001 }]);
+    expect((await callWebhook(environment, delivery)).status).toBe(200);
+    expect((await callWebhook(environment, oldBounce)).status).toBe(200);
+    expect(
+      await queryAll(env.DB, "SELECT status FROM email_outbox WHERE provider_message_id = ?", ["ordered-events"]),
+    ).toEqual([{ status: "delivered" }]);
+  });
+
+  it("imports invalid addresses without turning a sender-side block into an opt-out", async () => {
+    const environment = {
+      ...env,
+      APP_BASE_URL: "http://localhost:8788",
+      SENDGRID_WEBHOOK_VERIFICATION_KEY: undefined,
+    } as Env;
+    const body = JSON.stringify([
+      { event: "bounce", email: "invalid@example.test", type: "bounce", bounce_classification: "Invalid Address" },
+      { event: "bounce", email: "block@example.test", type: "blocked", bounce_classification: "Reputation" },
+      { event: "group_unsubscribe", email: "group@example.test", asm_group_id: 123 },
+    ]);
+    expect((await callWebhook(environment, body)).status).toBe(200);
+    expect(await queryAll(env.DB, "SELECT email FROM email_address_suppressions")).toEqual([
+      { email: "invalid@example.test" },
+    ]);
+    expect(await queryAll(env.DB, "SELECT email, channel FROM unsubscribes")).toEqual([
+      { email: "group@example.test", channel: "email_group_123" },
+    ]);
+  });
+
+  it("imports spam complaints once without changing the message delivery outcome", async () => {
     await seedSentOutbox("message-replay");
     const body = JSON.stringify([
       {
@@ -306,7 +343,7 @@ describe("SendGrid event webhook security", () => {
       await queryAll<{ status: string }>(env.DB, "SELECT status FROM email_outbox WHERE provider_message_id = ?", [
         "message-replay",
       ]),
-    ).toEqual([{ status: "bounced" }]);
+    ).toEqual([{ status: "sent" }]);
     expect(
       await queryAll<{ email: string; channel: string }>(
         env.DB,

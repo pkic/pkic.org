@@ -67,8 +67,12 @@ export const emailOutboxProcessSchema = z.object({
   ids: z.array(emailOutboxIdSchema).min(1).max(100).optional(),
 });
 
+export const emailDeliveryProviderSchema = z.enum(["sendgrid", "cloudflare"]);
+export type EmailDeliveryProvider = z.infer<typeof emailDeliveryProviderSchema>;
+
 export const emailOutboxResetFailedSchema = z.object({
   ids: z.array(emailOutboxIdSchema).min(1).max(100),
+  provider: emailDeliveryProviderSchema.optional(),
 });
 
 export const emailOutboxProcessResponseSchema = successResponseSchema.extend({
@@ -144,7 +148,7 @@ export const emailOutboxResetFailedRouteSchema = {
   "x-pkic-auth": { required: true, scopes: ["email:read", "email:manage"] },
   summary: "Reset and process selected failed email-outbox rows",
   description:
-    "Resets only the explicitly selected, bounded failed or delivery-unknown rows and processes exactly the rows that were changed. Unrelated due messages are never selected by this command.",
+    "Retries selected failed or delivery-unknown messages. Selecting a provider also allows retrying bounced messages and messages already waiting for a retry. Cloudflare retries only transactional messages.",
   request: {
     body: {
       required: true,
@@ -158,7 +162,7 @@ export const emailOutboxResetFailedRouteSchema = {
     },
     "401": { description: "Staff session required." },
     "403": { description: "email:read and email:manage permissions required." },
-    "409": { description: "Authorization changed while processing." },
+    "409": { description: "Authorization changed or the selected provider is unavailable." },
   },
 };
 

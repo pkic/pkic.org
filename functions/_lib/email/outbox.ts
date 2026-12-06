@@ -20,10 +20,20 @@ import { buildD1JsonMembershipFilter } from "../db/json-membership";
 import { AppError } from "../errors";
 import { nowIso } from "../utils/time";
 import { parseJsonSafe, stringifyJson } from "../utils/json";
-import { logError } from "../logging";
+import { logError, logInfo } from "../logging";
 import { resolveAppBaseUrl } from "../config";
 import { renderEmail, renderSubject } from "./render";
 import { sendViaSendgrid } from "./sendgrid";
+import type { OutboundEmail } from "./outbound-message";
+import { sendViaCloudflare } from "./cloudflare-sending";
+import {
+  canSwitchEmailProvider,
+  cloudflareEmailEnabled,
+  selectEmailDeliveryProvider,
+  type EmailDeliveryProvider,
+  type EmailProviderFallback,
+} from "./delivery-provider";
+import { promotionalSendgridGroup, suppressedEmailRecipients } from "./recipient-suppressions";
 import { applyCampaignCustomText } from "./campaign-custom";
 import { readDirectEmailBody } from "./direct-body";
 import {
@@ -62,6 +72,8 @@ interface OutboxRow {
   message_type: EmailMessageType;
   provider: string;
   provider_message_id: string | null;
+  provider_fallback: EmailProviderFallback;
+  retry_provider: EmailDeliveryProvider | null;
   status: EmailOutboxStatus;
   attempts: number;
   send_after: string;
@@ -102,19 +114,38 @@ function resolveEmailBaseUrl(payload: Record<string, unknown>, env: Env): string
   return resolveAppBaseUrl(env);
 }
 
-async function claimOutboxForSending(db: DatabaseLike, outboxId: string) {
+async function claimOutboxForSending(db: DatabaseLike, row: OutboxRow, provider: EmailDeliveryProvider) {
   const lease = createDurableJobLease();
-  const claimed = await first<{ payload_json: string }>(
+  const claimed = await first<{ payload_json: string; provider_fallback: EmailProviderFallback }>(
     db,
     `UPDATE email_outbox
-     SET status = 'sending', processing_token = ?, lease_expires_at = ?, updated_at = ?
+     SET status = 'sending', processing_token = ?, lease_expires_at = ?, updated_at = ?, provider = ?,
+         provider_fallback = CASE WHEN provider_fallback = 'available' AND provider <> ?
+                                  THEN 'used' ELSE provider_fallback END,
+         provider_attempt_id = ?, provider_message_id = NULL, provider_delivery_event_at = NULL
      WHERE id = ?
        AND send_after <= ?
        AND status IN ('queued', 'retrying')
-     RETURNING payload_json`,
-    [lease.token, lease.expiresAt, lease.claimedAt, outboxId, lease.claimedAt],
+       AND provider = ? AND provider_fallback IS ? AND attempts = ? AND retry_provider IS ?
+     RETURNING payload_json, provider_fallback`,
+    [
+      lease.token,
+      lease.expiresAt,
+      lease.claimedAt,
+      provider,
+      provider,
+      lease.token,
+      row.id,
+      lease.claimedAt,
+      row.provider,
+      row.provider_fallback,
+      row.attempts,
+      row.retry_provider,
+    ],
   );
-  return claimed ? { token: lease.token, payloadJson: claimed.payload_json } : null;
+  return claimed
+    ? { token: lease.token, payloadJson: claimed.payload_json, fallback: claimed.provider_fallback === "used" }
+    : null;
 }
 
 async function markOutboxSent(
@@ -131,11 +162,14 @@ async function markOutboxSent(
   await run(
     db,
     `UPDATE email_outbox
-     SET status = 'sent', template_version = ?, provider_message_id = ?, sent_at = ?,
+     SET status = CASE WHEN status = 'sending' THEN 'sent' ELSE status END,
+         template_version = ?, provider_message_id = COALESCE(provider_message_id, ?), sent_at = COALESCE(sent_at, ?),
          payload_json = CASE WHEN ? IS NULL THEN payload_json
                              ELSE json_set(payload_json, '$.${SENT_ATTACHMENT_NAMES_KEY}', json(?)) END,
-         last_error = NULL, processing_token = NULL, lease_expires_at = NULL, updated_at = ?
-     WHERE id = ? AND status = 'sending' AND processing_token = ?`,
+         last_error = CASE WHEN status = 'sending' THEN NULL ELSE last_error END,
+         processing_token = NULL, lease_expires_at = NULL, updated_at = ?
+     WHERE id = ? AND provider_attempt_id = ?
+       AND status IN ('sending', 'sent', 'delivered', 'bounced', 'failed')`,
     [
       templateVersion,
       messageId,
@@ -157,13 +191,16 @@ async function markOutboxFailed(
   error: unknown,
 ): Promise<void> {
   const attempts = row.attempts + 1;
+  const suppressed = error instanceof AppError && error.code === "EMAIL_RECIPIENT_SUPPRESSED";
   const nonRetryable =
     error instanceof AppError &&
-    (error.code === "CAPABILITY_RESOURCE_STALE" ||
+    (error.code === "EMAIL_PROVIDER_SUPPRESSED" ||
+      error.code === "EMAIL_OUTBOX_PROVIDER_UNAVAILABLE" ||
+      error.code === "CAPABILITY_RESOURCE_STALE" ||
       error.code === "CAPABILITY_DESCRIPTOR_INVALID" ||
       error.code === "EMAIL_TEMPLATE_RENDER_LIMIT_EXCEEDED");
   const status =
-    error instanceof AppError && error.code === "CAPABILITY_RESOURCE_STALE"
+    (error instanceof AppError && error.code === "CAPABILITY_RESOURCE_STALE") || suppressed
       ? "cancelled"
       : nonRetryable
         ? "failed"
@@ -172,6 +209,7 @@ async function markOutboxFailed(
     db,
     `UPDATE email_outbox
      SET attempts = ?, status = ?, last_error = ?, send_after = ?, processing_token = NULL,
+         provider_fallback = CASE WHEN provider_fallback = 'used' THEN 'used' WHEN ? THEN 'available' END,
          lease_expires_at = NULL, updated_at = ?
      WHERE id = ? AND status = 'sending' AND processing_token = ?`,
     [
@@ -179,6 +217,7 @@ async function markOutboxFailed(
       status,
       outboxErrorMessage(error),
       status === "retrying" ? outboxRetryAt(attempts) : row.send_after,
+      canSwitchEmailProvider(error) ? 1 : 0,
       nowIso(),
       row.id,
       processingToken,
@@ -230,16 +269,28 @@ async function attemptOutboxDelivery(
   if (getAvailability(env, Date.now(), "email").mode !== "normal") return { status: "skipped" };
   // Selection and delivery are intentionally separate operations. Multiple
   // scheduled/admin/direct processors may therefore select the same queued
-  // row. Claim only a due row before contacting SendGrid so one invocation owns
+  // row. Claim only a due row before contacting a provider so one invocation owns
   // the external side effect; future rows remain queued for the due processor.
-  const claim = await claimOutboxForSending(db, row.id);
+  const provider = selectEmailDeliveryProvider(
+    env,
+    row.message_type,
+    row.recipient_email,
+    row.provider,
+    row.provider_fallback,
+    row.retry_provider,
+  );
+  const claim = await claimOutboxForSending(db, row, provider);
   if (!claim) return { status: "skipped" };
   const processingToken = claim.token;
 
   let acceptedMessageId: string | null | undefined;
   let resolvedTemplateVersion = 0;
+  let submissionStartedAt: number | undefined;
 
   try {
+    if (provider === "cloudflare" && !cloudflareEmailEnabled(env)) {
+      throw new AppError(409, "EMAIL_OUTBOX_PROVIDER_UNAVAILABLE", "Cloudflare Email Sending is unavailable.");
+    }
     // A queued message can change after selection. The atomic claim returns
     // its current payload so a withdrawn snapshot cannot leak from that read.
     const storedPayload = parseJsonSafe<Record<string, unknown>>(claim.payloadJson, {});
@@ -348,10 +399,43 @@ async function attemptOutboxDelivery(
       : undefined;
 
     await validateEmailDeliveryGuard(db, storedPayload);
-    acceptedMessageId = await sendViaSendgrid(env, {
+    const subscriptionGroup = promotionalSendgridGroup(env.SENDGRID_PROMOTIONAL_GROUP_ID);
+    const suppressed = await suppressedEmailRecipients(
+      db,
+      [row.recipient_email, ...(bccRecipients ?? [])],
+      row.message_type,
+      subscriptionGroup,
+    );
+    const allowedBcc = bccRecipients?.filter((email) => !suppressed.has(email.toLowerCase()));
+    if (suppressed.size) {
+      logInfo("EMAIL_POLICY_SKIPPED", { provider, messageType: row.message_type, recipients: suppressed.size });
+    }
+    let to = row.recipient_email;
+    if (suppressed.has(to.toLowerCase())) {
+      // Campaign BCC recipients are independent and share an identical message.
+      // For other messages, BCC addresses are copies of the primary recipient's mail.
+      const nextTo =
+        storedPayload.__campaignAudience !== undefined && row.recipient_user_id === null
+          ? allowedBcc?.shift()
+          : undefined;
+      if (!nextTo) {
+        throw new AppError(409, "EMAIL_RECIPIENT_SUPPRESSED", "The recipient is suppressed by the email policy.");
+      }
+      const updated = await run(
+        db,
+        `UPDATE email_outbox
+         SET recipient_email = ?, payload_json = json_set(payload_json, '$.__bccRecipients', json(?))
+         WHERE id = ? AND status = 'sending' AND processing_token = ? AND recipient_user_id IS NULL`,
+        [nextTo, stringifyJson(allowedBcc), row.id, processingToken],
+      );
+      if (!updated.changes) return { status: "skipped" };
+      to = nextTo;
+    }
+    const message: OutboundEmail = {
       outboxId: row.id,
-      to: row.recipient_email,
-      bcc: bccRecipients,
+      attemptId: processingToken,
+      to,
+      bcc: allowedBcc,
       subject,
       html: rendered.html,
       text: rendered.text,
@@ -361,9 +445,19 @@ async function attemptOutboxDelivery(
       calendarIcsContent: calendar?.inlineContent,
       calendarMethod: calendar?.method,
       categories: [row.template_key, row.message_type],
+      subscriptionGroup: row.message_type === "promotional" ? subscriptionGroup : undefined,
       replyTo: typeof payload.__replyTo === "string" ? payload.__replyTo : undefined,
       attachments,
       from,
+    };
+    submissionStartedAt = performance.now();
+    acceptedMessageId = await (provider === "cloudflare" ? sendViaCloudflare : sendViaSendgrid)(env, message);
+    logInfo("EMAIL_PROVIDER_SUBMISSION", {
+      provider,
+      messageType: row.message_type,
+      status: "accepted",
+      fallback: claim.fallback,
+      durationMs: Math.round(performance.now() - submissionStartedAt),
     });
 
     await markOutboxSent(
@@ -376,8 +470,23 @@ async function attemptOutboxDelivery(
     );
     return { status: "accepted" };
   } catch (error) {
+    const code = error instanceof AppError ? error.code : null;
     const deliveryUnknown =
-      acceptedMessageId !== undefined || (error instanceof AppError && error.code === "SENDGRID_DELIVERY_UNKNOWN");
+      acceptedMessageId !== undefined || code === "SENDGRID_DELIVERY_UNKNOWN" || code === "CLOUDFLARE_DELIVERY_UNKNOWN";
+    if (code === "EMAIL_RECIPIENT_SUPPRESSED") {
+      await markOutboxFailed(db, row, processingToken, error);
+      return { status: "skipped" };
+    }
+    if (submissionStartedAt !== undefined && acceptedMessageId === undefined) {
+      logInfo("EMAIL_PROVIDER_SUBMISSION", {
+        provider,
+        messageType: row.message_type,
+        status: deliveryUnknown ? "unknown" : "failed",
+        code,
+        fallback: claim.fallback,
+        durationMs: Math.round(performance.now() - submissionStartedAt),
+      });
+    }
     if (deliveryUnknown) {
       await markOutboxDeliveryUnknown(db, row, processingToken, error, acceptedMessageId, resolvedTemplateVersion);
     } else {
@@ -568,24 +677,32 @@ export async function processPendingOutboxBackground(db: DatabaseLike, env: Env,
 }
 
 /**
- * Resets failed or delivery-unknown outbox records back to 'retrying' after
+ * Resets selected retryable outbox records back to 'retrying' after
  * an operator has decided that replaying the external side effect is safe.
  *
  * @param db    - D1 database binding
  * @param ids   - Explicit bounded list of outbox IDs to reset.
+ * @param provider - Optional provider to pin for the retry.
  * @returns     - Count and exact IDs of rows reset.
  */
-export async function resetFailedOutbox(db: DatabaseLike, ids: string[]): Promise<{ reset: number; ids: string[] }> {
+export async function resetFailedOutbox(
+  db: DatabaseLike,
+  ids: string[],
+  provider?: EmailDeliveryProvider,
+): Promise<{ reset: number; ids: string[] }> {
   const now = nowIso();
   const idFilter = buildD1JsonMembershipFilter("id", ids);
   const statement = db
     .prepare(
       `UPDATE email_outbox
-     SET status = 'retrying', attempts = 0, send_after = ?, updated_at = ?
-     WHERE status IN ('failed', 'delivery_unknown') AND ${idFilter.sql}
+     SET status = 'retrying', attempts = 0, send_after = ?, updated_at = ?, retry_provider = ?,
+         provider_fallback = CASE WHEN ? IS NULL THEN provider_fallback END
+     WHERE (status IN ('failed', 'delivery_unknown') OR (? IS NOT NULL AND status IN ('bounced', 'retrying')))
+       AND (? IS NOT 'cloudflare' OR message_type = 'transactional')
+       AND ${idFilter.sql}
      RETURNING id`,
     )
-    .bind(now, now, ...idFilter.bindings);
+    .bind(now, now, provider ?? null, provider ?? null, provider ?? null, provider ?? null, ...idFilter.bindings);
   const [result] = await db.batch([statement]);
   const resetIds = (result.results ?? []).flatMap((row) => (typeof row.id === "string" ? [row.id] : []));
   return { reset: resetIds.length, ids: resetIds };
