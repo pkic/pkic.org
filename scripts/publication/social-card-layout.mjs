@@ -205,7 +205,6 @@ export function socialCardLayout(card, assets, fontSize = 60, titleBottom = 350,
         gap: 22,
       },
       image(assets.brand, { width: 190, height: 46, objectFit: "contain" }),
-      text("pkic.org", { fontSize: 18, color: "#afc7c7", marginLeft: 14 }),
       ...(assets.sponsors.length
         ? [
             box(

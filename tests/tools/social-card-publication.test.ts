@@ -47,6 +47,23 @@ it("gives an event its page's first three facts and its call to action without t
   const page = socialCardDescriptor({ route: "/about/", title: "About", content: { hero }, publication });
   expect([page.kind, page.action, page.stats]).toEqual(["page", undefined, []]);
 });
+it("uses a social background without changing the page hero or adding an inset", async () => {
+  const publication = sitePublicationSnapshotSchema.parse(
+    JSON.parse(await readFile("tests/fixtures/site-publication.json", "utf8")),
+  );
+  const hero = { title: "NSA advisory", tone: "blue" as const, imageSrc: "/article-hero.png" };
+  const card = socialCardDescriptor({
+    route: "/2026/12/03/nsa-advisory/",
+    title: hero.title,
+    content: { hero, socialCard: { backgroundSrc: "/social-background.png" } },
+    publication,
+  });
+  expect(card.hero).toBe("/social-background.png");
+  expect(card.visual).toBeUndefined();
+  expect(hero.imageSrc).toBe("/article-hero.png");
+  const defaultCard = socialCardDescriptor({ route: "/about/", title: "About", content: { hero }, publication });
+  expect(defaultCard.hero).toBe("/article-hero.png");
+});
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
