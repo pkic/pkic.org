@@ -8,7 +8,7 @@ const parent: SitePresentationDocument = {
   language: "en",
   nodePath: "blog",
   route: "/blog/",
-  sourcePath: "content/blog/_index.md",
+  sourcePath: "/content/blog/_index.md",
 };
 
 const child: SitePresentationDocument = {
@@ -18,7 +18,7 @@ const child: SitePresentationDocument = {
   language: "en",
   nodePath: "blog/article",
   route: "/blog/article/",
-  sourcePath: "content/blog/article/index.md",
+  sourcePath: "/content/blog/article/index.md",
 };
 
 it("resolves a social background from the document that owns its effective value", () => {
