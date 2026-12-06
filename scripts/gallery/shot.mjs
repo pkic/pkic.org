@@ -21,7 +21,7 @@ try {
   await section.waitFor({ timeout: 15000 }).catch(() => {
     throw new Error(`No gallery entry "${options.id}". Entries are the section ids in assets/ts/ui/preview/.`);
   });
-  const trigger = section.locator("[data-gallery-open] button").first();
+  const trigger = section.locator("[data-gallery-open] button, [data-gallery-open] [role=combobox]").first();
   if (await trigger.count()) {
     if (await section.locator('[data-gallery-open="focus"]').count()) await trigger.focus();
     else await trigger.click();

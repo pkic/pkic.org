@@ -25,6 +25,7 @@ describe("initial admin seed SQL", () => {
       execFileSync("pnpm", ["exec", "wrangler", "d1", ...args], {
         encoding: "utf8",
         stdio: "pipe",
+        maxBuffer: 16 * 1024 * 1024,
         env: { ...process.env, CI: "true" },
       });
     try {

@@ -69,9 +69,11 @@ async function admitTier(eventId: string, tier = "Titanium") {
 }
 
 /** A registered attendee who agreed to sponsor data sharing, with a badge to scan. */
-async function consentingAttendee(eventId: string) {
+async function consentingAttendee(eventId: string, firstName = "Alex", lastName = "Example") {
   const attendeeId = await insertUser(env.DB, `lead-${crypto.randomUUID()}@synthetic.test`);
-  await env.DB.prepare("UPDATE users SET first_name='Alex',last_name='Example' WHERE id=?").bind(attendeeId).run();
+  await env.DB.prepare("UPDATE users SET first_name=?,last_name=? WHERE id=?")
+    .bind(firstName, lastName, attendeeId)
+    .run();
   const registrationId = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO registrations(id,event_id,user_id,status,source_type,manage_link_secret,created_at,updated_at) VALUES(?,?,?,'registered','test',?,?,?)",
@@ -302,6 +304,55 @@ describe("consortium sponsor lead boundaries", () => {
       body: JSON.stringify({ note: "Wrong event" }),
     });
     expect(note.status).toBe(404);
+  });
+
+  it("lets a designated marketing contact view and export this consortium sponsor's leads at every admitted event", async () => {
+    const { eventId } = await seedUpcomingEvent();
+    const laterEventId = await secondEvent("pqc-2027");
+    const representative = await insertOrgRepresentative(env.DB);
+    const sponsorId = await sponsorship("consortium", representative.organizationId, null);
+    await admitTier(eventId);
+    const scanner = await sessionFor(representative);
+    expect(
+      (await capture(sponsorId, representative.userId, scanner, await consentingAttendee(eventId, "Alex"))).response
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await capture(
+          sponsorId,
+          representative.userId,
+          scanner,
+          await consentingAttendee(laterEventId, "Bailey"),
+          "pqc-2027",
+        )
+      ).response.status,
+    ).toBe(200);
+
+    const marketingUserId = await insertUser(env.DB, "marketing@synthetic.test");
+    const marketing = await createAdminSession(env.DB, marketingUserId, crypto.randomUUID());
+    expect((await call(`/pqc-2026/sponsors/${sponsorId}/leads`, marketing)).status).toBe(403);
+    for (const permission of ["agenda:leads_view", "agenda:leads_export"]) {
+      await env.DB.prepare(
+        "INSERT INTO permission_grants(id,user_id,permission,context_type,context_id,created_at) VALUES(?, ?, ?, 'event_sponsor', ?, ?)",
+      )
+        .bind(crypto.randomUUID(), marketingUserId, permission, sponsorId, now)
+        .run();
+    }
+
+    for (const [slug, expectedName, otherName] of [
+      ["pqc-2026", "Alex Example", "Bailey Example"],
+      ["pqc-2027", "Bailey Example", "Alex Example"],
+    ]) {
+      const leads = await call(`/${slug}/sponsors/${sponsorId}/leads`, marketing);
+      expect(leads.status, await leads.clone().text()).toBe(200);
+      expect(sponsorLeadListSchema.parse(await leads.json()).leads.map((lead) => lead.name)).toEqual([expectedName]);
+      const exportResponse = await call(`/${slug}/sponsors/${sponsorId}/leads.csv`, marketing);
+      expect(exportResponse.status, await exportResponse.clone().text()).toBe(200);
+      const csv = await exportResponse.text();
+      expect(csv).toContain(expectedName);
+      expect(csv).not.toContain(otherName);
+    }
   });
 });
 
