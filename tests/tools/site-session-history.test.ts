@@ -15,6 +15,7 @@ import {
 import { publicSessionMaterials } from "../../assets/shared/schemas/event-session-history";
 import { readFileSync } from "node:fs";
 import { publishedPersonProfile } from "../../functions/_lib/services/site-person-profile";
+import { renderLlmsText } from "../../functions/_lib/services/site-llms";
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/site-publication.json", import.meta.url), "utf8"));
 const appearance = (organizationName: string) => ({
   userId: "person",
@@ -66,6 +67,7 @@ describe("approved session archives", () => {
         url: "/recording.mp4",
         presentationVersionId: null,
         recordingVersionId: null,
+        transcriptVersionId: null,
         legacyDownloadUrl: null,
         presentationSource: "proposal",
         version: 1,
@@ -82,6 +84,7 @@ describe("approved session archives", () => {
         url: "/withdrawn.mp4",
         presentationVersionId: null,
         recordingVersionId: null,
+        transcriptVersionId: null,
         legacyDownloadUrl: null,
         presentationSource: "proposal",
         version: 1,
@@ -97,6 +100,49 @@ describe("approved session archives", () => {
     const graph = sessionHistoryStructuredData(publication, item, "https://pkic.org");
     expect(graph["@graph"].filter((node) => node["@type"] === "VideoObject")).toHaveLength(1);
     expect(JSON.stringify(graph)).not.toContain("withdrawn.mp4");
+    // A released transcript travels with the video it transcribes.
+    const transcriptId = crypto.randomUUID();
+    current.occurrences[0]!.history!.materials.push({
+      ...current.occurrences[0]!.history!.materials[0]!,
+      id: "transcript",
+      kind: "transcript",
+      title: "Transcript",
+      url: "",
+      transcriptVersionId: transcriptId,
+    });
+    const transcribed = sitePublicationSnapshotSchema.parse({
+      ...fixture,
+      eventAgendas: { first: current },
+      sessionTranscripts: { [transcriptId]: "**Alex Example** [00:05]\nWelcome." },
+    });
+    expect(
+      sessionHistoryStructuredData(transcribed, publishedSessionHistory(transcribed)[0]!, "https://pkic.org")[
+        "@graph"
+      ].find((node) => node["@type"] === "VideoObject"),
+    ).toMatchObject({ transcript: "Alex Example: Welcome." });
+    // The guide for language models lists the talk with what its page holds, and nothing withdrawn or private.
+    const llms = renderLlmsText(transcribed, "https://pkic.org");
+    expect(llms).toMatch(/^# PKI Consortium\n\n> /u);
+    const talk = llms.split("\n").find((line) => line.includes(publishedSessionHistory(transcribed)[0]!.route))!;
+    expect(talk).toContain("Recording");
+    expect(talk).toContain("Transcript");
+    expect(llms).not.toContain("/private/");
+    // A title with a blank line inside still makes one working link.
+    const retitled = structuredClone(current);
+    retitled.occurrences[0]!.title = "PKI\n\nOperations";
+    const multiline = renderLlmsText(
+      sitePublicationSnapshotSchema.parse({ ...fixture, eventAgendas: { first: retitled } }),
+      "https://pkic.org",
+    );
+    expect(multiline).toContain("- [PKI Operations](https://pkic.org/events/first/sessions/session/)");
+    // A backslash or bracket in a title cannot end the link label early.
+    retitled.occurrences[0]!.title = "Paths like C:\\ [draft]";
+    expect(
+      renderLlmsText(
+        sitePublicationSnapshotSchema.parse({ ...fixture, eventAgendas: { first: retitled } }),
+        "https://pkic.org",
+      ),
+    ).toContain("- [Paths like C:\\\\ \\[draft\\]](https://pkic.org/events/first/sessions/session/)");
     const serialized = serializeStructuredData(graph);
     expect(serialized).not.toContain("</script><script>bad");
     expect(serialized).toContain("\\u003c/script>");
@@ -133,6 +179,28 @@ describe("approved session archives", () => {
     expect(sessionHistoryRedirects(publication)).toHaveLength(2);
     expect(sessions[0]!.route).toBe("/events/first/sessions/session/");
   });
+  it("lists a person's talks most recent first across events, even when the events overlap in time", () => {
+    const at = (day: string) => ({ startAt: `2026-10-0${day}T09:00:00.000Z`, endAt: `2026-10-0${day}T10:00:00.000Z` });
+    const first = agenda("first", "Employer");
+    first.occurrences = [
+      { ...first.occurrences[0]!, ...at("3") },
+      {
+        ...first.occurrences[0]!,
+        id: "early",
+        ...at("1"),
+        history: { ...first.occurrences[0]!.history!, legacyPaths: [] },
+      },
+    ];
+    const second = agenda("second", "Employer");
+    second.occurrences = [{ ...second.occurrences[0]!, ...at("2") }];
+    const publication = sitePublicationSnapshotSchema.parse({ ...fixture, eventAgendas: { first, second } });
+    const person = publishedSpeakerHistory(publication)[0]!;
+    expect(publishedPersonProfile(publication, person).talks.map((talk) => talk.startsAt.slice(0, 10))).toEqual([
+      "2026-10-03",
+      "2026-10-02",
+      "2026-10-01",
+    ]);
+  });
   it("requires approved version, rights, consent, validation and timestamp independently", () => {
     const material = {
       id: "material",
@@ -141,6 +209,7 @@ describe("approved session archives", () => {
       url: "/slides.pdf",
       presentationVersionId: "version",
       recordingVersionId: null,
+      transcriptVersionId: null,
       legacyDownloadUrl: null,
       presentationSource: "proposal" as const,
       version: 1,

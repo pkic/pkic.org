@@ -98,7 +98,7 @@ test("sponsor brochures and authored session slides download from static files",
     .first();
   const dialogId = await dialog.getAttribute("id");
   await page.locator(`[data-agenda-open-session="${dialogId}"]`).first().click();
-  const slides = dialog.getByRole("link", { name: "Download Slides", exact: true });
+  const slides = dialog.getByRole("link", { name: "Download slides", exact: true });
   await expect(slides).toBeVisible();
   const downloaded = page.waitForEvent("download");
   await slides.click();
@@ -1321,19 +1321,9 @@ test("historical agenda integrates recording, slide downloads, and moderator rol
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
   await expect(panel.getByText("Moderator", { exact: true }).first()).toBeVisible();
   const recording = panel.getByRole("link", { name: "Watch recording", exact: true }).first();
-  await expect(recording).toHaveAttribute("href", /^https:\/\//);
-  await expect(recording).toHaveAttribute("data-agenda-watch-recording", "true");
-  const recordingDialog = await recording.getAttribute("data-agenda-open-session");
-  expect(recordingDialog).toBeTruthy();
-  await expect(page.locator(`dialog[id="${recordingDialog}"]`)).toHaveCount(1);
-  await recording.click();
-  await expect(page.locator(`dialog[id="${recordingDialog}"]`)).toBeVisible();
-  await expect(page.locator("dialog[open] iframe")).toHaveAttribute("src", /youtube-nocookie\.com/);
-  const recordingBox = (await page.locator("dialog[open] iframe").boundingBox())!;
-  expect(recordingBox.height).toBeGreaterThan(100);
-  expect(Math.abs(recordingBox.width / recordingBox.height - 16 / 9)).toBeLessThan(0.03);
-  await page.keyboard.press("Escape");
-  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(recording).toHaveAttribute("href", /\S/);
+  // Recordings are linked, never embedded in the agenda.
+  await expect(page.locator("iframe[data-video-src], dialog video")).toHaveCount(0);
   if (page.viewportSize()!.width < 736) {
     expect(await panel.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   }

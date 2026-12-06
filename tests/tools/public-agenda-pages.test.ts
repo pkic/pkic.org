@@ -189,7 +189,7 @@ describe("person pages beyond the agenda", () => {
     expect(pages.map((page) => page.route)).toEqual(["/people/seat-holder/", "/people/speaker-a/"]);
     const seatPage = pages.find((page) => page.userId === "seat")!;
     const profile = publishedPersonProfile(withPeople, seatPage);
-    expect(profile).toMatchObject({ name: "Person seat-holder", route: "/people/seat-holder/", events: [] });
+    expect(profile).toMatchObject({ name: "Person seat-holder", route: "/people/seat-holder/", talks: [] });
     // An ended identity still shows, as past.
     expect(profile.identities.map((item) => item.endedAt)).toEqual(["2026-11-01T00:00:00.000Z"]);
     expect(

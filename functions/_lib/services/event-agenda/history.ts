@@ -103,6 +103,28 @@ export async function saveSessionHistory(
       digest: owned.data.digest,
     });
   }
+  const transcriptIds = [
+    ...new Set(
+      metadata.materials.flatMap((material) => (material.transcriptVersionId ? [material.transcriptVersionId] : [])),
+    ),
+  ];
+  const transcriptVersions = transcriptIds.length
+    ? await all<{ id: string; versionNumber: number }>(
+        db,
+        `SELECT version.id,version.version_number AS versionNumber FROM json_each(?) requested
+         JOIN session_transcript_versions version ON version.id=requested.value AND version.event_id=? AND version.occurrence_id=?`,
+        [JSON.stringify(transcriptIds), eventId, occurrenceId],
+      )
+    : [];
+  for (const material of metadata.materials) {
+    if (!material.transcriptVersionId) continue;
+    const version = transcriptVersions.find((item) => item.id === material.transcriptVersionId);
+    if (!version)
+      throw new AppError(400, "MATERIAL_VERSION_UNAVAILABLE", "Choose a transcript stored for this session.");
+    if (material.version !== version.versionNumber)
+      throw new AppError(400, "MATERIAL_VERSION_MISMATCH", "Use the transcript's stored version number.");
+    material.url = "";
+  }
   // Resolve owned recording identity first: choosing the same bytes must retain its approval receipt.
   for (const material of metadata.materials) {
     const previous = session.history?.materials.find((item) => item.id === material.id);

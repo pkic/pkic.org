@@ -3,6 +3,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from "preact/ho
 import type { MenuItem } from "./Menu";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePopupPlacement } from "./popup-placement";
+import { isExternalHref, NEW_TAB_ATTRIBUTES, NEW_TAB_HINT } from "./new-tab";
 
 /** Desktop submenus adjoin their parent; phone submenus replace it and provide Back navigation. */
 export function MenuLevel({
@@ -211,6 +212,7 @@ export function MenuLevel({
           <a
             {...shared}
             href={item.href}
+            {...(isExternalHref(item.href) ? NEW_TAB_ATTRIBUTES : {})}
             onClick={(event: MouseEvent) => {
               const plain = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
               if (item.onSelect && plain) {
@@ -222,6 +224,7 @@ export function MenuLevel({
             }}
           >
             {content}
+            {isExternalHref(item.href) ? <span class="pk-sr-only"> {NEW_TAB_HINT}</span> : null}
           </a>
         ) : (
           <button {...shared} type="button" disabled={item.disabled} onClick={() => select(item, index)}>

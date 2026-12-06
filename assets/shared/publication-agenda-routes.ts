@@ -70,3 +70,9 @@ export function publicAgendaChildRoutes(basePath: string, dates: readonly string
     initialDay,
   }));
 }
+
+/** One day of an event's public agenda; every published agenda page has a child page per day. */
+export function publicationAgendaDayPage(publication: AgendaRoutePublication, agenda: AgendaSnapshot, date: string) {
+  const page = publicationAgendaPage(publication, agenda);
+  return `${page.endsWith("/agenda/") ? page : `${page}agenda/`}${date}/`;
+}

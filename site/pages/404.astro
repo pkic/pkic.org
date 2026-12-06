@@ -5,3 +5,19 @@ import { NotFoundPage } from "../../assets/ts/site/ErrorPage";
 <PublicPage title="Page not found" privatePage>
   <NotFoundPage />
 </PublicPage>
+<script>
+  // Offer the missing address's own words as the search, so "/sessions/opening-talk/" searches "opening talk".
+  let segment = "";
+  try {
+    segment = decodeURIComponent(location.pathname.split("/").filter(Boolean).at(-1) ?? "");
+  } catch {
+    // A malformed address offers the plain search.
+  }
+  // An identifier names nothing a reader would search for.
+  const words = /^[0-9a-f-]{20,}$/i.test(segment) ? "" : segment.replace(/[-_]+/g, " ").trim();
+  const search = document.querySelector<HTMLAnchorElement>("[data-not-found-search]");
+  if (search && words) {
+    search.href = `/search/#q=${encodeURIComponent(words)}`;
+    search.textContent = `Search for “${words}”`;
+  }
+</script>

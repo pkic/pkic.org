@@ -10,6 +10,7 @@ import { requiresSession } from "./route-contract";
 import { sameOriginPathSchema } from "./urls";
 import { publicPageSlugSchema } from "./public-page-slug";
 import { clockCitySchema } from "../event-clock";
+import { sessionWatchMediaSchema } from "../session-watch-media";
 
 /**
  * Whether an identity appears on the profile. Every identity is public unless
@@ -87,16 +88,16 @@ export const personProfileSessionSchema = z.object({
   moderator: z.boolean(),
   roleLabel: z.string().optional(),
   affiliations: z.array(affiliationSchema).optional(),
+  /** What the session's page offers: its recording and slides. */
+  media: sessionWatchMediaSchema.optional(),
 });
 
-export const personProfileEventSchema = z.object({
+/** One talk with the event it was given at. */
+export const personProfileTalkSchema = personProfileSessionSchema.extend({
   eventName: z.string().min(1),
   agendaPage: sameOriginPathSchema,
-  timeZone: z.string().min(1),
-  clockCity: clockCitySchema.optional(),
-  sessions: z.array(personProfileSessionSchema),
 });
-export type PersonProfileEvent = z.infer<typeof personProfileEventSchema>;
+export type PersonProfileTalk = z.infer<typeof personProfileTalkSchema>;
 
 export const personProfileIdentitySchema = publishedPersonIdentitySchema
   .omit({ organizationId: true, organizationName: true, organizationLogoUrl: true })
@@ -115,7 +116,8 @@ export const personProfileSchema = z.object({
   biographyMarkdown: z.string(),
   links: linksSchema,
   identities: z.array(personProfileIdentitySchema),
-  events: z.array(personProfileEventSchema),
+  /** Every talk, most recent first across all events. */
+  talks: z.array(personProfileTalkSchema),
   groups: z.array(personGroupRoleSchema),
   candidacies: z.array(personCandidacySchema),
 });

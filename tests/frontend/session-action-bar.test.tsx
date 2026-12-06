@@ -308,11 +308,16 @@ describe("session details layout", () => {
       },
     ],
   };
-  function details(staff: boolean, detail?: ComponentChildren) {
+  function details(staff: boolean, detail?: ComponentChildren, released = false) {
     const host = document.createElement("div");
+    const session = day.slots[0]!.sessions[0]!;
     host.innerHTML = renderToString(
       <AgendaSession
-        session={day.slots[0]!.sessions[0]!}
+        session={
+          released
+            ? { ...session, sessionUrl: "/events/example/sessions/workshop/", presentationUrl: "/slides.pdf" }
+            : session
+        }
         slot={day.slots[0]}
         locations={day.locations}
         dialogId="details"
@@ -373,6 +378,13 @@ describe("session details layout", () => {
     // Only the header closes the details.
     expect(dialog.querySelectorAll("[data-agenda-close-session]")).toHaveLength(1);
     expect(dialog.querySelector(".session-modal__footer")).toBeNull();
+  });
+
+  it("keeps the details and check-in for a portal viewer when the talk has its own page", () => {
+    const dialog = details(true, undefined, true);
+    const card = dialog.closest("article")!;
+    expect(card.hasAttribute("data-agenda-session-page")).toBe(false);
+    expect(dialog.querySelector(".session-modal__tools [aria-label='Session check-in']")).not.toBeNull();
   });
 
   it("opens on the title rather than the first header action", () => {

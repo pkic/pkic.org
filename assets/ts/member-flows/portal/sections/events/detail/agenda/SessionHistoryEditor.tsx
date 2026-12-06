@@ -47,6 +47,10 @@ export function SessionHistoryEditor({
   const [legacyPaths, setLegacyPaths] = useState(occurrence.history?.legacyPaths.join("\n") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Materials whose transcript upload is still running. Kept here, above every view, so a view change (the menu,
+  // or the browser's Back and Forward) cannot remount the fields unlocked; saving waits for their versions too.
+  const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
+  const uploads = uploading.size;
   const history = {
     ...sessionHistoryMetadataSchema.parse(occurrence.history ?? {}),
     prerequisites,
@@ -66,7 +70,7 @@ export function SessionHistoryEditor({
   ]);
   async function save(event: Event) {
     event.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || uploads > 0) return;
     const checked = form.submit();
     if (!checked.data) {
       tabs.revealErrors();
@@ -135,6 +139,8 @@ export function SessionHistoryEditor({
           <Menu
             label="Session archive actions"
             align="end"
+            // The other views unmount the materials; an upload in flight must finish here first.
+            disabled={uploads > 0}
             items={[
               { id: "presentations", label: "Manage presentation uploads", onSelect: () => setView("presentations") },
               { id: "overrides", label: "Historical representation overrides", onSelect: () => setView("overrides") },
@@ -167,6 +173,15 @@ export function SessionHistoryEditor({
                 materials={materials}
                 legacyDownloads={occurrence.history?.legacyDownloads ?? []}
                 onChange={setMaterials}
+                uploading={uploading}
+                onUploadingChange={(materialId, active) =>
+                  setUploading((current) => {
+                    const next = new Set(current);
+                    if (active) next.add(materialId);
+                    else next.delete(materialId);
+                    return next;
+                  })
+                }
               />
             </div>
             <div {...tabs.panel("speakers")}>
@@ -208,8 +223,8 @@ export function SessionHistoryEditor({
             {error && <ErrorAlert error={error} />}
             <div class="pk-cluster pk-cluster--end">
               <Button onClick={onClose}>Cancel</Button>
-              <Button type="submit" variant="primary" disabled={busy}>
-                {busy ? "Saving…" : "Save archive details"}
+              <Button type="submit" variant="primary" disabled={busy || uploads > 0}>
+                {busy ? "Saving…" : uploads > 0 ? "Storing transcript…" : "Save archive details"}
               </Button>
             </div>
           </form>

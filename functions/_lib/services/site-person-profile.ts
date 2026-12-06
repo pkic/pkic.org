@@ -6,6 +6,7 @@
  */
 import { agendaSpeakerContent } from "../../../assets/shared/public-agenda-content";
 import { agendaOccurrenceRoomIds } from "../../../assets/shared/event-agenda-rooms";
+import { sessionWatchMedia } from "../../../assets/shared/session-watch-media";
 import { memberProfileHref } from "../../../assets/shared/member-profile-url";
 import { publicationAgendaPage } from "../../../assets/shared/publication-agenda-routes";
 import { publicSessionTiming } from "../../../assets/shared/session-public-timing";
@@ -16,7 +17,7 @@ import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/sit
 import {
   personProfileSchema,
   type PersonProfile,
-  type PersonProfileEvent,
+  type PersonProfileTalk,
   type PersonProfileIdentity,
   type PublishedPerson,
 } from "../../../assets/shared/schemas/person-profile";
@@ -56,18 +57,10 @@ export function appearanceContent(links: PersonProfileLinks, item: Appearance): 
   return { ...content, ...(affiliations ? { affiliations } : {}) };
 }
 
-function appearanceEvents(links: PersonProfileLinks, page: PublishedPersonPage | undefined): PersonProfileEvent[] {
-  const events = new Map<string, PersonProfileEvent>();
-  for (const item of page?.appearances ?? []) {
+function appearanceTalks(links: PersonProfileLinks, page: PublishedPersonPage | undefined): PersonProfileTalk[] {
+  const talks = (page?.appearances ?? []).map((item): PersonProfileTalk => {
     const content = appearanceContent(links, item);
-    const event = events.get(item.agenda.eventSlug) ?? {
-      eventName: item.agenda.eventName ?? item.agenda.eventSlug,
-      agendaPage: links.agendaPage(item.agenda),
-      timeZone: item.agenda.timeZone,
-      clockCity: item.agenda.clockCity ?? null,
-      sessions: [],
-    };
-    event.sessions.push({
+    return {
       id: item.session.id,
       title: item.session.title,
       startsAt: publicSessionTiming(item.session)!.startAt,
@@ -81,11 +74,13 @@ function appearanceEvents(links: PersonProfileLinks, page: PublishedPersonPage |
       moderator: Boolean(content.moderator),
       ...(content.roleLabel ? { roleLabel: content.roleLabel } : {}),
       ...(content.affiliations ? { affiliations: content.affiliations } : {}),
-    });
-    events.set(item.agenda.eventSlug, event);
-  }
-  for (const event of events.values()) event.sessions.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  return [...events.values()];
+      media: sessionWatchMedia(item.materials),
+      eventName: item.agenda.eventName ?? item.agenda.eventSlug,
+      agendaPage: links.agendaPage(item.agenda),
+    };
+  });
+  // Most recent first across every event, as the person page lists the talks.
+  return talks.sort((a, b) => b.startsAt.localeCompare(a.startsAt) || a.id.localeCompare(b.id));
 }
 
 function identities(links: PersonProfileLinks, person: PublishedPerson | undefined): PersonProfileIdentity[] {
@@ -132,10 +127,14 @@ export function personProfile(sources: PersonProfileSources): PersonProfile {
       null,
     imageSrc: latest?.imageSrc ?? null,
     headline: headline(publicPersonIdentities(allIdentities), latest),
-    biographyMarkdown: latest?.bioMarkdown ?? "",
+    // A contributor who never spoke still has the biography of a public identity.
+    biographyMarkdown:
+      latest?.bioMarkdown ||
+      publicPersonIdentities(allIdentities).find((identity) => identity.biography)?.biography ||
+      "",
     links: latest?.links ?? [],
     identities: allIdentities,
-    events: appearanceEvents(sources.links, sources.page),
+    talks: appearanceTalks(sources.links, sources.page),
     groups: sources.person?.groups ?? [],
     candidacies: (sources.person?.candidacies ?? []).filter((candidacy) => sources.links.votePage(candidacy.voteSlug)),
   });

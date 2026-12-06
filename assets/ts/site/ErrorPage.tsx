@@ -42,7 +42,7 @@ export function NotFoundPage() {
           <ButtonLink href="/" size="lg" variant="primary">
             Go to the home page
           </ButtonLink>
-          <ButtonLink href="/search/" size="lg" variant="secondary">
+          <ButtonLink href="/search/" size="lg" variant="secondary" data-not-found-search>
             Search the site
           </ButtonLink>
         </div>

@@ -21,7 +21,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useContext, useEffect, useRef } from "preact/hooks";
 import { youtubeVideoEmbed } from "../../shared/markdown-media";
 import { sameOriginPathSchema } from "../../shared/schemas/urls";
-import { initializeAgendaSessionMedia, pauseAgendaSessionMedia } from "./agenda-session-media";
+import { initializeAgendaSessionMedia } from "./agenda-session-media";
 import { parseSessionRecordingPublicUrl } from "../../shared/session-recording-public-url";
 import { IconClock, IconRemote, IconVideo, SessionFormatIcon } from "../ui/MediaIcons";
 import { AgendaSessionActions } from "./AgendaSessionActions";
@@ -169,7 +169,19 @@ export function AgendaSession({
         session.participation ||
         onlineAccessUrl)),
   );
-  const retainDialog = hasDetails || legacyFragments.length > 0;
+  // A talk with a released recording or slides has its own page, where it is watched, read and shared; the
+  // agenda opens that page instead of the details dialog. A portal viewer keeps the dialog: it holds their
+  // check-in and participation controls.
+  const sessionPage =
+    // A card with nothing to open (a published placeholder) keeps its plain media links instead.
+    hasDetails &&
+    !editor &&
+    !personal &&
+    session.sessionUrl &&
+    (recordingUrl || session.youtube || session.presentationUrl)
+      ? session.sessionUrl
+      : undefined;
+  const retainDialog = !sessionPage && (hasDetails || legacyFragments.length > 0);
   // Speakers the surrounding agenda has no profile for get theirs beside this card, once, not nested in the details.
   const agendaDialogs = useContext(AgendaSpeakerDialogsContext);
   const ownProfiles = new Map(
@@ -208,8 +220,6 @@ export function AgendaSession({
     session.youtube,
   ]);
   const openDetails = () => {
-    const iframe = detail.current?.querySelector<HTMLIFrameElement>("iframe[data-video-src]");
-    if (iframe && !iframe.closest("[hidden]")) iframe.src = iframe.dataset.videoSrc!;
     if (!detail.current?.open) detail.current?.showModal();
   };
   const { cancel: cancelCardPress, ...cardPress } = useAgendaCardPress(
@@ -250,6 +260,7 @@ export function AgendaSession({
           : session.locations
         ).join(" ")}
         data-agenda-session-dialog={hasDetails ? dialogId : undefined}
+        data-agenda-session-page={sessionPage}
       >
         {session.kind !== "break" && (
           <div class="pk-content-agenda__status" data-agenda-session-status hidden>
@@ -284,8 +295,8 @@ export function AgendaSession({
                 <a
                   class="pk-content-agenda__title-action"
                   href={session.sessionUrl}
-                  data-agenda-open-session={dialogId}
-                  aria-label={`Open session details: ${session.title}`}
+                  data-agenda-open-session={sessionPage ? undefined : dialogId}
+                  aria-label={sessionPage ? undefined : `Open session details: ${session.title}`}
                 >
                   {session.title}
                 </a>
@@ -336,11 +347,9 @@ export function AgendaSession({
               session={session}
               editor={Boolean(editor)}
               recordingUrl={recordingUrl}
-              recordingEmbed={recordingEmbed}
-              ownedRecording={ownedRecording}
+              sessionPage={sessionPage}
               onlineAccessUrl={onlineAccessUrl}
               dialogId={dialogId}
-              openDetails={openDetails}
               personal={personal}
             />
             {session.format && session.kind !== "break" ? <AgendaFormatIcon format={session.format} /> : null}
@@ -385,13 +394,6 @@ export function AgendaSession({
             class={`session-modal${hasDetails ? "" : " session-modal--summary"}`}
             id={dialogId}
             aria-labelledby={`${dialogId}-title`}
-            onClose={
-              editor
-                ? (event) => {
-                    if (event.target === event.currentTarget) pauseAgendaSessionMedia(event.currentTarget);
-                  }
-                : undefined
-            }
           >
             <div class="session-modal__header">
               <div class="session-modal__heading">
@@ -463,37 +465,13 @@ export function AgendaSession({
             {hasDetails && (
               <DeferredImages>
                 <div class="session-modal__body">
-                  {ownedRecording ? (
-                    <div class="session-modal__video" data-agenda-media-recording>
-                      <video
-                        src={ownedRecording}
-                        controls
-                        playsInline
-                        preload="none"
-                        aria-label={`Recording: ${session.title}`}
-                      />
-                    </div>
-                  ) : recordingEmbed ? (
-                    <div class="session-modal__video" data-agenda-media-recording>
-                      <iframe
-                        loading="lazy"
-                        data-video-src={recordingEmbed}
-                        title={session.title}
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allowFullScreen
-                      />
-                    </div>
-                  ) : null}
                   <AgendaSessionActions
                     session={session}
                     editor={Boolean(editor)}
                     detail
                     recordingUrl={recordingUrl}
-                    recordingEmbed={recordingEmbed}
-                    ownedRecording={ownedRecording}
                     onlineAccessUrl={onlineAccessUrl}
                     dialogId={dialogId}
-                    openDetails={openDetails}
                     personal={personal}
                   />
                   {(

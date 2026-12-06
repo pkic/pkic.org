@@ -9,16 +9,15 @@
 import type { ComponentChildren } from "preact";
 import type { PersonGroupRole, PersonProfile, PersonProfileIdentity } from "../../shared/schemas/person-profile";
 import { formatMonthYear } from "../../shared/format-date";
-import { contractClock } from "../../shared/event-clock";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { LinkList } from "../ui/LinkList";
 import { Markdown } from "../ui/Markdown";
 import { ProfileHeader } from "../ui/ProfileHeader";
 import { AgendaSpeakerOrganizationLogo } from "./AgendaSpeakerAffiliations";
-import { AgendaSpeakerSessionList } from "./AgendaSpeakerProfile";
+import { SessionCardGrid } from "./SessionCard";
+import type { SessionCardContent } from "../../shared/session-watch-page";
 import "../../design/tokens.agenda.generated.css";
-import "../../design/tokens.event.generated.css";
 import "./AgendaSpeaker.css";
 import "./ProfileShowcase.css";
 
@@ -33,10 +32,11 @@ function period(startsAt: string | null, endsAt: string | null): string | null {
   return `${start} – ${endsAt ? formatMonthYear(endsAt) : "Present"}`.trim();
 }
 
-function Section({ title, children }: { title: string; children: ComponentChildren }) {
+/** A section; `label` sets its heading as a small tracked label, for the shorter facts beside the About. */
+function Section({ title, label = false, children }: { title: string; label?: boolean; children: ComponentChildren }) {
   return (
     <section class="pk-profile-showcase__section">
-      <h2>{title}</h2>
+      <h2 class={label ? "pk-profile-showcase__label" : undefined}>{title}</h2>
       {children}
     </section>
   );
@@ -55,9 +55,11 @@ function IdentityItem({
   const when = period(identity.startedAt, identity.endedAt);
   return (
     <li class="pk-profile-showcase__identity">
-      <span class="pk-profile-showcase__mark" title={organization?.name}>
-        {organization?.logoSrc ? <AgendaSpeakerOrganizationLogo organization={organization} size="preview" /> : null}
-      </span>
+      {organization?.logoSrc ? (
+        <span class="pk-profile-showcase__mark" title={organization.name}>
+          <AgendaSpeakerOrganizationLogo organization={organization} size="profile" />
+        </span>
+      ) : null}
       <div class="pk-stack pk-stack--snug">
         <h3>{identity.title ?? organization?.name ?? "Independent"}</h3>
         {identity.title && organization ? (
@@ -72,7 +74,8 @@ function IdentityItem({
             {action}
           </div>
         ) : null}
-        {identity.biography ? <Markdown markdown={identity.biography} /> : null}
+        {/* The public page has one About; an organization's own bio is what the owner keeps for that capacity. */}
+        {mode === "owner" && identity.biography ? <Markdown markdown={identity.biography} /> : null}
         {identity.links.length ? <LinkList compact links={identity.links} /> : null}
       </div>
     </li>
@@ -84,8 +87,7 @@ function GroupItem({ role }: { role: PersonGroupRole }) {
   return (
     <li>
       <strong>{role.groupName}</strong>
-      <span>{role.title}</span>
-      {when ? <span class="pk-small pk-muted">{when}</span> : null}
+      <span>{[role.title, when].filter(Boolean).join(" · ")}</span>
     </li>
   );
 }
@@ -105,11 +107,18 @@ export function ProfileShowcase({
 }) {
   const identities =
     mode === "owner" ? profile.identities : profile.identities.filter((identity) => identity.visibility !== "hidden");
-  const hasContributions = profile.events.length + profile.groups.length + profile.candidacies.length > 0;
+  const hasContributions = profile.talks.length + profile.groups.length + profile.candidacies.length > 0;
+  // The read model lists the talks most recent first.
+  const talks: SessionCardContent[] = profile.talks.map((talk) => ({
+    href: talk.url ?? talk.agendaPage,
+    title: talk.title,
+    byline: talk.eventName,
+    media: talk.media ?? { recording: null, slides: null },
+  }));
+  const aside = identities.length + profile.groups.length + profile.candidacies.length > 0;
   return (
     <article class="pk-profile-showcase" data-profile-mode={mode}>
       <ProfileHeader
-        tone="field"
         headingLevel={mode === "public" ? 1 : 2}
         media={<Avatar name={profile.name} src={profile.imageSrc ?? undefined} size="xl" original />}
         title={profile.name}
@@ -117,59 +126,58 @@ export function ProfileShowcase({
         facts={profile.links.length ? [<LinkList compact links={profile.links} ownerName={profile.name} />] : []}
         actions={mode === "owner" ? actions : undefined}
       />
-      {profile.biographyMarkdown ? (
-        <Section title="About">
-          <Markdown markdown={profile.biographyMarkdown} />
+      {talks.length ? (
+        <Section title="Talks">
+          <SessionCardGrid sessions={talks} />
         </Section>
       ) : null}
-      {identities.length ? (
-        <Section title="Experience">
-          <ul class="pk-profile-showcase__identities">
-            {identities.map((identity) => (
-              <IdentityItem
-                key={identity.id}
-                identity={identity}
-                mode={mode}
-                action={mode === "owner" ? identityAction?.(identity) : null}
-              />
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-      {profile.events.length ? (
-        <Section title="Speaking">
-          {profile.events.map((event) => (
-            <AgendaSpeakerSessionList
-              key={event.agendaPage}
-              headingLevel="h3"
-              heading={<a href={event.agendaPage}>{event.eventName}</a>}
-              sessions={event.sessions}
-              timeZone={contractClock(event)}
-            />
-          ))}
-        </Section>
-      ) : null}
-      {profile.groups.length ? (
-        <Section title="Working groups and governance">
-          <ul class="pk-profile-showcase__list">
-            {profile.groups.map((role, index) => (
-              <GroupItem key={`${role.groupSlug}-${index}`} role={role} />
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-      {profile.candidacies.length ? (
-        <Section title="Elections">
-          <ul class="pk-profile-showcase__list">
-            {profile.candidacies.map((candidacy) => (
-              <li key={candidacy.voteSlug}>
-                <a href={`/votes/${encodeURIComponent(candidacy.voteSlug)}/`}>{candidacy.voteTitle}</a>
-                <span>Candidate</span>
-                <span class="pk-small pk-muted">{formatMonthYear(candidacy.closesAt)}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
+      {profile.biographyMarkdown || aside ? (
+        <div class="pk-profile-showcase__columns">
+          {profile.biographyMarkdown ? (
+            <Section title="About" label>
+              <Markdown markdown={profile.biographyMarkdown} />
+            </Section>
+          ) : null}
+          {aside ? (
+            <div class="pk-profile-showcase__aside">
+              {identities.length ? (
+                <Section title="Organizations" label>
+                  <ul class="pk-profile-showcase__identities">
+                    {identities.map((identity) => (
+                      <IdentityItem
+                        key={identity.id}
+                        identity={identity}
+                        mode={mode}
+                        action={mode === "owner" ? identityAction?.(identity) : null}
+                      />
+                    ))}
+                  </ul>
+                </Section>
+              ) : null}
+              {profile.groups.length ? (
+                <Section title="Working groups and governance" label>
+                  <ul class="pk-profile-showcase__list">
+                    {profile.groups.map((role, index) => (
+                      <GroupItem key={`${role.groupSlug}-${index}`} role={role} />
+                    ))}
+                  </ul>
+                </Section>
+              ) : null}
+              {profile.candidacies.length ? (
+                <Section title="Elections" label>
+                  <ul class="pk-profile-showcase__list">
+                    {profile.candidacies.map((candidacy) => (
+                      <li key={candidacy.voteSlug}>
+                        <a href={`/votes/${encodeURIComponent(candidacy.voteSlug)}/`}>{candidacy.voteTitle}</a>
+                        <span>Candidate · {formatMonthYear(candidacy.closesAt)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {mode === "owner" && !profile.route ? (
         <p class="pk-profile-showcase__section pk-muted">

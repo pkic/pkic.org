@@ -65,13 +65,12 @@ function selected() {
   return root.querySelector('[aria-selected="true"]')?.getAttribute("data-agenda-tab");
 }
 
-it("resolves an initial later-day legacy modal and loads media through the native dialog", async () => {
+it("resolves an initial later-day legacy modal in the native dialog", async () => {
   fragment("sessionModal-original");
   await initialize();
   expect(selected()).toBe("two");
   expect(showModal).toHaveBeenCalledOnce();
   expect(root.querySelector("dialog")!.open).toBe(true);
-  expect(root.querySelector("iframe")!.src).toBe("https://example.test/video");
   expect(document.body.classList.contains("agenda-modal-open")).toBe(true);
 });
 it("preserves a legacy modal anchor when the fragment also carries client state", async () => {
@@ -94,7 +93,6 @@ it("resolves label, day, tab, speakers and native fragments on hash changes and 
     expect(selected()).toBe("two");
     expect(root.querySelector("dialog")!.open).toBe(false);
   }
-  expect(root.querySelector("iframe")!.hasAttribute("src")).toBe(false);
   for (const id of ["speakers", "nav-speakers", "agenda-speakers"]) {
     fragment(id);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -124,6 +122,23 @@ it("refuses duplicate, malformed, unknown and outside-root fragment targets", as
     expect(showModal).not.toHaveBeenCalled();
   }
   outside.remove();
+});
+it("follows a released talk's legacy fragment to its session page and refuses one no card owns", async () => {
+  root.querySelector("#agenda-day-two")!.insertAdjacentHTML(
+    "beforeend",
+    `<article data-agenda-session-dialog="page-dialog" data-agenda-session-page="#released-talk">
+      <span id="sessionModal-released" hidden data-agenda-fragment-dialog="page-dialog"></span>
+    </article>
+    <span id="sessionModal-orphan" hidden data-agenda-fragment-dialog="missing-dialog"></span>`,
+  );
+  fragment("sessionModal-orphan");
+  await initialize();
+  expect(selected()).toBe("one");
+  fragment("sessionModal-released");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(selected()).toBe("two");
+  expect(location.hash).toBe("#released-talk");
+  expect(showModal).not.toHaveBeenCalled();
 });
 it("leaves authenticated preview and editing hashes to the portal router", async () => {
   root.removeAttribute("data-agenda-public-fragments");

@@ -116,6 +116,9 @@
     --pk-public-support-shadow: 0 4px 12px rgba(0,0,0,0.08), 0 16px 40px rgba(0,0,0,0.12);
     --pk-public-member-wall-duration: 30s;
     --pk-public-member-wall-mask: linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
+    --pk-public-media-ground: #111413;
+    --pk-public-media-glow: radial-gradient(60% 80% at 92% 100%, color-mix(in srgb, #5a9bd5 40%, transparent), transparent 70%), radial-gradient(55% 65% at 5% 0%, color-mix(in srgb, #198754 42%, transparent), transparent 70%);
+    --pk-public-on-media: #ffffff;
 
 
   }

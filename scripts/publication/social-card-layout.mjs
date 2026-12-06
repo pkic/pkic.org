@@ -16,7 +16,8 @@ const COLORS = {
 export function socialCardLayout(card, assets, fontSize = 60, titleBottom = 350, titleLines, titleTop = 112) {
   if (card.kind === "event") return eventSocialCardLayout(card, assets, fontSize, titleLines);
   const accent = COLORS[card.accent] ?? "#198754";
-  const people = card.kind === "working-group" ? card.leaders : [];
+  // The people a page is about: a working group's chairs, a session's speakers.
+  const people = card.kind === "working-group" || card.kind === "people" ? card.leaders : [];
   const visual = assets.visual;
   const panel = Boolean(visual || people.length || (card.kind === "community" && assets.logos.length));
   const width = panel ? 692 : 1068;
@@ -160,7 +161,16 @@ export function socialCardLayout(card, assets, fontSize = 60, titleBottom = 350,
                 portrait(person, 64),
                 box(
                   { flexDirection: "column", flex: 1, gap: 6 },
-                  text(person.title, { fontSize: 13, color: "#9de1c1", textTransform: "uppercase", letterSpacing: 1 }),
+                  ...(person.title
+                    ? [
+                        text(person.title, {
+                          fontSize: 13,
+                          color: "#9de1c1",
+                          textTransform: "uppercase",
+                          letterSpacing: 1,
+                        }),
+                      ]
+                    : []),
                   text(person.name, { fontSize: 20, fontWeight: 700, lineHeight: 1.2, lineClamp: 2 }),
                   ...(person.organization
                     ? [text(person.organization, { fontSize: 14, color: "#c7d7d7", lineClamp: 1 })]

@@ -13,6 +13,7 @@ import { memberNewsArticleSchema } from "./member-news";
 import { EVENT_FLOW_SUFFIXES, parseEventFlowPath, type EventFlowKind } from "../event-flow-paths";
 import { sameOriginPathSchema } from "./urls";
 import { publishedPersonSchema } from "./person-profile";
+import { sessionTranscriptMarkdownSchema } from "./session-transcripts";
 
 export const sitePublishedEventFlowSchema = z
   .object({
@@ -31,6 +32,8 @@ export const sitePublicationContentSchema = z.object({
   eventAgendas: z.record(z.string(), agendaSnapshotSchema).optional(),
   authoredAgendaRoutes: publicationAuthoredAgendaRoutesSchema.optional(),
   eventAgendaCalendars: z.record(z.string(), publicAgendaCalendarSchema).optional(),
+  /** Released transcript Markdown, keyed by the transcript version a published session material selects. */
+  sessionTranscripts: z.record(z.uuid(), sessionTranscriptMarkdownSchema).optional(),
   /** Former speaker profile addresses, each leading to the same person's current address. */
   personProfileRedirects: z
     .array(z.object({ fromSlug: publicPageSlugSchema, toSlug: publicPageSlugSchema }))

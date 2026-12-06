@@ -17,6 +17,7 @@ import { EventScreenPairingPost, EventScreensGet } from "./screens";
 import { AgendaSponsorChoicesGet } from "./agenda/sponsors";
 import { registerAgendaReadRoutes } from "./agenda/register-read-routes";
 import sessionPresentationsRouter from "./agenda/session-presentations-router";
+import { SessionTranscriptUpload } from "./agenda/session-transcripts";
 import {
   AppearanceOverridesGet,
   AppearanceOverrideRequestPost,
@@ -198,6 +199,7 @@ openapi.post(
   AppearanceOverrideReviewPost,
 );
 openapi.route("/agenda/occurrences/:occurrenceId/materials/presentations", sessionPresentationsRouter);
+openapi.post("/agenda/occurrences/:occurrenceId/materials/transcripts", SessionTranscriptUpload);
 
 openapi.post("/agenda/schedule/reviews", AgendaScheduleReviewPost);
 openapi.post("/agenda/schedule", AgendaScheduleApplyPost);

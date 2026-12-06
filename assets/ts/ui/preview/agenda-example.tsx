@@ -44,6 +44,7 @@ const agendaDays: ContentAgendaDay[] = ["2025-12-01", "2025-12-02"].map((date, i
           durationMinutes: 30,
           track: "Migration",
           youtube: "M7lc1UVf-VE",
+          sessionUrl: "/events/example/sessions/post-quantum-migration/",
           recordingApproved: true,
         },
       ],

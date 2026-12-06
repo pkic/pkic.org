@@ -16,6 +16,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    cursor: pointer;
+  }
+
+  /* A trigger that wears a button's look (`triggerClass`) takes all of it from the button. */
+  .pk-menu__trigger:not(.pk-btn) {
     padding: 0;
     aspect-ratio: 1;
     background: transparent;
@@ -23,12 +28,11 @@
     border: 1px solid transparent;
     /* The ghost icon button's corner and hover, so a menu sits with the buttons beside it as one set. */
     border-radius: var(--pk-radius);
-    cursor: pointer;
     line-height: 1;
   }
 
   /* The ellipsis trigger is as tall as a text button beside it (see `.pk-btn--icon`). */
-  .pk-menu__trigger:not(.pk-menu__trigger--plain) {
+  .pk-menu__trigger:not(.pk-menu__trigger--plain, .pk-btn) {
     block-size: var(--pk-control-size);
     font-size: var(--pk-control-text);
   }
@@ -40,14 +44,18 @@
    * shape without having to override anything from outside the component.
    */
   .pk-menu__trigger--plain {
-    padding: 0;
-    aspect-ratio: auto;
-    color: inherit;
     text-align: left;
   }
 
-  .pk-menu__trigger:hover,
-  .pk-menu__trigger[aria-expanded="true"] {
+  /* A plain trigger that wears a button's look keeps that button's padding, color and hover. */
+  .pk-menu__trigger--plain:not(.pk-btn) {
+    aspect-ratio: auto;
+    padding: 0;
+    color: inherit;
+  }
+
+  .pk-menu__trigger:not(.pk-btn):hover,
+  .pk-menu__trigger:not(.pk-btn)[aria-expanded="true"] {
     background: var(--pk-surface-sunk);
     color: var(--pk-ink);
   }

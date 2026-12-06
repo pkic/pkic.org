@@ -1,4 +1,5 @@
 import { SessionRecordingVersionField } from "./SessionRecordingVersionField";
+import { SessionTranscriptVersionField } from "./SessionTranscriptVersionField";
 import { materialKindLabels, materialStatusLabels } from "./session-material-labels";
 import { useState } from "preact/hooks";
 import { sessionMaterialVersionsSchema } from "../../../../../../../shared/schemas/event-session-history";
@@ -20,13 +21,23 @@ export function MaterialFields({
   onChange,
   refreshToken = 0,
   legacyDownloads = [],
+  uploading = new Set(),
+  onUploadingChange,
 }: {
   legacyDownloads?: LegacyAgendaDownload[];
   refreshToken?: number;
   slug: string;
   occurrenceId: string;
   materials: SessionMaterial[];
-  onChange: (value: SessionMaterial[]) => void;
+  /** Takes the next list, or a function of the current one for results that arrive after other edits. */
+  onChange: (value: SessionMaterial[] | ((current: SessionMaterial[]) => SessionMaterial[])) => void;
+  /**
+   * Materials whose transcript is still uploading. The owner keeps this, because it outlives these fields: a view
+   * change can remount them mid-upload, and they must stay locked until the upload ends.
+   */
+  uploading?: ReadonlySet<string>;
+  /** Told when a material's file upload starts and ends. */
+  onUploadingChange?: (materialId: string, uploading: boolean) => void;
 }) {
   const [offset, setOffset] = useState(0),
     [query, setQuery] = useState("");
@@ -38,6 +49,7 @@ export function MaterialFields({
       ),
     [slug, occurrenceId, offset, query, refreshToken],
   );
+  // A material whose transcript is uploading keeps its type and stays in the draft until the upload ends.
   const update = (index: number, patch: Partial<SessionMaterial>) =>
     onChange(materials.map((value, i) => (i === index ? { ...value, ...patch } : value)));
   const searchable = Boolean(catalog.data?.page.total) || query !== "" || offset > 0;
@@ -68,10 +80,12 @@ export function MaterialFields({
               <Select
                 {...control}
                 value={material.kind}
+                disabled={uploading.has(material.id)}
                 onChange={(e) =>
                   update(index, {
                     kind: sessionMaterialSchema.shape.kind.parse(e.currentTarget.value),
                     recordingVersionId: null,
+                    transcriptVersionId: null,
                     ...(e.currentTarget.value !== "presentation"
                       ? { presentationVersionId: null, presentationSource: "proposal", legacyDownloadUrl: null }
                       : {}),
@@ -160,7 +174,36 @@ export function MaterialFields({
                 )}
               </>
             )}
-          {material.recordingVersionId ? (
+          {material.kind === "transcript" && (
+            <SessionTranscriptVersionField
+              slug={slug}
+              occurrenceId={occurrenceId}
+              value={material.transcriptVersionId}
+              version={material.version}
+              locked={uploading.has(material.id)}
+              onUploadingChange={(active) => onUploadingChange?.(material.id, active)}
+              onChange={(stored) =>
+                // The upload finishes after other edits may have landed: apply it to the material as it is now,
+                // and drop it if that material was removed or is no longer a transcript.
+                onChange((current) =>
+                  current.map((item) =>
+                    item.id === material.id && item.kind === "transcript"
+                      ? {
+                          ...item,
+                          transcriptVersionId: stored.id,
+                          version: stored.version,
+                          url: "",
+                          approvalNonce: null,
+                          approvedAt: null,
+                          status: "draft",
+                        }
+                      : item,
+                  ),
+                )
+              }
+            />
+          )}
+          {material.transcriptVersionId ? null : material.recordingVersionId ? (
             <p class="pk-muted">The selected recording receives an owned link after review and publication approval.</p>
           ) : material.presentationSource === "session" && material.presentationVersionId ? (
             <p class="pk-muted">
@@ -271,7 +314,11 @@ export function MaterialFields({
               )}
             </Field>
             <div class="pk-cluster">
-              <Button variant="danger-quiet" onClick={() => onChange(materials.filter((_, i) => i !== index))}>
+              <Button
+                variant="danger-quiet"
+                disabled={uploading.has(material.id)}
+                onClick={() => onChange(materials.filter((_, i) => i !== index))}
+              >
                 Remove from draft
               </Button>
             </div>
@@ -291,6 +338,7 @@ export function MaterialFields({
                 url: "",
                 presentationVersionId: null,
                 recordingVersionId: null,
+                transcriptVersionId: null,
                 legacyDownloadUrl: null,
                 presentationSource: "proposal",
                 version: 1,

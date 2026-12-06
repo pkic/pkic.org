@@ -4,7 +4,7 @@ import { publicSessionTiming } from "./session-public-timing";
 import { statusLabel } from "./status-display";
 import { sessionDisplayCredits, publicSessionCreditPhoto, publicSessionCreditRole } from "./session-public-credits";
 import { publicSessionMaterials, publicSessionMediaUrls } from "./schemas/event-session-history";
-import { publishedSessionRoute, publishedSpeakerProfileRoute } from "./public-agenda-pages";
+import { agendaSessionAnchor, publishedSessionRoute, publishedSpeakerProfileRoute } from "./public-agenda-pages";
 import { eventParticipationLink } from "./event-participation-link";
 import { agendaDisplayRoles } from "./event-agenda-display-roles";
 import { agendaOccurrenceRoomIds } from "./event-agenda-rooms";
@@ -119,7 +119,7 @@ export function agendaSessionContent(
     id: occurrence.id,
     kind: occurrence.kind,
     sponsors: occurrence.kind === "break" ? occurrence.sponsors : undefined,
-    publicAnchor: occurrence.publicAnchor ?? undefined,
+    publicAnchor: agendaSessionAnchor(occurrence),
     legacyFragments,
     participation:
       options.personalAgenda !== false &&

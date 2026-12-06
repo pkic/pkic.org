@@ -17,36 +17,36 @@ afterEach(() => {
 // Exact authored Ottawa recording offsets: one long video addresses ten sessions.
 const authoredStarts = [1499, 2132, 5713, 8338, 10682, 16437, 18196, 19903, 21092, 23574];
 describe("approved recording start offsets", () => {
-  it.each(authoredStarts)("preserves the authored %i-second start in the shared session iframe", async (start) => {
-    const recordingUrl = `https://www.youtube.com/watch?v=o-1sSF_xP5Q&start=${start}`;
-    host = document.createElement("div");
-    document.body.append(host);
-    await act(() =>
-      render(
-        <AgendaSession
-          session={{
-            title: "Approved historical recording",
-            descriptionHtml: "Historical abstract",
-            locations: [],
-            speakers: [],
-            recordingUrl,
-            recordingApproved: true,
-            endNotRecorded: true,
-          }}
-          slot={{ startsAt: "2023-03-03T14:30:00.000Z" }}
-          locations={[]}
-          dialogId="recording-offset"
-          timeZone="America/Toronto"
-        />,
-        host!,
-      ),
-    );
-    expect(host.querySelector("iframe")?.getAttribute("data-video-src")).toBe(
-      `https://www.youtube-nocookie.com/embed/o-1sSF_xP5Q?start=${start}`,
-    );
-    expect(host.querySelector("iframe")?.hasAttribute("src")).toBe(false);
-    expect([...host.querySelectorAll("a")].some((link) => link.getAttribute("href") === recordingUrl)).toBe(true);
-  });
+  it.each(authoredStarts)(
+    "preserves the authored %i-second start on the shared session recording link",
+    async (start) => {
+      const recordingUrl = `https://www.youtube.com/watch?v=o-1sSF_xP5Q&start=${start}`;
+      host = document.createElement("div");
+      document.body.append(host);
+      await act(() =>
+        render(
+          <AgendaSession
+            session={{
+              title: "Approved historical recording",
+              descriptionHtml: "Historical abstract",
+              locations: [],
+              speakers: [],
+              recordingUrl,
+              recordingApproved: true,
+              endNotRecorded: true,
+            }}
+            slot={{ startsAt: "2023-03-03T14:30:00.000Z" }}
+            locations={[]}
+            dialogId="recording-offset"
+            timeZone="America/Toronto"
+          />,
+          host!,
+        ),
+      );
+      expect(host.querySelector("iframe, video")).toBeNull();
+      expect([...host.querySelectorAll("a")].some((link) => link.getAttribute("href") === recordingUrl)).toBe(true);
+    },
+  );
 
   it("uses the same canonical offset in the Markdown iframe", async () => {
     const url = "https://www.youtube.com/watch?v=o-1sSF_xP5Q&start=1499";

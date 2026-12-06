@@ -68,3 +68,8 @@ export function publishedSpeakerProfileRoute(
   const slug = agenda.speakerProfileSlugs?.[userId];
   return slug && publishedSessionRoute(agenda, session) ? personProfileRoute(slug) : undefined;
 }
+
+/** The agenda card's own address, so a session page can return the reader to the talk on its day. */
+export function agendaSessionAnchor(session: Pick<AgendaOccurrence, "id" | "publicAnchor">): string {
+  return session.publicAnchor ?? `session-${session.id}`;
+}

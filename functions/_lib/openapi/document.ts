@@ -76,6 +76,10 @@ export const OPENAPI_TAGS: readonly { name: string; description: string }[] = [
     name: "Session presentations",
     description: "Direct session presentation uploads, version reviews, and approved publication delivery.",
   },
+  {
+    name: "Session transcripts",
+    description: "Reviewed session transcript uploads, stored as immutable versions for publication.",
+  },
   { name: "Presentations", description: "Presentation files, versions, and archives." },
   { name: "Headshots", description: "Speaker headshot upload and review." },
   { name: "Event invites", description: "Attendee and speaker invitations to an event." },
@@ -149,6 +153,7 @@ export const OPENAPI_TAG_GROUPS: readonly { name: string; tags: string[] }[] = [
       "Proposal programs",
       "Speakers",
       "Session presentations",
+      "Session transcripts",
       "Presentations",
       "Headshots",
       "Event invites",

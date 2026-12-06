@@ -222,12 +222,9 @@ describe("shared public agenda content", () => {
       expect(content.days[0]!.slots[0]!.sessions[0]!.locations).toEqual(placement ? [placement] : []);
       // An unplaced card has no room label at all rather than an empty one.
       if (placement === null) expect(article.querySelector(".pk-content-agenda__room")).toBeNull();
-      const target = [...host.querySelectorAll("dialog")].find(
-        (dialog) => dialog.id === alias.dataset.agendaFragmentDialog,
-      );
-      // The speaker's session list may name the other session; the dialog itself belongs to its owner.
-      expect(target?.querySelector(".session-modal__title")?.textContent).toBe("Approved session");
-      expect(target?.closest("article")?.getAttribute("data-agenda-occurrence")).toBe("session");
+      // The released talk has its own page instead of a dialog; the alias still sits on its owning session.
+      expect(article.querySelector("dialog")).toBeNull();
+      expect(article.getAttribute("data-agenda-session-page")).toBeTruthy();
       expect(source.occurrences[0]!.history!.legacyFragments).toEqual(original);
     },
   );

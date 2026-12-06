@@ -1,0 +1,128 @@
+/*
+ * SlideViewer: the page being read, with every page small beside it. Slides
+ * are white documents in both themes, so the frame keeps a hairline rather
+ * than a tinted box.
+ */
+@layer components {
+  .pk-slide-viewer__fallback {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pk-3);
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 16 / 9;
+    padding: var(--pk-5);
+    color: var(--pk-ink-muted);
+    text-align: center;
+    background: var(--pk-surface-sunk);
+    border: 1px solid var(--pk-line);
+    border-radius: var(--pk-radius-lg);
+  }
+
+  .pk-slide-viewer__fallback p {
+    margin: 0;
+  }
+
+  .pk-slide-viewer__deck {
+    display: grid;
+    grid-template-areas:
+      "page strip"
+      "controls .";
+    grid-template-columns: minmax(0, 1fr) 9rem;
+    gap: var(--pk-3) var(--pk-4);
+  }
+
+  .pk-slide-viewer__page {
+    grid-area: page;
+    overflow: hidden;
+    background: var(--pk-logo-surface);
+    border: 1px solid var(--pk-line);
+    border-radius: var(--pk-radius);
+  }
+
+  .pk-slide-viewer__thumb canvas {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+
+  /* A portrait page fits the screen, so the abstract under it stays a short scroll away. */
+  .pk-slide-viewer__page canvas {
+    display: block;
+    inline-size: auto;
+    max-inline-size: 100%;
+    block-size: auto;
+    max-block-size: 75vh;
+    margin-inline: auto;
+  }
+
+  /* The strip is exactly as tall as the page: its height comes from the grid row, never from its content. */
+  .pk-slide-viewer__strip {
+    position: relative;
+    grid-area: strip;
+    display: flex;
+    flex-direction: column;
+    gap: var(--pk-2);
+    min-block-size: 0;
+    max-block-size: 100%;
+    overflow-y: auto;
+    contain: size;
+    scrollbar-width: thin;
+  }
+
+  .pk-slide-viewer__thumb {
+    flex: none;
+    padding: 0;
+    overflow: hidden;
+    cursor: pointer;
+    background: var(--pk-logo-surface);
+    border: 1px solid var(--pk-line);
+    border-radius: var(--pk-radius-sm);
+  }
+
+  .pk-slide-viewer__thumb[aria-current="true"] {
+    border-color: var(--pk-accent);
+    box-shadow: 0 0 0 1px var(--pk-accent);
+  }
+
+  .pk-slide-viewer__page:focus-visible,
+  .pk-slide-viewer__thumb:focus-visible {
+    outline: none;
+    box-shadow: var(--pk-focus);
+  }
+
+  .pk-slide-viewer__controls {
+    grid-area: controls;
+    display: flex;
+    gap: var(--pk-3);
+    align-items: center;
+  }
+
+  .pk-slide-viewer__count {
+    font-size: var(--pk-text-sm);
+    color: var(--pk-ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* On a phone the strip runs under the page and scrolls sideways. */
+  @media (width < 40rem) {
+    .pk-slide-viewer__deck {
+      grid-template-areas:
+        "page"
+        "strip"
+        "controls";
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pk-slide-viewer__strip {
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      contain: none;
+    }
+
+    .pk-slide-viewer__thumb {
+      flex: 0 0 6rem;
+    }
+  }
+}

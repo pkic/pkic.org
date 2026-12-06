@@ -673,9 +673,11 @@ test("one recurring meeting and conference retain the same actors through organi
     if (!archiveRoute) throw new Error("The same approved session needs a stable public archive route");
     await publicPage.goto(archiveRoute);
     await expect(publicPage.getByRole("heading", { name: source.title, exact: true })).toBeVisible();
-    await expect(publicPage.getByRole("link", { name: archived.title, exact: true })).toHaveAttribute(
+    // The session page plays the released recording and links to it on YouTube from the same moment.
+    const recording = new URL(archived.url);
+    await expect(publicPage.getByRole("link", { name: /^Watch on YouTube/u })).toHaveAttribute(
       "href",
-      archived.url,
+      `https://www.youtube.com/watch?v=${recording.searchParams.get("v")}&t=${recording.searchParams.get("start")}s`,
     );
     await expect(publicPage.getByText(frozenAppearance!.displayName, { exact: true }).first()).toBeVisible();
     await expect(publicPage.getByText(/same synthetic speaker updated their live biography/)).toHaveCount(0);
