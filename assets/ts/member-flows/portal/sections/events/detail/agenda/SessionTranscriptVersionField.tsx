@@ -1,8 +1,7 @@
 import { useRef, useState } from "preact/hooks";
-import { z } from "zod";
 import {
   sessionTranscriptUploadRequestSchema,
-  sessionTranscriptVersionSchema,
+  sessionTranscriptUploadResponseSchema,
   type SessionTranscriptVersion,
 } from "../../../../../../../shared/schemas/session-transcripts";
 import { formatNumber } from "../../../../../../../shared/format-number";
@@ -11,8 +10,6 @@ import { ErrorAlert } from "../../../../../../components/ErrorAlert";
 import { useContractForm } from "../../../../../../hooks/useContractForm";
 import { Field } from "../../../../../../ui/Field";
 import { FileInput } from "../../../../../../ui/FileInput";
-
-const uploadResponseSchema = z.object({ version: sessionTranscriptVersionSchema });
 
 /**
  * Stores a reviewed Markdown transcript as the session's next version and selects it. The file's
@@ -41,32 +38,36 @@ export function SessionTranscriptVersionField({
   async function store(file: File | null) {
     if (!file) return;
     setError("");
-    try {
-      markdown.current = await file.text();
-    } catch {
-      setError("This file can't be read. Choose a Markdown or plain text file.");
-      return;
-    }
-    const checked = form.submit();
-    if (!checked.data) {
-      if (checked.formMessage) setError(checked.formMessage);
-      return;
-    }
+    // Pending from the moment the file is read: the input locks, so an earlier file cannot finish after a later
+    // one, and the archive waits to save until the stored version is selected.
     setBusy(true);
     onUploadingChange?.(true);
     try {
-      const stored = await postValidated(
-        `/api/v1/events/${encodeURIComponent(slug)}/agenda/occurrences/${encodeURIComponent(occurrenceId)}/materials/transcripts`,
-        sessionTranscriptUploadRequestSchema,
-        checked.data,
-        uploadResponseSchema,
-      );
-      onChange(stored.version);
-      markdown.current = "";
-      form.reset();
-      setResetKey((key) => key + 1);
-    } catch (refused) {
-      setError(form.refuse(refused));
+      try {
+        markdown.current = await file.text();
+      } catch {
+        setError("This file can't be read. Choose a Markdown or plain text file.");
+        return;
+      }
+      const checked = form.submit();
+      if (!checked.data) {
+        if (checked.formMessage) setError(checked.formMessage);
+        return;
+      }
+      try {
+        const stored = await postValidated(
+          `/api/v1/events/${encodeURIComponent(slug)}/agenda/occurrences/${encodeURIComponent(occurrenceId)}/materials/transcripts`,
+          sessionTranscriptUploadRequestSchema,
+          checked.data,
+          sessionTranscriptUploadResponseSchema,
+        );
+        onChange(stored.version);
+        markdown.current = "";
+        form.reset();
+        setResetKey((key) => key + 1);
+      } catch (refused) {
+        setError(form.refuse(refused));
+      }
     } finally {
       setBusy(false);
       onUploadingChange?.(false);

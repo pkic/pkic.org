@@ -17,7 +17,7 @@ import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/sit
 import {
   personProfileSchema,
   type PersonProfile,
-  type PersonProfileEvent,
+  type PersonProfileTalk,
   type PersonProfileIdentity,
   type PublishedPerson,
 } from "../../../assets/shared/schemas/person-profile";
@@ -57,18 +57,10 @@ export function appearanceContent(links: PersonProfileLinks, item: Appearance): 
   return { ...content, ...(affiliations ? { affiliations } : {}) };
 }
 
-function appearanceEvents(links: PersonProfileLinks, page: PublishedPersonPage | undefined): PersonProfileEvent[] {
-  const events = new Map<string, PersonProfileEvent>();
-  for (const item of page?.appearances ?? []) {
+function appearanceTalks(links: PersonProfileLinks, page: PublishedPersonPage | undefined): PersonProfileTalk[] {
+  const talks = (page?.appearances ?? []).map((item): PersonProfileTalk => {
     const content = appearanceContent(links, item);
-    const event = events.get(item.agenda.eventSlug) ?? {
-      eventName: item.agenda.eventName ?? item.agenda.eventSlug,
-      agendaPage: links.agendaPage(item.agenda),
-      timeZone: item.agenda.timeZone,
-      clockCity: item.agenda.clockCity ?? null,
-      sessions: [],
-    };
-    event.sessions.push({
+    return {
       id: item.session.id,
       title: item.session.title,
       startsAt: publicSessionTiming(item.session)!.startAt,
@@ -83,12 +75,12 @@ function appearanceEvents(links: PersonProfileLinks, page: PublishedPersonPage |
       ...(content.roleLabel ? { roleLabel: content.roleLabel } : {}),
       ...(content.affiliations ? { affiliations: content.affiliations } : {}),
       media: sessionWatchMedia(item.materials),
-    });
-    events.set(item.agenda.eventSlug, event);
-  }
-  // Most recent first, events and their sessions alike, as the person page lists the talks.
-  for (const event of events.values()) event.sessions.sort((a, b) => b.startsAt.localeCompare(a.startsAt));
-  return [...events.values()].sort((a, b) => b.sessions[0]!.startsAt.localeCompare(a.sessions[0]!.startsAt));
+      eventName: item.agenda.eventName ?? item.agenda.eventSlug,
+      agendaPage: links.agendaPage(item.agenda),
+    };
+  });
+  // Most recent first across every event, as the person page lists the talks.
+  return talks.sort((a, b) => b.startsAt.localeCompare(a.startsAt) || a.id.localeCompare(b.id));
 }
 
 function identities(links: PersonProfileLinks, person: PublishedPerson | undefined): PersonProfileIdentity[] {
@@ -142,7 +134,7 @@ export function personProfile(sources: PersonProfileSources): PersonProfile {
       "",
     links: latest?.links ?? [],
     identities: allIdentities,
-    events: appearanceEvents(sources.links, sources.page),
+    talks: appearanceTalks(sources.links, sources.page),
     groups: sources.person?.groups ?? [],
     candidacies: (sources.person?.candidacies ?? []).filter((candidacy) => sources.links.votePage(candidacy.voteSlug)),
   });

@@ -24,6 +24,9 @@ export const sessionTranscriptVersionSchema = z.object({
 });
 export type SessionTranscriptVersion = z.infer<typeof sessionTranscriptVersionSchema>;
 
+/** What storing a transcript answers: the version it became. */
+export const sessionTranscriptUploadResponseSchema = z.object({ version: sessionTranscriptVersionSchema });
+
 /** One transcript paragraph, read from the reviewed Markdown for the session page. */
 export interface SessionTranscriptParagraph {
   speaker?: string;

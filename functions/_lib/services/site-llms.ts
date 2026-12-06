@@ -26,7 +26,7 @@ function sessionLine(publication: SitePublicationSnapshot, item: PublishedSessio
     .join(", ");
   const speakers = item.credits.map(({ credit }) => line(credit.displayName)).join(", ");
   const about = [speakers, offers, summary(item.session.description)].filter(Boolean).join(". ");
-  return `- [${line(item.session.title).replace(/[[\]]/gu, "")}](${new URL(item.route, origin).href})${about ? `: ${about}` : ""}`;
+  return `- [${line(item.session.title).replace(/[\\[\]]/gu, "\\$&")}](${new URL(item.route, origin).href})${about ? `: ${about}` : ""}`;
 }
 
 /**

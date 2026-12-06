@@ -159,6 +159,28 @@ describe("session material fields", () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
     };
+    // A slow read already counts as pending: the input locks and the editor holds its save until it ends.
+    let finishRead = (_text: string) => {};
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [
+        Object.assign(new File([""], "slow.md", { type: "text/markdown" }), {
+          text: () => new Promise<string>((resolve) => (finishRead = resolve)),
+        }),
+      ],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(uploading.mock.calls).toEqual([[true]]);
+    expect(input.disabled).toBe(true);
+    await act(async () => {
+      finishRead("   ");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(uploading.mock.calls).toEqual([[true], [false]]);
+    expect(input.disabled).toBe(false);
+    uploading.mockClear();
     await choose(new Error("unreadable"));
     expect(host.textContent).toContain("This file can't be read.");
     await choose("   ");
@@ -171,8 +193,8 @@ describe("session material fields", () => {
     expect(sessionTranscriptUploadRequestSchema.parse(api.postValidated.mock.calls[0]![2])).toEqual({
       markdown: "**Alex Example** [00:00]\nWelcome.",
     });
-    // The editor holds its save until the stored version is selected.
-    expect(uploading.mock.calls).toEqual([[true], [false]]);
+    // Every attempt ends its pending state, whether refused locally, unreadable or stored.
+    expect(uploading.mock.calls).toEqual([[true], [false], [true], [false], [true], [false]]);
     expect(changed.mock.lastCall![0][0]).toMatchObject({
       transcriptVersionId: versionId,
       version: 3,

@@ -151,7 +151,7 @@ export function personProfileStructuredData(
   const organizations = current.flatMap((identity) =>
     identity.organization ? [organization(identity.organization)] : [],
   );
-  const latest = profile.events[0]?.sessions[0]?.affiliations ?? [];
+  const latest = profile.talks[0]?.affiliations ?? [];
   const fallbackTitles = latest.flatMap((affiliation) => (affiliation.title ? [affiliation.title] : []));
   const fallbackOrganizations = latest.flatMap((affiliation) =>
     affiliation.organization ? [organization(affiliation.organization)] : [],

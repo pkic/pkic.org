@@ -1,8 +1,7 @@
 import { eventSlugParamsSchema } from "./api-common";
 import { databaseIdSchema } from "./identifiers";
 import { ok, authErrors, requiresPermissions } from "./route-contract";
-import { sessionTranscriptUploadRequestSchema, sessionTranscriptVersionSchema } from "./session-transcripts";
-import { z } from "zod";
+import { sessionTranscriptUploadRequestSchema, sessionTranscriptUploadResponseSchema } from "./session-transcripts";
 
 const params = eventSlugParamsSchema.extend({ occurrenceId: databaseIdSchema });
 export const sessionTranscriptUploadRouteSchema = {
@@ -15,6 +14,6 @@ export const sessionTranscriptUploadRouteSchema = {
   },
   responses: {
     ...authErrors({ notFound: "Session not found", badRequest: "Invalid transcript" }),
-    ...ok("Stored transcript version", z.object({ version: sessionTranscriptVersionSchema })),
+    ...ok("Stored transcript version", sessionTranscriptUploadResponseSchema),
   },
 };

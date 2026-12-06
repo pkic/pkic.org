@@ -107,16 +107,14 @@ export function ProfileShowcase({
 }) {
   const identities =
     mode === "owner" ? profile.identities : profile.identities.filter((identity) => identity.visibility !== "hidden");
-  const hasContributions = profile.events.length + profile.groups.length + profile.candidacies.length > 0;
-  // The profile lists events and their sessions most recent first.
-  const talks: SessionCardContent[] = profile.events.flatMap((event) =>
-    event.sessions.map((session) => ({
-      href: session.url ?? event.agendaPage,
-      title: session.title,
-      byline: event.eventName,
-      media: session.media ?? { recording: null, slides: null },
-    })),
-  );
+  const hasContributions = profile.talks.length + profile.groups.length + profile.candidacies.length > 0;
+  // The read model lists the talks most recent first.
+  const talks: SessionCardContent[] = profile.talks.map((talk) => ({
+    href: talk.url ?? talk.agendaPage,
+    title: talk.title,
+    byline: talk.eventName,
+    media: talk.media ?? { recording: null, slides: null },
+  }));
   const aside = identities.length + profile.groups.length + profile.candidacies.length > 0;
   return (
     <article class="pk-profile-showcase" data-profile-mode={mode}>

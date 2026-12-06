@@ -135,6 +135,14 @@ describe("approved session archives", () => {
       "https://pkic.org",
     );
     expect(multiline).toContain("- [PKI Operations](https://pkic.org/events/first/sessions/session/)");
+    // A backslash or bracket in a title cannot end the link label early.
+    retitled.occurrences[0]!.title = "Paths like C:\\ [draft]";
+    expect(
+      renderLlmsText(
+        sitePublicationSnapshotSchema.parse({ ...fixture, eventAgendas: { first: retitled } }),
+        "https://pkic.org",
+      ),
+    ).toContain("- [Paths like C:\\\\ \\[draft\\]](https://pkic.org/events/first/sessions/session/)");
     const serialized = serializeStructuredData(graph);
     expect(serialized).not.toContain("</script><script>bad");
     expect(serialized).toContain("\\u003c/script>");
@@ -170,6 +178,28 @@ describe("approved session archives", () => {
     expect(person.route).toBe("/people/speaker/");
     expect(sessionHistoryRedirects(publication)).toHaveLength(2);
     expect(sessions[0]!.route).toBe("/events/first/sessions/session/");
+  });
+  it("lists a person's talks most recent first across events, even when the events overlap in time", () => {
+    const at = (day: string) => ({ startAt: `2026-10-0${day}T09:00:00.000Z`, endAt: `2026-10-0${day}T10:00:00.000Z` });
+    const first = agenda("first", "Employer");
+    first.occurrences = [
+      { ...first.occurrences[0]!, ...at("3") },
+      {
+        ...first.occurrences[0]!,
+        id: "early",
+        ...at("1"),
+        history: { ...first.occurrences[0]!.history!, legacyPaths: [] },
+      },
+    ];
+    const second = agenda("second", "Employer");
+    second.occurrences = [{ ...second.occurrences[0]!, ...at("2") }];
+    const publication = sitePublicationSnapshotSchema.parse({ ...fixture, eventAgendas: { first, second } });
+    const person = publishedSpeakerHistory(publication)[0]!;
+    expect(publishedPersonProfile(publication, person).talks.map((talk) => talk.startsAt.slice(0, 10))).toEqual([
+      "2026-10-03",
+      "2026-10-02",
+      "2026-10-01",
+    ]);
   });
   it("requires approved version, rights, consent, validation and timestamp independently", () => {
     const material = {

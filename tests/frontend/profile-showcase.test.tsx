@@ -46,7 +46,7 @@ const profile = personProfileSchema.parse({
     },
     { ...identity, id: hiddenId, title: "Advisor", organization: { name: "Quiet Labs" }, visibility: "hidden" },
   ],
-  events: [],
+  talks: [],
   groups: [
     {
       groupSlug: "pqc",
@@ -99,9 +99,9 @@ it("leaves out a session whose speaker has no approved appearance", () => {
   expect(publishedSpeakerHistory(publication)).toEqual([]);
 
   const [person] = publishedSpeakerHistory(approvedAgendaPublication);
-  expect(
-    publishedPersonProfile(approvedAgendaPublication, person!).events.map((event) => event.eventName),
-  ).toHaveLength(1);
+  expect(publishedPersonProfile(approvedAgendaPublication, person!).talks.map((talk) => talk.eventName)).toHaveLength(
+    1,
+  );
 });
 
 it("reads the profile in the portal and links to the public page", async () => {
