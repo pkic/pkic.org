@@ -37,4 +37,16 @@ it("resolves a social background from the document that owns its effective value
   expect(createSitePresentation([cascading, override]).socialCardFor(override).backgroundSrc).toBe(
     "/content-media/blog/article/override.png",
   );
+
+  const nullCascade = {
+    ...parent,
+    data: { cascade: { params: { socialCardImage: null, socialCardBackgroundImage: null } } },
+  };
+  const fallback = {
+    ...child,
+    data: { socialCardImage: "child-card.png", socialCardBackgroundImage: "child-background.png" },
+  };
+  const fallbackCard = createSitePresentation([nullCascade, fallback]).socialCardFor(fallback);
+  expect(fallbackCard.imageSrc).toBe("/content-media/blog/article/child-card.png");
+  expect(fallbackCard.backgroundSrc).toBe("/content-media/blog/article/child-background.png");
 });
