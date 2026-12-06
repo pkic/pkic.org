@@ -4,7 +4,7 @@ import { splitHash } from "../ui/url-query";
 import { initializeAgendaSpeakers } from "./agenda-speakers";
 import { initializeAgendaFilters, refreshAgendaFilters } from "./agenda-filters";
 import { observeAgendaLayout } from "./agenda-layout-stylesheet";
-import { initializeAgendaSessionMedia, pauseAgendaSessionMedia } from "./agenda-session-media";
+import { initializeAgendaSessionMedia } from "./agenda-session-media";
 import { initializeAgendaNowLine } from "./agenda-now-line";
 import { agendaStickyTop } from "./agenda-sticky-top";
 import { agendaTodayTab, initializeAgendaEarlierSessions, revealAgendaEarlierSessions } from "./agenda-today-focus";
@@ -27,12 +27,21 @@ function selectTab(root: HTMLElement, selected: HTMLButtonElement): void {
   refreshAgendaFilters(root);
 }
 
+/**
+ * A talk with released media has its own page instead of a details dialog; a card press or an older
+ * link to its details opens that page.
+ */
+function openSessionPage(card: HTMLElement | null | undefined): boolean {
+  const page = card?.dataset.agendaSessionPage;
+  if (!page) return false;
+  window.location.assign(page);
+  return true;
+}
+
 function showAgendaSessionDialog(dialog: HTMLDialogElement): void {
   if (dialog.open) return;
   // A modal inside a collapsed earlier slot would have no box to render.
   revealAgendaEarlierSessions(dialog);
-  const iframe = dialog.querySelector<HTMLIFrameElement>("iframe[data-video-src]");
-  if (iframe && !iframe.closest("[hidden]")) iframe.src = iframe.dataset.videoSrc!;
   dialog.showModal();
   document.body.classList.add("agenda-modal-open");
 }
@@ -45,6 +54,7 @@ export function openContentAgendaOccurrence(root: HTMLElement, occurrenceId: str
   const dialog = [...root.querySelectorAll<HTMLDialogElement>("dialog")].find(
     (element) => card && element.id === card.dataset.agendaSessionDialog,
   );
+  if (openSessionPage(card)) return true;
   if (!card || !dialog) return false;
   const day = card.closest<HTMLElement>("[data-agenda-panel]")?.dataset.agendaPanel;
   const tab = [...root.querySelectorAll<HTMLButtonElement>("[data-agenda-tab]")].find(
@@ -267,6 +277,12 @@ export function initializeContentAgenda(root: HTMLElement): () => void {
   function openSessionDialog(id: string): void {
     const dialog = uniqueElementById(id);
     if (dialog instanceof HTMLDialogElement) showAgendaSessionDialog(dialog);
+    else
+      openSessionPage(
+        [...root.querySelectorAll<HTMLElement>("[data-agenda-session-dialog]")].find(
+          (card) => card.dataset.agendaSessionDialog === id,
+        ),
+      );
   }
   function resolvePublicFragment(): void {
     let id: string;
@@ -308,7 +324,6 @@ export function initializeContentAgenda(root: HTMLElement): () => void {
   root.querySelectorAll<HTMLDialogElement>("dialog").forEach((dialog) => {
     listen(dialog, "close", (event) => {
       if (event.target !== dialog) return;
-      pauseAgendaSessionMedia(dialog);
       if (!document.querySelector(".pk-content-agenda dialog[open]")) {
         document.body.classList.remove("agenda-modal-open");
       }
@@ -368,12 +383,12 @@ export function initializeContentAgenda(root: HTMLElement): () => void {
         return;
       event.preventDefault();
     }
-    if (opener?.hasAttribute("data-agenda-watch-recording")) event.preventDefault();
     const card = target.closest<HTMLElement>("[data-agenda-session-dialog]");
     const cardClick =
       card &&
       !target.closest("a, button, input, select, textarea, label, summary, dialog, [data-agenda-card-control]") &&
       !window.getSelection()?.toString();
+    if (cardClick && openSessionPage(card)) return;
     const dialogId = opener?.dataset.agendaOpenSession ?? (cardClick ? card.dataset.agendaSessionDialog : undefined);
     if (dialogId) {
       openSessionDialog(dialogId);

@@ -16,7 +16,8 @@ import { sessionPresentationPublicUrl } from "../../assets/shared/session-presen
 import { sitePublicationSnapshotSchema } from "../../assets/shared/schemas/site-publication";
 import { SessionWatchPage } from "../../assets/ts/site/SessionWatchPage";
 import { initializeSessionWatch } from "../../assets/ts/site/session-watch";
-import { sessionWatchPageView } from "../../functions/_lib/services/site-session-page";
+import { sessionSocialSubject, sessionWatchPageView } from "../../functions/_lib/services/site-session-page";
+import { metaDescription } from "../../assets/shared/markdown-plain-text";
 import { publishedSessionHistory } from "../../functions/_lib/services/site-session-history";
 import { approvedAgendaPublication, approvedAgendaSnapshot } from "../fixtures/approved-agenda";
 
@@ -248,4 +249,22 @@ describe("session page view", () => {
     expect(page.media.recording).toBeNull();
     expect(page.share.url).toBe(`https://pkic.org${first!.route}`);
   });
+});
+
+it("shares a session with the event as its label, what it offers, and its speakers", () => {
+  expect(sessionSocialSubject(view)).toEqual({
+    label: "PQC Conference",
+    title: "Opening",
+    line: "Recording and slides",
+    people: [{ name: "Alex Example", title: undefined, organization: undefined, photo: null }],
+  });
+  const upcoming = sessionSocialSubject({ ...view, media: { recording: null, slides: null } });
+  expect(upcoming.line).toBe("Tuesday, December 1, 2026");
+});
+
+it("cuts a page description at a word, never mid-word", () => {
+  const abstract = `**Welcome** to the [conference](https://example.org). ${"The chairs open the day. ".repeat(10)}`;
+  const text = metaDescription(abstract);
+  expect(text.length).toBeLessThanOrEqual(160);
+  expect(text).toMatch(/^Welcome to the conference\. .*\w…$/u);
 });

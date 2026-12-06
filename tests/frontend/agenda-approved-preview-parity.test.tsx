@@ -145,14 +145,24 @@ describe("approved static and portal agenda parity", () => {
         expect(cards.map((card) => card.closest("td")?.getAttribute("data-agenda-cell"))).toEqual(
           matrix ? ["hall", "parallel", "hall"] : ["hall"],
         );
-        const targets = cards.map(
-          (card) => card.querySelector<HTMLElement>("[data-agenda-open-session]")!.dataset.agendaOpenSession!,
-        );
-        expect(new Set(targets).size).toBe(cards.length);
-        for (const [index, target] of targets.entries()) {
+        // A talk with a released recording or slides has its own page instead of a details dialog.
+        const paged = cards.filter((card) => card.hasAttribute("data-agenda-session-page"));
+        for (const card of paged) {
+          expect(card.querySelector("dialog")).toBeNull();
+          expect(card.querySelector("[data-agenda-open-session]")).toBeNull();
+          expect(card.querySelector("a.pk-content-agenda__title-action")?.getAttribute("href")).toBe(
+            card.dataset.agendaSessionPage,
+          );
+        }
+        const targets = cards
+          .filter((card) => !paged.includes(card))
+          .map((card) => card.querySelector<HTMLElement>("[data-agenda-open-session]")!.dataset.agendaOpenSession!);
+        expect(new Set(targets).size).toBe(targets.length);
+        for (const target of targets) {
           const dialog = document.querySelector(`dialog[id="${target}"]`)!;
-          expect(cards[index]!.contains(dialog)).toBe(true);
-          expect(dialog.querySelector("h2")?.textContent).toBe(cards[index]!.querySelector("h3")?.textContent);
+          const card = cards.find((candidate) => candidate.contains(dialog))!;
+          expect(card).toBeDefined();
+          expect(dialog.querySelector("h2")?.textContent).toBe(card.querySelector("h3")?.textContent);
         }
         const clock = document.querySelector('[data-agenda-clock="venue"] time')!;
         expect(clock.getAttribute("datetime")).toBe(instant);
@@ -205,7 +215,9 @@ describe("approved static and portal agenda parity", () => {
             expect(projected.sessionUrl).toBe(`/events/approved-event/sessions/${id}/`);
             const titleLink = cards[index]!.querySelector("h3 a")!;
             expect(titleLink.getAttribute("href")).toBe(projected.sessionUrl);
-            expect(titleLink.getAttribute("data-agenda-open-session")).toBe(targets[index]);
+            expect(titleLink.getAttribute("data-agenda-open-session")).toBe(
+              paged.includes(cards[index]!) ? null : cards[index]!.dataset.agendaSessionDialog,
+            );
             expect(cards[index]!.querySelector(".pk-content-agenda__actions")?.textContent).not.toContain(
               "Session page",
             );

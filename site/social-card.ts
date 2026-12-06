@@ -1,4 +1,5 @@
 import type { SiteContentPage } from "../assets/shared/site-content";
+import type { SocialCardSubject } from "../assets/shared/social-card-subject";
 import type { PublicMemberDetail } from "../assets/shared/schemas/members-directory";
 import type { SitePublicationSnapshot } from "../assets/shared/schemas/site-publication";
 import { sponsorPublicationKey } from "../assets/shared/sponsor-publication-query";
@@ -11,6 +12,7 @@ export function socialCardDescriptor({
   description,
   content,
   member,
+  subject,
   publication,
 }: {
   route: string;
@@ -18,6 +20,7 @@ export function socialCardDescriptor({
   description?: string;
   content?: Pick<SiteContentPage, "workingGroup" | "hero" | "taxonomy" | "blog" | "socialCard" | "pageAccent" | "meta">;
   member?: PublicMemberDetail;
+  subject?: SocialCardSubject;
   publication: SitePublicationSnapshot;
 }) {
   const wgId = content?.workingGroup?.wgId ?? content?.hero.wgId;
@@ -29,21 +32,23 @@ export function socialCardDescriptor({
           .find((person) => person.name === content.taxonomy?.term)
       : undefined;
   const individual = member && INDIVIDUAL_MEMBERSHIP_CATEGORIES.has(member.memberType);
-  const kind = member
-    ? "member"
-    : wgId
-      ? "working-group"
-      : route === "/" || route === "/members/" || route === "/members/independent/"
-        ? "community"
-        : author
-          ? "author"
-          : content?.blog
-            ? "article"
-            : content?.socialCard?.variant === "webinar"
-              ? "webinar"
-              : route.startsWith("/events/") && route !== "/events/"
-                ? "event"
-                : "page";
+  const kind = subject
+    ? "people"
+    : member
+      ? "member"
+      : wgId
+        ? "working-group"
+        : route === "/" || route === "/members/" || route === "/members/independent/"
+          ? "community"
+          : author
+            ? "author"
+            : content?.blog
+              ? "article"
+              : content?.socialCard?.variant === "webinar"
+                ? "webinar"
+                : route.startsWith("/events/") && route !== "/events/"
+                  ? "event"
+                  : "page";
   const sponsors =
     content?.hero.sponsor?.publishedSponsors ??
     (publication.sponsors[sponsorPublicationKey({})] ?? []).flatMap((entry) => entry.sponsors);
@@ -53,44 +58,54 @@ export function socialCardDescriptor({
   return {
     route,
     kind,
-    title: content?.workingGroup && content.workingGroup.section !== "about" ? title : (content?.hero.title ?? title),
+    title: subject
+      ? subject.title
+      : content?.workingGroup && content.workingGroup.section !== "about"
+        ? title
+        : (content?.hero.title ?? title),
     description:
+      subject?.line ??
       member?.slogan ??
       (author ? [author.role, author.organization?.name].filter(Boolean).join(" · ") : undefined) ??
       content?.hero.descriptionHtml ??
       content?.hero.description ??
       description ??
       "",
-    label: member
-      ? individual
-        ? "Community member"
-        : "Member organization"
-      : kind === "webinar"
-        ? "Sponsored webinar"
-        : (content?.hero.eyebrow ??
-          {
-            member: "Member organization",
-            author: "Author",
-            webinar: "Sponsored webinar",
-            community: "Our community",
-            article: "Insights",
-            event: "Events",
-            "working-group": "Working group",
-            page: "PKI Consortium",
-          }[kind] ??
-          "PKI Consortium"),
+    label: subject
+      ? subject.label
+      : member
+        ? individual
+          ? "Community member"
+          : "Member organization"
+        : kind === "webinar"
+          ? "Sponsored webinar"
+          : (content?.hero.eyebrow ??
+            {
+              member: "Member organization",
+              author: "Author",
+              webinar: "Sponsored webinar",
+              community: "Our community",
+              article: "Insights",
+              event: "Events",
+              "working-group": "Working group",
+              people: "PKI Consortium",
+              page: "PKI Consortium",
+            }[kind] ??
+            "PKI Consortium"),
     accent: content?.pageAccent ?? content?.hero.tone ?? "green",
     hero: content?.hero.imageSrc,
     visual: member?.logoUrl ?? content?.socialCard?.imageSrc ?? author?.headshot ?? webinarSponsor?.logoUrl,
     visualRound: Boolean(member ? individual : author?.headshot || content?.socialCard?.imageRound),
     authors: content?.blog?.authors.map((author) => ({ name: author.name, photo: author.headshot })) ?? [],
     leaders:
+      subject?.people.slice(0, 2) ??
       group?.leadership.slice(0, 2).map(({ person, title }) => ({
         name: person.name,
         title,
         photo: person.photoUrl,
         organization: person.organizationName,
-      })) ?? [],
+      })) ??
+      [],
     logos: (wgId ? (publication.groupMembers[wgId.toLowerCase()] ?? []) : publication.memberWall)
       .filter((entry) => entry.logoUrl)
       .slice(0, 8)

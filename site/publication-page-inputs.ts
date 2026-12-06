@@ -11,6 +11,7 @@ import { memberCounts, publication } from "./publication";
 import { PUBLICATION_SITE_ORIGIN, publicationImageInputs } from "./publication-cache";
 import { preparePublicationImages } from "../assets/ts/site/SiteImage";
 import { socialCardDescriptor } from "./social-card";
+import type { SocialCardSubject } from "../assets/shared/social-card-subject";
 import { isPrivateEventFlowPath } from "../assets/shared/event-flow-paths";
 
 type SocialContent = Pick<
@@ -29,6 +30,7 @@ export async function publicationPageInputs({
   content,
   member,
   structuredData,
+  socialSubject,
   imageRefs = [],
 }: {
   route: string;
@@ -40,13 +42,15 @@ export async function publicationPageInputs({
   content?: SocialContent;
   member?: PublicMemberDetail;
   structuredData?: unknown;
+  /** For a page about people, such as a session: what its share image shows. */
+  socialSubject?: SocialCardSubject;
   imageRefs?: Parameters<typeof preparePublicationImages>[0];
 }) {
   const privatePage = requestedPrivatePage || isPrivateEventFlowPath(route);
   const socialCard =
     privatePage || robots?.includes("noindex")
       ? undefined
-      : socialCardDescriptor({ route, title, description, content, member, publication });
+      : socialCardDescriptor({ route, title, description, content, member, subject: socialSubject, publication });
   const memberWall = privatePage ? [] : publication.memberWall;
   const sources = [
     ...memberWall.map((entry) => entry.logoUrl),

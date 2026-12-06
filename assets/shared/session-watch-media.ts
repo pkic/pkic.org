@@ -86,3 +86,11 @@ export function sessionWatchThumbnail(media: SessionWatchMedia): string | null {
     ? `https://i.ytimg.com/vi/${encodeURIComponent(media.recording.videoId)}/mqdefault.jpg`
     : null;
 }
+
+/** What a session has to watch or read, in a few words for a card. */
+export function sessionMediaLabel(media: SessionWatchMedia): string | undefined {
+  if (media.recording && media.slides) return "Recording and slides";
+  if (media.recording) return "Recording";
+  if (media.slides) return "Slides";
+  return undefined;
+}

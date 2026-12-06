@@ -3,20 +3,12 @@
  * gave it and what it offers. The session page's "More from this conference"
  * and the talks on a person's page are the same card.
  */
-import type { SessionWatchMedia } from "../../shared/session-watch-media";
 import type { SessionCardContent } from "../../shared/session-watch-page";
-import { sessionWatchThumbnail } from "../../shared/session-watch-media";
+import { sessionMediaLabel, sessionWatchThumbnail } from "../../shared/session-watch-media";
 import { IconSlides, IconVideo } from "../ui/MediaIcons";
 import "./SessionCard.css";
 
 /** What the session offers, in plain words; nothing when it offers neither. */
-export function sessionMediaLabel(media: SessionWatchMedia): string | undefined {
-  if (media.recording && media.slides) return "Recording and slides";
-  if (media.recording) return "Recording";
-  if (media.slides) return "Slides";
-  return undefined;
-}
-
 export function SessionCard({ session }: { session: SessionCardContent }) {
   const thumbnail = sessionWatchThumbnail(session.media);
   const label = sessionMediaLabel(session.media);

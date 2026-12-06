@@ -130,7 +130,7 @@ describe("published agenda presentation", () => {
     expect(body.querySelector("h3")?.textContent).toBe(session.title);
     expect(body.querySelector(".pk-content-agenda__description")?.textContent).toContain("Practical lessons");
     for (const [label, href] of [
-      ["Download slides", session.presentationUrl],
+      editing ? ["Download slides", session.presentationUrl] : ["View slides", session.sessionUrl],
       ...(!editing ? [[session.participation!.label, session.participation!.url]] : []),
     ]) {
       const link = [...article.querySelectorAll(".pk-content-agenda__actions a")].find(
@@ -141,11 +141,19 @@ describe("published agenda presentation", () => {
       expect(body.contains(link)).toBe(false);
       expect(link.closest("article")).toBe(article);
     }
-    const opener = body.querySelector<HTMLElement>("[data-agenda-open-session]")!;
-    expect(opener.getAttribute("aria-label")).toBe(`Open session details: ${session.title}`);
-    expect(opener.tagName).toBe(editing ? "BUTTON" : "A");
-    expect(opener.getAttribute("href")).toBe(editing ? null : session.sessionUrl);
-    expect(article.querySelector(`dialog[id="${opener.dataset.agendaOpenSession}"]`)).not.toBeNull();
+    const opener = body.querySelector<HTMLElement>(editing ? "[data-agenda-open-session]" : "a[href]")!;
+    if (editing) {
+      expect(opener.getAttribute("aria-label")).toBe(`Open session details: ${session.title}`);
+      expect(opener.tagName).toBe("BUTTON");
+      expect(article.querySelector(`dialog[id="${opener.dataset.agendaOpenSession}"]`)).not.toBeNull();
+    } else {
+      // A released talk with a session page has no dialog: its title is a plain link to that page.
+      expect(opener.getAttribute("href")).toBe(session.sessionUrl);
+      expect(opener.hasAttribute("data-agenda-open-session")).toBe(false);
+      expect(opener.hasAttribute("aria-label")).toBe(false);
+      expect(article.querySelector("dialog.session-modal")).toBeNull();
+      expect(article.getAttribute("data-agenda-session-page")).toBe(session.sessionUrl);
+    }
     expect(article.querySelector(".pk-content-agenda__actions")?.textContent).not.toContain("Session page");
     if (editing)
       expect(
@@ -234,7 +242,10 @@ describe("published agenda presentation", () => {
   });
 
   it("preserves moderator attribution, speaker links and slides in accessible session details", () => {
-    const content = agenda();
+    const unpaged = structuredClone(days);
+    unpaged[0].slots[0].sessions[0].youtube = undefined;
+    const content = document.createElement("div");
+    content.innerHTML = render(<ContentAgenda days={unpaged} speakers={[moderator]} timeZone="Europe/Amsterdam" />);
     const opener = content.querySelector<HTMLButtonElement>("[data-agenda-open-session]")!;
     const dialog = content.querySelector("dialog.session-modal")!;
     expect(opener.getAttribute("aria-label")).toBe("Open session details: Synthetic transition session");
@@ -245,9 +256,9 @@ describe("published agenda presentation", () => {
       "GitHub",
     );
     expect(content.querySelector('a[href="/slides/example.pdf"]')?.textContent).toContain("Download slides");
-    expect(dialog.querySelector("iframe")?.hasAttribute("src")).toBe(false);
+    expect(dialog.querySelector("iframe, video")).toBeNull();
   });
-  it("supports generic recording links while retaining the existing YouTube embed", () => {
+  it("links a recording externally without embedding a player", () => {
     const generic = structuredClone(days);
     generic[0].slots[0].sessions[0].youtube = undefined;
     generic[0].slots[0].sessions[0].recordingUrl = "https://media.example.test/session";
@@ -258,8 +269,16 @@ describe("published agenda presentation", () => {
     expect(recording.textContent).toContain("Recording");
     expect(recording.rel).toContain("noopener");
     expect(recording.rel).toContain("noreferrer");
-    expect(container.querySelector("iframe")).toBeNull();
-    expect(agenda().querySelector("iframe")).not.toBeNull();
+    expect(container.querySelector("iframe, video")).toBeNull();
+    // Without a session page the YouTube recording is an external watch link, never an embed.
+    const youtube = structuredClone(days);
+    delete youtube[0].slots[0].sessions[0].sessionUrl;
+    const withYoutube = document.createElement("div");
+    withYoutube.innerHTML = render(<ContentAgenda days={youtube} speakers={[]} timeZone="Europe/Amsterdam" />);
+    expect(withYoutube.querySelector("iframe, video")).toBeNull();
+    expect(withYoutube.querySelector("a[aria-label='Watch recording']")?.getAttribute("href")).toBe(
+      "https://www.youtube.com/watch?v=example-video",
+    );
   });
   it("does not render recording links with executable schemes", () => {
     const unsafe = structuredClone(days);
@@ -270,12 +289,14 @@ describe("published agenda presentation", () => {
   });
 
   it.each([false, true])(
-    "embeds only approved owned recordings in the shared session dialog (editor=%s)",
+    "links only approved owned recordings from the shared session dialog without a player (editor=%s)",
     (editing) => {
       const fixture = structuredClone(days);
       const session = fixture[0]!.slots[0]!.sessions[0]!;
       session.id = "10000000-0000-4000-8000-000000000001";
       session.youtube = undefined;
+      session.presentationUrl = undefined;
+      delete session.sessionUrl;
       session.recordingApproved = true;
       session.recordingUrl = sessionRecordingPublicUrl({
         eventSlug: "recording-event",
@@ -295,80 +316,16 @@ describe("published agenda presentation", () => {
           />,
         );
       host.innerHTML = output();
-      const video = host.querySelector("dialog video")!;
-      expect(video.getAttribute("src")).toBe(session.recordingUrl);
-      expect(video.getAttribute("preload")).toBe("none");
-      expect(video.hasAttribute("controls")).toBe(true);
-      expect(video.hasAttribute("playsinline")).toBe(true);
-      expect(video.hasAttribute("autoplay")).toBe(false);
-      expect(host.querySelector("iframe")).toBeNull();
-      const watch = host.querySelector<HTMLAnchorElement>("[data-agenda-watch-recording]")!;
-      expect(watch.dataset.agendaOpenSession).toBe(video.closest("dialog")!.id);
-      expect(watch.hasAttribute("target")).toBe(false);
+      expect(host.querySelector("video, iframe, .session-modal__video")).toBeNull();
+      const link = host.querySelector<HTMLAnchorElement>("dialog a[data-agenda-media-recording]")!;
+      expect(link.getAttribute("href")).toBe(session.recordingUrl);
+      expect(link.textContent).toContain("Watch recording");
+      expect(host.querySelector("[data-agenda-watch-recording]")).toBeNull();
       session.recordingApproved = false;
       host.innerHTML = output();
-      expect(host.querySelector("video,iframe")).toBeNull();
-      session.recordingApproved = true;
-      for (const url of [
-        "https://media.example.test/unknown.mp4",
-        "/api/v1/events/recording-event/meetings/join?token=private",
-      ]) {
-        session.recordingUrl = url;
-        host.innerHTML = output();
-        expect(host.querySelector("video,iframe")).toBeNull();
-      }
+      expect(host.querySelector("video, iframe")).toBeNull();
     },
   );
-
-  it("pauses owned recording playback when the portal session dialog closes", async () => {
-    const session = {
-      ...days[0]!.slots[0]!.sessions[0]!,
-      youtube: undefined,
-      recordingApproved: true,
-      recordingUrl: sessionRecordingPublicUrl({
-        eventSlug: "recording-event",
-        occurrenceId: "10000000-0000-4000-8000-000000000001",
-        materialId: "recording",
-        versionId: "10000000-0000-4000-8000-000000000002",
-        digest: "a".repeat(64),
-      }),
-    };
-    const host = document.createElement("div");
-    document.body.append(host);
-    try {
-      await act(() =>
-        mount(
-          <AgendaSession
-            session={session}
-            locations={days[0]!.locations}
-            dialogId="owned-playback"
-            timeZone="Europe/Amsterdam"
-            editor={{ controls: null }}
-          />,
-          host,
-        ),
-      );
-      const video = host.querySelector("video")!;
-      const pause = vi.fn();
-      Object.defineProperty(video, "pause", { value: pause });
-      const sessionDialog = host.querySelector<HTMLDialogElement>("dialog.session-modal")!;
-      // The speaker's profile is a sibling of the session details, never nested in them.
-      const speakerDialog = host.querySelector<HTMLDialogElement>("[data-agenda-speaker-dialog]")!;
-      expect(speakerDialog).not.toBeNull();
-      expect(sessionDialog.contains(speakerDialog)).toBe(false);
-      await act(() => {
-        speakerDialog.dispatchEvent(new Event("close", { bubbles: true }));
-      });
-      expect(pause).not.toHaveBeenCalled();
-      await act(() => {
-        sessionDialog.dispatchEvent(new Event("close"));
-      });
-      expect(pause).toHaveBeenCalledTimes(1);
-    } finally {
-      await act(() => mount(null, host));
-      host.remove();
-    }
-  });
 });
 
 it("renders supplied staffing track scope beside its location", () => {

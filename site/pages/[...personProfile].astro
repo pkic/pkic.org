@@ -1,4 +1,5 @@
 ---
+import { metaDescription } from "../../assets/shared/markdown-plain-text";
 import { affiliationLogoSources } from "../../assets/shared/agenda-speaker-affiliations";
 import { publicationRouteCacheKey, PUBLICATION_SITE_ORIGIN } from "../publication-cache";
 import { publicationPageInputs } from "../publication-page-inputs";
@@ -20,7 +21,7 @@ export async function getStaticPaths() {
     ].filter(Boolean).join("; ");
     const pageInputs = await publicationPageInputs({ route: person.route,
       title: `${profile.name}${profile.headline ? ` · ${profile.headline}` : ""} · Profile`,
-      description: `${[profile.name, contributions].filter(Boolean).join(" ")}. Experience, sessions and contributions to the PKI community.`.slice(0, 180),
+      description: metaDescription(`${[profile.name, contributions].filter(Boolean).join(" ")}. Experience, sessions and contributions to the PKI community.`),
       structuredData: personProfileStructuredData(publication, person, profile, PUBLICATION_SITE_ORIGIN),
       imageRefs: [
         ...markdownImageSources([profile.biographyMarkdown, ...profile.identities.map((identity) => identity.biography)])

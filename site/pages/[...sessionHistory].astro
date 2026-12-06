@@ -6,16 +6,18 @@ import { sessionHistoryStructuredData } from "../../functions/_lib/services/site
 import PublicPage from "../layouts/PublicPage.astro";
 import { publication } from "../publication";
 import { publishedSessionHistory } from "../../functions/_lib/services/site-session-history";
-import { sessionWatchPageView } from "../../functions/_lib/services/site-session-page";
+import { sessionSocialSubject, sessionWatchPageView } from "../../functions/_lib/services/site-session-page";
 import { markdownImageSources } from "../publication-markdown-images";
+import { metaDescription } from "../../assets/shared/markdown-plain-text";
 import { SessionWatchPage } from "../../assets/ts/site/SessionWatchPage";
 
 export async function getStaticPaths() {
   return Promise.all(publishedSessionHistory(publication).map(async (item) => {
     const view = sessionWatchPageView(publication, item, PUBLICATION_SITE_ORIGIN);
     const pageInputs = await publicationPageInputs({ route: item.route,
-      title: `${view.title} · ${view.eventName}`, description: item.session.description.slice(0, 180),
+      title: `${view.title} · ${view.eventName}`, description: metaDescription(item.session.description),
       structuredData: sessionHistoryStructuredData(publication, item, PUBLICATION_SITE_ORIGIN),
+      socialSubject: sessionSocialSubject(view),
       imageRefs: [
         ...markdownImageSources([view.descriptionMarkdown, view.prerequisitesMarkdown, ...view.speakers.map(({ speaker }) => speaker.bioMarkdown)])
           .map((source) => ({ source, portrait: false })),

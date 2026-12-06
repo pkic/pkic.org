@@ -130,11 +130,12 @@ it("associates actual session links by supplied key in one profile per speaker, 
   const ids = [...root.querySelectorAll("[id]")].map((element) => element.id);
   expect(new Set(ids).size).toBe(ids.length);
 });
-it("puts actual media actions before the abstract with no duplicate bottom actions or provider loading", () => {
+it("puts actual media actions before the abstract with no duplicate bottom actions or embedded player", () => {
   const source = days();
   source[0]!.slots[0]!.sessions[0]!.youtube = "dQw4w9WgXcQ";
   source[0]!.slots[0]!.sessions[0]!.recordingApproved = true;
   source[0]!.slots[0]!.sessions[0]!.presentationUrl = "/events/example/slides.pdf";
+  delete source[0]!.slots[0]!.sessions[0]!.sessionUrl;
   const root = mount(source);
   const dialog = root.querySelector<HTMLDialogElement>("dialog.session-modal")!;
   const actions = dialog.querySelector(".session-modal__actions")!;
@@ -149,14 +150,28 @@ it("puts actual media actions before the abstract with no duplicate bottom actio
   expect(actions.compareDocumentPosition(abstract) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(dialog.querySelectorAll("a[href='/events/example/slides.pdf']")).toHaveLength(1);
   expect(dialog.querySelector(".session-modal__footer a")).toBeNull();
-  expect(dialog.querySelector("iframe")?.hasAttribute("src")).toBe(false);
-  expect(dialog.querySelector("iframe")?.getAttribute("data-video-src")).not.toContain("autoplay");
-  expect(dialog.querySelector("iframe")?.getAttribute("data-video-src")).toContain("https://www.youtube-nocookie.com/");
-  expect(dialog.querySelector("iframe")?.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin");
+  expect(dialog.querySelector("iframe, video, .session-modal__video")).toBeNull();
   expect(dialog.querySelector(".session-modal__speaker .pk-content-agenda__speaker-bio")?.textContent).toContain(
     "Frozen biography A",
   );
   expect(dialog.querySelector("details, summary")).toBeNull();
+});
+it("gives a released talk with a session page no dialog and links its title and media to the page", () => {
+  const source = days();
+  source[0]!.slots[0]!.sessions[0]!.youtube = "dQw4w9WgXcQ";
+  source[0]!.slots[0]!.sessions[0]!.recordingApproved = true;
+  source[0]!.slots[0]!.sessions[0]!.presentationUrl = "/events/example/slides.pdf";
+  const root = mount(source);
+  const card = root.querySelector<HTMLElement>('[data-agenda-occurrence="first"]')!;
+  const page = "/events/example/sessions/first/";
+  expect(card.querySelector("dialog.session-modal")).toBeNull();
+  expect(root.querySelector("[data-agenda-session-page]")?.getAttribute("data-agenda-session-page")).toBe(page);
+  const title = card.querySelector<HTMLAnchorElement>("a.pk-content-agenda__title-action")!;
+  expect(title.getAttribute("href")).toBe(page);
+  expect(title.hasAttribute("data-agenda-open-session")).toBe(false);
+  expect(title.hasAttribute("aria-label")).toBe(false);
+  expect(card.querySelector("a[aria-label='Watch recording']")?.getAttribute("href")).toBe(page);
+  expect(card.querySelector("a[aria-label='View slides']")?.getAttribute("href")).toBe(page);
 });
 it("links the session details to the session's own page and shares that page, not the agenda", async () => {
   const root = mount(days());

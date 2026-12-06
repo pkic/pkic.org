@@ -4,6 +4,9 @@ import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/sit
 import type { PublishedPersonPage, PublishedSession } from "./site-session-history";
 import type { PersonProfile } from "../../../assets/shared/schemas/person-profile";
 import { formatEventPlace, type EventPlace } from "../../../assets/shared/event-place";
+import { plainText } from "../../../assets/shared/markdown-plain-text";
+import { publicSessionMaterials } from "../../../assets/shared/schemas/event-session-history";
+import { sessionWatchMedia } from "../../../assets/shared/session-watch-media";
 
 /**
  * Where the event takes place, as schema.org reads it: a `Place` whose
@@ -51,6 +54,49 @@ function sessionEvent(publication: SitePublicationSnapshot, item: PublishedSessi
   };
 }
 
+/** The recording as a video search result reads it: where it plays, its still and when it was published. */
+function recordingStructuredData(item: PublishedSession, sessionUrl: string, origin: string) {
+  const { recording } = sessionWatchMedia(item.materials);
+  const released = publicSessionMaterials(item.materials).find((material) => material.kind === "recording");
+  if (!recording || !released) return [];
+  const where =
+    recording.kind === "youtube"
+      ? { embedUrl: recording.embedUrl.replace(/[?&]autoplay=1/u, ""), thumbnailUrl: recording.posterUrl }
+      : recording.kind === "file"
+        ? { contentUrl: new URL(recording.src, origin).href }
+        : { contentUrl: recording.href };
+  return [
+    {
+      "@type": "VideoObject",
+      "@id": `${sessionUrl}#recording`,
+      name: item.session.title,
+      description: plainText(item.session.description),
+      // The session page is where the recording is watched; the player address is a property of it.
+      url: sessionUrl,
+      ...where,
+      ...(released.approvedAt ? { uploadDate: released.approvedAt } : {}),
+      isPartOf: { "@id": `${sessionUrl}#session` },
+    },
+  ];
+}
+
+/** The slides, as a document the session page offers. */
+function slidesStructuredData(item: PublishedSession, sessionUrl: string, origin: string) {
+  const { slides } = sessionWatchMedia(item.materials);
+  if (!slides) return [];
+  const url = new URL(slides.href, origin).href;
+  return [
+    {
+      "@type": "PresentationDigitalDocument",
+      "@id": `${sessionUrl}#slides`,
+      name: `${item.session.title} (slides)`,
+      url,
+      ...(/\.pdf$/iu.test(new URL(url).pathname) ? { encodingFormat: "application/pdf" } : {}),
+      isPartOf: { "@id": `${sessionUrl}#session` },
+    },
+  ];
+}
+
 /** Only approved, publicly discoverable archive entries may be passed to these build-only helpers. */
 export function sessionHistoryStructuredData(
   publication: SitePublicationSnapshot,
@@ -63,24 +109,16 @@ export function sessionHistoryStructuredData(
     "@graph": [
       {
         ...event,
-        description: item.session.description,
+        description: plainText(item.session.description),
+        eventStatus: "https://schema.org/EventScheduled",
         performer: item.credits.map(({ credit, personPath }) => ({
           "@type": "Person",
           name: credit.displayName,
           ...(personPath ? { url: new URL(personPath, origin).href } : {}),
         })),
       },
-      ...item.materials
-        .filter((material) => material.kind === "recording")
-        .map((material) => ({
-          "@type": "VideoObject",
-          "@id": `${event.url}#recording-${encodeURIComponent(material.id)}`,
-          name: material.title,
-          description: item.session.description,
-          url: new URL(material.url, origin).href,
-          ...(material.approvedAt ? { datePublished: material.approvedAt } : {}),
-          isPartOf: { "@id": `${event.url}#session` },
-        })),
+      ...recordingStructuredData(item, event.url, origin),
+      ...slidesStructuredData(item, event.url, origin),
     ],
   };
 }

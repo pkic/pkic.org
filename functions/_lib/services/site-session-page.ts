@@ -10,7 +10,8 @@ import { formatDateRange, formatTimeRangeInZone } from "../../../assets/shared/f
 import { agendaSpeakerContent } from "../../../assets/shared/public-agenda-content";
 import { publicSessionMediaUrls } from "../../../assets/shared/schemas/event-session-history";
 import { publicationAgendaPage } from "../../../assets/shared/publication-agenda-routes";
-import { sessionWatchMedia } from "../../../assets/shared/session-watch-media";
+import { sessionMediaLabel, sessionWatchMedia } from "../../../assets/shared/session-watch-media";
+import type { SocialCardSubject } from "../../../assets/shared/social-card-subject";
 import { publicSessionTiming } from "../../../assets/shared/session-public-timing";
 import type { SitePublicationSnapshot } from "../../../assets/shared/schemas/site-publication";
 import type { SessionCardContent, SessionWatchPageView } from "../../../assets/shared/session-watch-page";
@@ -135,5 +136,23 @@ export function sessionWatchPageView(
     })),
     speakersProfileHref: soleProfile,
     related: relatedSessions(all, item, new Set(bySpeakers.map(({ entry }) => entry.route))),
+  };
+}
+
+/** The session's share image: the event as its label, the talk's title, what it offers, and its speakers. */
+export function sessionSocialSubject(view: SessionWatchPageView): SocialCardSubject {
+  return {
+    label: view.eventName,
+    title: view.title,
+    line: sessionMediaLabel(view.media) ?? (view.schedule ? view.schedule.date : ""),
+    people: view.speakers.map(({ speaker }) => {
+      const [affiliation] = speaker.affiliations ?? [];
+      return {
+        name: speaker.name,
+        title: affiliation?.title,
+        organization: affiliation?.organization?.name,
+        photo: speaker.imageSrc ?? null,
+      };
+    }),
   };
 }
