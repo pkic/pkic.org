@@ -15,7 +15,7 @@ import { buttonNamed, chooseOption, controlFor, optionValues, submitForm, typeIn
 import { tabNamed, tabNames } from "./helpers/tabs";
 import { legacyAgendaDownloadsSchema } from "../../assets/shared/schemas/event-agenda-legacy-fragments";
 import type { z } from "zod";
-const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn() }));
+const api = vi.hoisted(() => ({ getJson: vi.fn(), postJson: vi.fn(), postValidated: vi.fn() }));
 vi.mock("../../assets/ts/shared/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../assets/ts/shared/api-client")>()),
   ...api,
@@ -79,6 +79,70 @@ describe("session archive correction", () => {
     ]);
     await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Close session archive"]')!.click());
     expect(close).toHaveBeenCalledOnce();
+  });
+  it("holds the save and the other archive views while a transcript upload runs", async () => {
+    mockGetJson({ identities: [], versions: [], page: { limit: 200, offset: 0, total: 0, hasMore: false } });
+    let finishUpload = () => {};
+    api.postValidated.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = () =>
+            resolve({
+              version: {
+                id: crypto.randomUUID(),
+                version: 1,
+                characters: 30,
+                uploadedAt: "2026-12-06T10:00:00.000Z",
+              },
+            });
+        }),
+    );
+    const occurrence = {
+      ...snapshot.occurrences[0]!,
+      history: sessionHistoryMetadataSchema.parse({
+        materials: [
+          sessionMaterialSchema.parse({
+            id: "transcript",
+            kind: "transcript",
+            title: "Transcript",
+            url: "https://example.test/old.md",
+            presentationVersionId: null,
+            version: 1,
+            rightsConfirmed: false,
+            consentConfirmed: false,
+            validated: false,
+            status: "draft",
+            approvedAt: null,
+          }),
+        ],
+      }),
+    };
+    await act(() =>
+      render(
+        <SessionHistoryEditor snapshot={snapshot} occurrence={occurrence} onSaved={() => {}} onClose={() => {}} />,
+        host,
+      ),
+    );
+    const input = controlFor<HTMLInputElement>(host, "Transcript file");
+    const text = "**Alex Example** [0:00]\nWelcome.";
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [Object.assign(new File([text], "talk.md", { type: "text/markdown" }), { text: async () => text })],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const menu = () => host.querySelector<HTMLButtonElement>('button[aria-label="Session archive actions"]')!;
+    // Another view would unmount the materials and let a second upload overtake this one.
+    expect(menu().disabled).toBe(true);
+    expect(buttonNamed(host, "Storing transcript…").disabled).toBe(true);
+    await act(async () => {
+      finishUpload();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(menu().disabled).toBe(false);
+    expect(buttonNamed(host, "Save archive details").disabled).toBe(false);
   });
   it("opens on materials and keeps representation and details behind their own tabs", async () => {
     mockGetJson({

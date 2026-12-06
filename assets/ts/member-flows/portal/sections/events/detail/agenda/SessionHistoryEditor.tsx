@@ -137,6 +137,8 @@ export function SessionHistoryEditor({
           <Menu
             label="Session archive actions"
             align="end"
+            // The other views unmount the materials; an upload in flight must finish here first.
+            disabled={uploads > 0}
             items={[
               { id: "presentations", label: "Manage presentation uploads", onSelect: () => setView("presentations") },
               { id: "overrides", label: "Historical representation overrides", onSelect: () => setView("overrides") },
