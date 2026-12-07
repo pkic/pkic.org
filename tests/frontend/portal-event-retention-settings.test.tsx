@@ -123,7 +123,7 @@ it("shows the choice without an edit action to those who cannot change the event
   expect(root.querySelector('[aria-label="Live chat settings actions"]')).toBeNull();
 });
 
-it("offers the chat download and erase to the event's organizers, not to a room operator", async () => {
+it("offers the live session downloads and the chat erase to the event's organizers, not to a room operator", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ event })),
@@ -145,7 +145,12 @@ it("offers the chat download and erase to the event's organizers, not to a room 
     return actions;
   };
   expect(await archive("agenda:live_studio")).toEqual([]);
-  expect(await archive("events:write")).toEqual(["Download chat (CSV)", "Erase chat…"]);
+  expect(await archive("events:write")).toEqual([
+    "Download chat (CSV)",
+    "Erase chat…",
+    "Download questions (CSV)",
+    "Download participation (CSV)",
+  ]);
 });
 
 /** A fetch stub that keeps one event and moves its version forward on every save, as the server does. */

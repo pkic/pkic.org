@@ -9,6 +9,7 @@ import { Spinner } from "../../../../../../ui/Spinner";
 import { hasEventAgendaPermission } from "../../event-agenda-access";
 import { LiveChatArchive } from "./LiveChatArchive";
 import { LiveChatRetentionPanel } from "./LiveChatRetentionPanel";
+import { LiveSessionDownloads } from "./LiveSessionDownloads";
 import { RegistrationRetentionPanel } from "./RegistrationRetentionPanel";
 import { EventSettingsRefresh } from "./EventSettingsRefresh";
 import { useLoadedEventSettings, type EventSettingsSectionProps } from "./useLoadedEventSettings";
@@ -61,7 +62,12 @@ export function EventRetentionSettings({
         saveLock={saveLock}
       />
       {/* The kept chat is downloaded and erased beside the choice of how long it is kept, by the event's organizers. */}
-      {hasEventAgendaPermission(event.id, "events:write") ? <LiveChatArchive slug={slug} /> : null}
+      {hasEventAgendaPermission(event.id, "events:write") ? (
+        <>
+          <LiveChatArchive slug={slug} />
+          <LiveSessionDownloads slug={slug} />
+        </>
+      ) : null}
     </EventSettingsRefresh>
   );
 }
