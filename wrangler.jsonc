@@ -25,6 +25,9 @@
     "production": {
       "name": "pkic-org",
       "send_email": [{ "name": "TRANSACTIONAL_EMAIL" }],
+      "queues": {
+        "consumers": [{ "queue": "pkic-org-email-events" }],
+      },
       "worker_loaders": [{ "binding": "LOADER" }],
       "durable_objects": {
         "bindings": [
@@ -155,6 +158,9 @@
         "SCHEDULED_VOTE_DUE_WORK_LIMIT": "50",
         "SCHEDULED_VOTE_NOTIFICATION_LIMIT": "100",
         "SENDGRID_API_BASE": "https://api.sendgrid.com/v3/mail/send",
+        "CLOUDFLARE_EMAIL_ENABLED": "true",
+        "CLOUDFLARE_EMAIL_EVENT_DOMAINS": "pkic.org",
+        "TRANSACTIONAL_EMAIL_DEFAULT_PROVIDER": "sendgrid",
         "SPEAKER_UPLOAD_DEADLINE_DAYS": "21",
         "SPONSORSHIP_NOTIFICATION_EMAIL": "contact@pkic.org",
         "FROM_EMAIL": "noreply@pkic.org",
