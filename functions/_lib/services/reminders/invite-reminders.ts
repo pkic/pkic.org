@@ -29,6 +29,8 @@ import {
 } from "../../db/authorization-guard";
 import { affiliationOrganizationNameSql } from "../identities/affiliation-projection";
 import { DEFAULT_INVITATION_REMINDERS } from "../../../../assets/shared/event-invitation-reminders";
+import { AppError } from "../../errors";
+import { logError } from "../../logging";
 
 export async function runInviteReminders(
   db: DatabaseLike,
@@ -159,9 +161,19 @@ export async function runInviteReminders(
         daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",
         linkSecretFingerprint: await sha256Hex(invite.link_secret),
       });
-      const subject = isAttendee
-        ? renderSubject(attendeeSubjectTemplate, fallbackSubject, { ...row.data, _partials: attendeePartials })
-        : fallbackSubject;
+      let subject = fallbackSubject;
+      if (isAttendee) {
+        try {
+          subject = renderSubject(attendeeSubjectTemplate, fallbackSubject, {
+            ...row.data,
+            _partials: attendeePartials,
+          });
+        } catch (error) {
+          if (!(error instanceof AppError) || error.code !== "EMAIL_TEMPLATE_RENDER_LIMIT_EXCEEDED") throw error;
+          logError("ATTENDEE_INVITE_REMINDER_SUBJECT_INVALID", { inviteId: invite.id, code: error.code });
+          return null;
+        }
+      }
       row.subject = subject;
       if (isAttendee) row.data.__resolvedSubject = subject;
       const candidate: ReminderCandidatePreview = {
@@ -176,9 +188,9 @@ export async function runInviteReminders(
         dueAt: deadlineForUrgency,
         subject,
       };
-      return { row, candidate };
+      return { invite, row, candidate };
     }),
-  );
+  ).then((invites) => invites.filter((invite): invite is NonNullable<typeof invite> => invite !== null));
   const attendeeInvites = preparedInvites
     .filter(({ candidate }) => candidate.category === "attendee_invite")
     .map(({ candidate }) => candidate);
@@ -189,11 +201,12 @@ export async function runInviteReminders(
   let queuedCount = 0;
   if (!dryRun && preparedInvites.length > 0) {
     const emailRows = preparedInvites.map(({ row }) => row);
+    const eligibleInvites = preparedInvites.map(({ invite }) => invite);
 
     queuedCount = await batchQueueEmailsAndUpdateState(
       db,
       emailRows,
-      dueInvites.map((invite) => [
+      eligibleInvites.map((invite) => [
         prepareInviteTransitionGuard(db, invite),
         db
           .prepare(
@@ -217,7 +230,7 @@ export async function runInviteReminders(
             )`,
             bindings: [
               JSON.stringify(
-                dueInvites
+                eligibleInvites
                   .slice(start, end)
                   .filter((invite) => invite.invite_type === "attendee")
                   .map((invite) => ({
@@ -230,7 +243,7 @@ export async function runInviteReminders(
           prepareAuthorizationGuard(
             db,
             eventInviteWindowsEvidence(
-              dueInvites.slice(start, end).map((invite) => ({
+              eligibleInvites.slice(start, end).map((invite) => ({
                 eventId: invite.event_id,
                 event: { starts_at: invite.event_starts_at, ends_at: invite.event_ends_at },
                 expiresAt: invite.expires_at!,
@@ -243,5 +256,5 @@ export async function runInviteReminders(
     );
   }
 
-  return { inviteRemindersQueued: dryRun ? dueInvites.length : queuedCount, attendeeInvites, speakerInvites };
+  return { inviteRemindersQueued: dryRun ? preparedInvites.length : queuedCount, attendeeInvites, speakerInvites };
 }

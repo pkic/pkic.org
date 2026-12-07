@@ -39,6 +39,7 @@ const event = eventDetailSchema.parse({
   registrationPath: null,
   capabilities: ["read", "write"],
   settings: {},
+  inheritedInvitationReminders: { intervalDays: 11, maxReminders: 9 },
 });
 let root: HTMLElement;
 afterEach(() => {
@@ -102,21 +103,27 @@ it("reads the peer invitation limit and saves a new one, refusing one above 50",
 
 it("shows the inherited cadence separately from the monthly recommendation and saves an event cadence", async () => {
   const sent = await mount();
-  expect(root.textContent).toContain("Inherited schedule: every 7 days, up to 12 reminders");
+  expect(root.textContent).toContain("Inherited schedule: every 11 days, up to 9 reminders");
   await beginRecordEdit(root, "Invitation reminder actions");
   const interval = controlFor<HTMLInputElement>(root, "Days between reminders");
   const maximum = controlFor<HTMLInputElement>(root, "Maximum automatic reminders");
   expect(root.textContent).toContain("Recommended for this event: 28 days.");
-  expect(interval.value).toBe("7");
-  expect(maximum.value).toBe("12");
-  await typeInto(interval, "0");
+  expect(interval.value).toBe("11");
+  expect(maximum.value).toBe("9");
   await submit("Invitation reminders");
   expect(sent).toHaveLength(0);
-  await typeInto(interval, "30");
-  await typeInto(maximum, "");
+  expect(root.textContent).toContain("Inherited schedule: every 11 days, up to 9 reminders");
+  await beginRecordEdit(root, "Invitation reminder actions");
+  const reopenedInterval = controlFor<HTMLInputElement>(root, "Days between reminders");
+  const reopenedMaximum = controlFor<HTMLInputElement>(root, "Maximum automatic reminders");
+  await typeInto(reopenedInterval, "0");
   await submit("Invitation reminders");
   expect(sent).toHaveLength(0);
-  await typeInto(maximum, "12");
+  await typeInto(reopenedInterval, "30");
+  await typeInto(reopenedMaximum, "");
+  await submit("Invitation reminders");
+  expect(sent).toHaveLength(0);
+  await typeInto(reopenedMaximum, "12");
   await submit("Invitation reminders");
   expect(eventSettingsUpdateSchema.parse(sent[0]).invitationReminders).toEqual({ intervalDays: 30, maxReminders: 12 });
 });

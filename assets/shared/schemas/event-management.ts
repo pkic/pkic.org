@@ -358,6 +358,8 @@ export const eventDetailSchema = eventResourceCoreSchema.extend({
   /** The stored production partners with each organization's current name, website and logo. */
   productionPartners: eventProductionPartnerCreditsSchema.default([]),
   settings: z.record(z.string(), z.unknown()),
+  /** Effective deployment fallback when this event has no invitation reminder schedule. */
+  inheritedInvitationReminders: z.object({ intervalDays: z.number().int(), maxReminders: z.number().int() }).optional(),
   capabilities: z.array(eventManagementCapabilitySchema).max(3),
 });
 export type EventDetail = z.infer<typeof eventDetailSchema>;

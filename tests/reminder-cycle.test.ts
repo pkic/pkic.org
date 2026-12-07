@@ -338,6 +338,48 @@ describe("runReminderCycle", () => {
     expect(JSON.parse(queued.payload_json).__resolvedSubject).toBe(queued.subject);
   });
 
+  it("skips only an attendee whose subject exceeds the render limit", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{firstName}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    const invalidId = crypto.randomUUID();
+    const validId = crypto.randomUUID();
+    await insertAttendeeInvite(invalidId, eventId, "invalid-subject@example.test");
+    await insertAttendeeInvite(validId, eventId, "valid-subject@example.test");
+    await db.prepare("UPDATE invites SET invitee_first_name=? WHERE id=?").bind("X".repeat(8_193), invalidId).run();
+    const userId = crypto.randomUUID();
+    await insertUser(userId, "confirmation@example.test");
+    await insertPendingRegistration({
+      regId: crypto.randomUUID(),
+      eventId,
+      userId,
+      reminderSentAt: new Date(Date.now() - 26 * 3_600_000).toISOString(),
+    });
+
+    const dryRun = await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true });
+    expect(dryRun.inviteRemindersQueued).toBe(1);
+    expect(dryRun.preview.attendeeInvites.map((candidate) => candidate.recipientEmail)).toEqual([
+      "valid-subject@example.test",
+    ]);
+
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+    expect(result.inviteRemindersQueued).toBe(1);
+    expect(result.confirmationRemindersQueued).toBe(1);
+    expect(
+      await queryAll(
+        db,
+        "SELECT recipient_email FROM email_outbox WHERE recipient_email LIKE '%-subject@example.test'",
+      ),
+    ).toEqual([{ recipient_email: "valid-subject@example.test" }]);
+    expect(
+      await queryAll(db, "SELECT id,reminder_count FROM invites WHERE id IN (?,?) ORDER BY id", [invalidId, validId]),
+    ).toEqual([invalidId, validId].sort().map((id) => ({ id, reminder_count: id === validId ? 1 : 0 })));
+  });
+
   it("resolves attendee subject partials and recipient branches before queueing", async () => {
     const greeting = await createTemplateVersion(db, {
       templateKey: "partial_greeting",

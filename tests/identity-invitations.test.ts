@@ -20,6 +20,7 @@ import {
   seedOrganizationAggregate,
 } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
+import { renderSubject } from "../functions/_lib/email/render";
 
 async function publicationCount(identityId: string) {
   return env.DB.prepare(
@@ -36,14 +37,14 @@ async function asUser(token: string, path: string, init: RequestInit = {}): Prom
   return callApi(env, path, { ...init, headers });
 }
 
-async function inviteIdentity(): Promise<{
+async function inviteIdentity(organizationName = "Invitation Lifecycle Organization"): Promise<{
   organizationId: string;
   contactToken: string;
   identityId: string;
   invitedUserId: string;
   invitedToken: string;
 }> {
-  const organizationId = await insertOrganization(env.DB, "Invitation Lifecycle Organization");
+  const organizationId = await insertOrganization(env.DB, organizationName);
   const memberId = await seedOrganizationAggregate(env.DB, organizationId, "A");
   const contactUserId = await insertUser(env.DB, "contact@invitation-lifecycle.example");
   const contactIdentityId = await addRepresentative(env.DB, memberId, contactUserId);
@@ -93,6 +94,18 @@ beforeEach(resetDb);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("identity invitation acceptance", () => {
+  it("keeps template-like organization text literal in invitation subjects", async () => {
+    const organizationName = "Example {{recipientName}}";
+    const f = await inviteIdentity(organizationName);
+    const notice = await env.DB.prepare(
+      "SELECT subject,payload_json FROM email_outbox WHERE substr(idempotency_key,1,length(?))=? LIMIT 1",
+    )
+      .bind(`organization-identity:${f.identityId}:invited:`, `organization-identity:${f.identityId}:invited:`)
+      .first<{ subject: string; payload_json: string }>();
+    const data = JSON.parse(notice!.payload_json);
+    expect(data.__resolvedSubject).toBe(`Invitation to act for ${organizationName}`);
+    expect(renderSubject("Ignored template", notice!.subject, data)).toBe(notice!.subject);
+  });
   it("refuses to send an invitation using an old linkless template, then delivers a usable link after the template is repaired", async () => {
     const provider = vi.fn<typeof fetch>(
       async () => new Response(null, { status: 202, headers: { "x-message-id": "synthetic-invitation" } }),
@@ -594,7 +607,8 @@ describe("pending invitation management", () => {
     ).toBe(0);
   });
   it("lets authorized staff activate the same invitation and queues the canonical activation notice", async () => {
-    const f = await inviteIdentity();
+    const organizationName = "Invitation {{recipientName}} Organization";
+    const f = await inviteIdentity(organizationName);
     const { admin: staff } = await seedEventAndAdmin(env.DB);
     const adminId = staff.id;
     const admin = await createAdminSession(env.DB, adminId, crypto.randomUUID());
@@ -610,11 +624,15 @@ describe("pending invitation management", () => {
       ended_at: null,
     });
     expect(row?.started_at).toBeTruthy();
-    const notice = await env.DB.prepare("SELECT recipient_email,payload_json FROM email_outbox WHERE idempotency_key=?")
+    const notice = await env.DB.prepare(
+      "SELECT recipient_email,subject,payload_json FROM email_outbox WHERE idempotency_key=?",
+    )
       .bind(`organization-identity:${f.identityId}:activated:${row!.started_at}`)
-      .first<{ recipient_email: string; payload_json: string }>();
+      .first<{ recipient_email: string; subject: string; payload_json: string }>();
     expect(notice?.recipient_email).toBe("invited@invitation-lifecycle.example");
-    expect(JSON.parse(notice!.payload_json)).toMatchObject({ organizationName: "Invitation Lifecycle Organization" });
+    const noticeData = JSON.parse(notice!.payload_json);
+    expect(noticeData).toMatchObject({ organizationName, __resolvedSubject: notice!.subject });
+    expect(renderSubject("Ignored template", notice!.subject, noticeData)).toBe(notice!.subject);
     const audit = await env.DB.prepare(
       "SELECT details_json FROM audit_log WHERE entity_id=? AND action='organization_identity_activated'",
     )

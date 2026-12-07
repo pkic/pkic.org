@@ -1,9 +1,6 @@
 import { useState } from "preact/hooks";
 import { formatNumber } from "../../../../../../../shared/format-number";
-import {
-  DEFAULT_INVITATION_REMINDERS,
-  RECOMMENDED_INVITATION_REMINDERS,
-} from "../../../../../../../shared/event-invitation-reminders";
+import { RECOMMENDED_INVITATION_REMINDERS } from "../../../../../../../shared/event-invitation-reminders";
 import {
   eventInvitationRemindersSchema,
   eventSettingsUpdateSchema,
@@ -29,8 +26,9 @@ export function InvitationReminderSettings({
 }) {
   const parsed = eventInvitationRemindersSchema.safeParse(event.settings.invitationReminders);
   const saved = parsed.success ? parsed.data : null;
-  const [interval, setInterval] = useState(String(saved?.intervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays));
-  const [maximum, setMaximum] = useState(String(saved?.maxReminders ?? DEFAULT_INVITATION_REMINDERS.maxReminders));
+  const effective = saved ?? event.inheritedInvitationReminders;
+  const [interval, setInterval] = useState(String(effective?.intervalDays ?? ""));
+  const [maximum, setMaximum] = useState(String(effective?.maxReminders ?? ""));
   const [basedOn, setBasedOn] = useState(event.updatedAt);
   const form = useContractForm(eventSettingsUpdateSchema, {
     expectedUpdatedAt: basedOn,
@@ -48,14 +46,25 @@ export function InvitationReminderSettings({
   const canEdit = groupTarget ? groupTarget.canEdit : event.capabilities.includes("write");
   function reset() {
     setBasedOn(event.updatedAt);
-    setInterval(String(saved?.intervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays));
-    setMaximum(String(saved?.maxReminders ?? DEFAULT_INVITATION_REMINDERS.maxReminders));
+    setInterval(String(effective?.intervalDays ?? ""));
+    setMaximum(String(effective?.maxReminders ?? ""));
     form.reset();
     setError("");
   }
   return (
     <Panel aria-label="Invitation reminders">
-      <form noValidate {...form.handlers} onSubmit={(submitEvent) => void save(submitEvent)}>
+      <form
+        noValidate
+        {...form.handlers}
+        onSubmit={(submitEvent) => {
+          if (interval === String(effective?.intervalDays ?? "") && maximum === String(effective?.maxReminders ?? "")) {
+            submitEvent.preventDefault();
+            setEditing(false);
+            return;
+          }
+          void save(submitEvent);
+        }}
+      >
         <PanelHeader title="Invitation reminders">
           {canEdit && (
             <EditActions
@@ -125,7 +134,11 @@ export function InvitationReminderSettings({
                     ? saved.maxReminders === 0
                       ? "Off"
                       : `Every ${formatNumber(saved.intervalDays)} days, up to ${formatNumber(saved.maxReminders)} reminders`
-                    : `Inherited schedule: every ${formatNumber(DEFAULT_INVITATION_REMINDERS.intervalDays)} days, up to ${formatNumber(DEFAULT_INVITATION_REMINDERS.maxReminders)} reminders`,
+                    : effective
+                      ? effective.maxReminders === 0
+                        ? "Inherited schedule: off"
+                        : `Inherited schedule: every ${formatNumber(effective.intervalDays)} days, up to ${formatNumber(effective.maxReminders)} reminders`
+                      : "Inherited schedule",
                 },
               ]}
             />
