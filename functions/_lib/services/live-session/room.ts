@@ -548,14 +548,13 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     if (current === null || (sooner && current > at)) await this.ctx.storage.setAlarm(at);
   }
 
-  /** The session is a week over: erase the room, or all but the chat its event keeps longer. */
+  /** The session is a week over: erase the room, unless its event keeps live sessions longer. */
   private async purge(): Promise<void> {
     this.engagement.clear();
     this.onScreenLists.stop();
     const scope = liveRoomChatScope(this.store, this.location);
-    // A chat kept past its session still drops the posts of anyone anonymized since.
-    if (this.sql.holdsData()) await this.chat.eraseAnonymizedAuthors(this.env.DB);
-    const erased = await purgeLiveRoom(this.ctx, this.env.DB, scope, this.sql, this.chat);
+    const forget = (userId: string) => this.forgetParticipant(userId);
+    const erased = await purgeLiveRoom(this.ctx, this.env.DB, scope, this.sql, forget);
     if (!erased) return;
     this.databaseSession.reset();
     this.location.erased();

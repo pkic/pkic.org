@@ -1,4 +1,3 @@
-import { LIVE_ROOM_POLICY } from "../../../../../../../shared/live-session-policy";
 import { friendlyErrorMessage } from "../../../../../../shared/error-copy";
 import { getBlob } from "../../../../../../shared/api-client";
 import { downloadFile } from "../../../../../../shared/download-file";
@@ -44,8 +43,7 @@ export function LiveSessionDownloads({ slug }: { slug: string }) {
         <PanelBody>
           <p class="pk-small pk-muted">
             Download who took part in each live session, with counts of their messages, reactions, questions, votes, and
-            poll answers. Download it within {LIVE_ROOM_POLICY.storagePurgeAfterEndDays} days of a session. After that,
-            only chat messages you keep longer are counted.
+            poll answers. Download it before the live session data is erased.
           </p>
         </PanelBody>
       </Panel>

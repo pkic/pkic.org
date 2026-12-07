@@ -121,13 +121,13 @@ describe("live chat retention", () => {
     ).toEqual([{ messages: 2, people: 1 }]);
   });
 
-  it("keeps only the attendee chat after the week when the event keeps it for 90 days", async () => {
+  it("keeps the operator chat with the attendee chat when the event keeps live sessions for 90 days", async () => {
     await chatInRoom();
     await keepChatFor(90);
     await sessionEnded(8);
     await runLiveRoomAlarmDue(f.chatRoom());
     expect(await rowCount("room_chat")).toBe(2);
-    expect(await rowCount("room_operator_chat")).toBe(0);
+    expect(await rowCount("room_operator_chat")).toBe(1);
     const archive = await runInDurableObject(f.chatRoom(), (room) => room.chatArchive());
     expect(archive.map(({ author_name, body, status }) => ({ author_name, body, status }))).toEqual([
       { author_name: "Ada Attendee", body: "Hello, everyone", status: "shown" },

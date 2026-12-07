@@ -64,7 +64,8 @@ export const LIVE_ROOM_POLICY = {
   queueMaxLength: 30,
   /**
    * The room's own storage is erased this long after the scheduled end, once
-   * its durable copy has reached D1. Ballots and author names never outlive it.
+   * its durable copy has reached D1, unless its event keeps live sessions
+   * longer. Ballots and author names never outlive it.
    */
   storagePurgeAfterEndDays: 7,
 } as const;

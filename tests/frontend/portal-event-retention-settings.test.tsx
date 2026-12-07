@@ -63,7 +63,7 @@ async function settle() {
   });
 }
 
-it("keeps the chat a week by default and saves 90 days through the settings contract", async () => {
+it("keeps live session data a week by default and saves 90 days through the settings contract", async () => {
   const sent: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
     "fetch",
@@ -86,8 +86,8 @@ it("keeps the chat a week by default and saves 90 days through the settings cont
     expect(root.textContent).toContain("1 week after each session");
   });
 
-  await beginRecordEdit(root, "Live chat settings actions");
-  expect(root.querySelector("fieldset legend")?.textContent).toContain("Keep the attendee chat after each session for");
+  await beginRecordEdit(root, "Live session data settings actions");
+  expect(root.querySelector("fieldset legend")?.textContent).toContain("Keep live session data after each session for");
   const ninety = [...root.querySelectorAll<HTMLInputElement>("input[type=radio]")].find(
     (input) => input.value === "90",
   )!;
@@ -96,7 +96,7 @@ it("keeps the chat a week by default and saves 90 days through the settings cont
   });
   await act(async () => {
     root
-      .querySelector('[aria-label="Live chat"] form')!
+      .querySelector('[aria-label="Live session data"] form')!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
   await vi.waitFor(async () => {
@@ -120,7 +120,7 @@ it("shows the choice without an edit action to those who cannot change the event
     await settle();
     expect(root.textContent).toContain("1 week after each session");
   });
-  expect(root.querySelector('[aria-label="Live chat settings actions"]')).toBeNull();
+  expect(root.querySelector('[aria-label="Live session data settings actions"]')).toBeNull();
 });
 
 it("offers the live session downloads and the chat erase to the event's organizers, not to a room operator", async () => {
@@ -274,11 +274,11 @@ it("saves the chat choice after a registration data save without a version confl
     expect(root.textContent).toContain("90 days after the event ends");
   });
 
-  await beginRecordEdit(root, "Live chat settings actions");
+  await beginRecordEdit(root, "Live session data settings actions");
   await act(async () => {
     [...root.querySelectorAll<HTMLInputElement>("input[type=radio]")].find((input) => input.value === "90")!.click();
   });
-  await submit("Live chat");
+  await submit("Live session data");
   await vi.waitFor(async () => {
     await settle();
     expect(root.textContent).toContain("90 days after each session");
@@ -325,17 +325,19 @@ it("serializes group saves through the refresh and preserves the other panel's d
   await mount(groupId);
   await beginRecordEdit(root, "Registration data settings actions");
   await typeDays("90");
-  await beginRecordEdit(root, "Live chat settings actions");
+  await beginRecordEdit(root, "Live session data settings actions");
   await act(async () => {
     root.querySelector<HTMLInputElement>('input[value="90"]')!.click();
   });
   await submit("Registration data");
   await vi.waitFor(() => expect(sent.filter((request) => request.method === "GET")).toHaveLength(2));
-  const chatSave = root.querySelector<HTMLButtonElement>('[aria-label="Live chat"] button[type="submit"]')!;
+  const chatSave = root.querySelector<HTMLButtonElement>('[aria-label="Live session data"] button[type="submit"]')!;
   expect(chatSave.disabled).toBe(true);
   expect(chatSave.getAttribute("aria-busy")).toBeNull();
-  expect(root.querySelector<HTMLButtonElement>('[aria-label="Live chat"] button[type="button"]')!.disabled).toBe(false);
-  await submit("Live chat");
+  expect(
+    root.querySelector<HTMLButtonElement>('[aria-label="Live session data"] button[type="button"]')!.disabled,
+  ).toBe(false);
+  await submit("Live session data");
   expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
   await act(async () => {
     finishRead();
@@ -343,7 +345,7 @@ it("serializes group saves through the refresh and preserves the other panel's d
   });
   await vi.waitFor(() => expect(root.textContent).toContain("90 days after the event ends"));
   expect(root.querySelector<HTMLInputElement>('input[value="90"]')!.checked).toBe(true);
-  await submit("Live chat");
+  await submit("Live session data");
   await vi.waitFor(() => expect(root.textContent).toContain("90 days after each session"));
   const patches = sent.filter((request) => request.method === "PATCH");
   expect(patches.map((request) => request.url)).toEqual(
@@ -363,7 +365,7 @@ it("retries a committed save's refresh without stale writes or losing the other 
   await mount(groupId);
   await beginRecordEdit(root, "Registration data settings actions");
   await typeDays("90");
-  await beginRecordEdit(root, "Live chat settings actions");
+  await beginRecordEdit(root, "Live session data settings actions");
   await act(async () => {
     root.querySelector<HTMLInputElement>('input[value="90"]')!.click();
   });
@@ -378,7 +380,7 @@ it("retries a committed save's refresh without stale writes or losing the other 
   expect(
     groupEventSettingsUpdateSchema.parse(sent.find((request) => request.method === "PATCH")!.body).userRetentionDays,
   ).toBe(90);
-  await submit("Live chat");
+  await submit("Live session data");
   expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
   const retry = () =>
     [...root.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -398,7 +400,7 @@ it("retries a committed save's refresh without stale writes or losing the other 
   expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.checked).toBe(true);
   expect(root.querySelector<HTMLInputElement>('input[value="90"]')?.matches(":disabled")).toBe(false);
   expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(1);
-  await submit("Live chat");
+  await submit("Live session data");
   await vi.waitFor(() => expect(root.textContent).toContain("90 days after each session"));
   const patches = sent.filter((request) => request.method === "PATCH");
   expect(groupEventSettingsUpdateSchema.parse(patches[1]!.body).expectedUpdatedAt).toBe("2026-08-30T00:00:01.000Z");

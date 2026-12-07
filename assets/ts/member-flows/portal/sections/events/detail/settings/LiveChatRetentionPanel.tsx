@@ -1,7 +1,7 @@
 /**
- * How long the event's live rooms keep their attendee chat after each
- * session: the week every room keeps, or 90 days so organizers can download
- * it for the event's records.
+ * How long the event's live rooms keep everything they hold after each
+ * session: a week, or 90 days so organizers can download it for the event's
+ * records.
  */
 import { useState } from "preact/hooks";
 import {
@@ -27,10 +27,10 @@ import {
 type KeepDays = EventLiveChatSettings["keepDays"];
 
 const CHOICES: Record<KeepDays, { label: string; hint: string }> = {
-  7: { label: "1 week", hint: "The chat goes with the rest of the session's live room." },
+  7: { label: "1 week", hint: "Chat, reactions, individual votes, and poll answers are erased after a week." },
   90: {
     label: "90 days",
-    hint: "Only the attendee chat stays, with its reports and the classifier's scores, so organizers can download it. Polls, questions, and the operator chat still go after a week.",
+    hint: "Everything stays for 90 days, so organizers have longer to download it.",
   },
 };
 
@@ -66,16 +66,16 @@ export function LiveChatRetentionPanel({
     setError("");
   }
   return (
-    <Panel aria-label="Live chat">
+    <Panel aria-label="Live session data">
       <form noValidate {...form.handlers} onSubmit={(submitEvent) => void save(submitEvent)}>
-        <PanelHeader title="Live chat">
+        <PanelHeader title="Live session data">
           {canEdit && (
             <EditActions
-              label="Live chat settings actions"
+              label="Live session data settings actions"
               editing={editing}
               saving={saving}
               saveDisabled={saveLock?.busy}
-              saveLabel="Save chat settings"
+              saveLabel="Save live session settings"
               onEdit={() => {
                 reset();
                 setEditing(true);
@@ -92,8 +92,8 @@ export function LiveChatRetentionPanel({
             <Field
               group
               {...form.of("liveChat.keepDays")}
-              label="Keep the attendee chat after each session for"
-              help="A shorter choice takes effect within a day, including for sessions that have already ended."
+              label="Keep live session data after each session for"
+              help="Questions, answers, and poll results stay with the event either way. A shorter choice takes effect within a day, including for sessions that have already ended."
             >
               {(control) => (
                 <div class="pk-stack">
@@ -115,7 +115,7 @@ export function LiveChatRetentionPanel({
             </Field>
           ) : (
             <DescriptionList
-              items={[{ term: "Attendee chat kept", value: `${CHOICES[saved].label} after each session` }]}
+              items={[{ term: "Live session data kept", value: `${CHOICES[saved].label} after each session` }]}
             />
           )}
           {error && <Alert tone="danger">{error}</Alert>}

@@ -35,3 +35,26 @@ export function readLiveRoomActivity(sql: LiveRoomSql, occurrenceId: string | nu
     ...Array<string | null>(5).fill(occurrenceId),
   );
 }
+
+/** Where the room names a person: what they wrote, voted, answered, reacted to or reported, and their blocks. */
+const PEOPLE = [
+  ["room_chat", "author_user_id"],
+  ["room_operator_chat", "author_user_id"],
+  ["room_chat_reactions", "user_id"],
+  ["room_chat_reports", "user_id"],
+  ["room_chat_kept_reports", "user_id"],
+  ["questions", "author_user_id"],
+  ["question_votes", "user_id"],
+  ["question_answers", "author_user_id"],
+  ["question_answer_votes", "user_id"],
+  ["session_poll_ballots", "user_id"],
+  ["room_participation_blocks", "user_id"],
+] as const;
+
+/** Everyone the room holds something of. One read per table: the room's SQLite refuses a UNION this long. */
+export function liveRoomPeople(sql: LiveRoomSql): string[] {
+  const people = PEOPLE.flatMap(([table, column]) =>
+    sql.rows<{ user_id: string }>(`SELECT DISTINCT ${column} AS user_id FROM ${table}`),
+  );
+  return [...new Set(people.map((row) => row.user_id))];
+}
