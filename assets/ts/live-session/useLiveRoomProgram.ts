@@ -13,7 +13,8 @@ import {
 import { getJson, postJson } from "../shared/api-client";
 import { liveRoomOpenFailure } from "./live-room-copy";
 import type { LiveSocketFactory } from "./useLiveSocket";
-import { liveRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import { liveRoomRetryAfterFromClose } from "../../shared/live-room-retry-close";
+import { liveServerRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 const socketFactory: LiveSocketFactory = (url, protocols) => new WebSocket(url, protocols);
 export function liveProgramPath(slug: string, roomId: string) {
   return `/api/v1/events/${encodeURIComponent(slug)}/agenda/rooms/${encodeURIComponent(roomId)}/live/program`;
@@ -53,8 +54,8 @@ export function useLiveRoomProgram({
     if (!keepsTrying) setSelection(null);
     setStatus("connecting");
     setError(null);
-    const again = () => {
-      retry = setTimeout(open, liveRetryDelay(attempts));
+    const again = (retryAfterMs: number | null = null) => {
+      retry = setTimeout(open, liveServerRetryDelay(attempts, retryAfterMs));
       attempts += 1;
     };
     function open() {
@@ -127,7 +128,7 @@ export function useLiveRoomProgram({
         }
         const fault = liveRoomFaultFromClose(event.code, event.reason);
         if (fault) setError(new Error(liveRoomOpenFailure(null, "operator", fault)));
-        again();
+        again(liveRoomRetryAfterFromClose(event.code, event.reason));
       });
     }
     /** A socket the watch gave up on: the next attempt starts as after a close. */

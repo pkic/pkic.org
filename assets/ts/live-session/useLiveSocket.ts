@@ -9,7 +9,8 @@ import {
   type LiveRoomClientMessage,
   type LiveRoomServerMessage,
 } from "../../shared/schemas/live-session-room";
-import { liveRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import { liveRoomRetryAfterFromClose } from "../../shared/live-room-retry-close";
+import { liveServerRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 
 /**
  * `connecting` before the first snapshot, `live` while the socket is open,
@@ -152,7 +153,7 @@ export function useLiveSocket<State>({
         retry = undefined;
         return;
       }
-      retry = setTimeout(open, liveRetryDelay(attempt));
+      retry = setTimeout(open, liveServerRetryDelay(attempt, liveRoomRetryAfterFromClose(event.code, event.reason)));
       attempt += 1;
     }
 

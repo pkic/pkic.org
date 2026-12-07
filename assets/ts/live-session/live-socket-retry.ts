@@ -14,6 +14,20 @@ export function liveRetryDelay(attempt: number, random: () => number = Math.rand
 }
 
 /**
+ * How long a connection waits when the server said when to come back: no sooner than it asked, and up to
+ * half as long again, so the pages it sent away together do not return together. Never shorter than the
+ * connection's own backoff.
+ */
+export function liveServerRetryDelay(
+  attempt: number,
+  retryAfterMs: number | null,
+  random: () => number = Math.random,
+): number {
+  const own = liveRetryDelay(attempt, random);
+  return retryAfterMs === null ? own : Math.max(own, Math.round(retryAfterMs * (1 + random() / 2)));
+}
+
+/**
  * A connection that never gives up: it retries after refusals and failures
  * alike, reports refusals so its page can renew access or follow a change,
  * and reports every server message, keep-alive replies included, so its page

@@ -12,6 +12,7 @@ import {
 } from "../functions/_lib/services/site-publication-snapshot";
 import { prepareSitePublicationRequest } from "../functions/_lib/services/site-publication-requests";
 import { publishedMediaReferences, resolvePublishedMediaKeys } from "../functions/_lib/services/site-publication-media";
+import { versionedImagePath } from "../functions/_lib/services/image-cache";
 import { fixtureYear } from "./helpers/fixture-calendar";
 
 beforeEach(async () => resetDb());
@@ -114,9 +115,12 @@ it("exports approved public profiles and their media while excluding inactive me
   expect(snapshot.members.find((member) => member.id === active)?.content).toBe("Approved public profile");
   expect(JSON.stringify(snapshot)).not.toContain("private/synthetic-original.png");
   const references = publishedMediaReferences(snapshot);
-  expect(references).toContain(`/api/v1/members/${active}/logo`);
+  // Every public read model, the wall included, names the logo at its current version.
+  const logo = versionedImagePath(`/api/v1/members/${active}/logo`, "private/synthetic-original.png")!;
+  expect(references).toContain(logo);
+  expect(references).not.toContain(`/api/v1/members/${active}/logo`);
   expect(await resolvePublishedMediaKeys(env.DB, references)).toMatchObject({
-    [`/api/v1/members/${active}/logo`]: "private/synthetic-original.png",
+    [logo]: "private/synthetic-original.png",
   });
 });
 

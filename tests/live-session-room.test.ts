@@ -1,8 +1,7 @@
 import { grantAdministrator } from "./helpers/administrator";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { LIVE_SOCKET_FAULT_HOLD_MS } from "../functions/_lib/routes/live-socket-handshake";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_ROOM_POLICY } from "../assets/shared/live-session-policy";
 import { LIVE_ROOM_FAULT_CLOSE_CODE, LIVE_ROOM_PROTOCOL } from "../assets/shared/schemas/live-session-room";
 import { liveOverlayAccessResponseSchema } from "../assets/shared/schemas/live-overlay-access";
@@ -160,9 +159,6 @@ describe("live session room admission", () => {
 
   it("closes with a fault code and a reference when the room fails on our side, so the page does not blame the connection", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    // The failed socket is held open before it closes, so the wait is run through here.
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => void vi.useRealTimers());
     const response = await callApi({ ...env, LIVE_SESSION_ROOMS: undefined }, f.path(), {
       headers: {
         upgrade: "websocket",
@@ -178,7 +174,6 @@ describe("live session room admission", () => {
       socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
     );
     socket.accept();
-    await vi.advanceTimersByTimeAsync(LIVE_SOCKET_FAULT_HOLD_MS.most);
     expect(await closed).toEqual({ code: LIVE_ROOM_FAULT_CLOSE_CODE, reason: "8f1b2c3d4e5f6a7b-AMS" });
     // The logged fault carries the same reference, so it can be found from what the page shows.
     expect(String(error.mock.calls[0]?.[0])).toContain("8f1b2c3d4e5f6a7b-AMS");

@@ -4,7 +4,12 @@ import {
   liveRoomSocketQuerySchema,
 } from "../../../assets/shared/schemas/live-session-room";
 import { AppError, isAppError } from "../errors";
-import { assertLiveSocketHandshake, failedLiveSocket, refusedLiveSocket } from "./live-socket-handshake";
+import {
+  assertLiveSocketHandshake,
+  failedLiveSocket,
+  limitLiveSocketAdmissions,
+  refusedLiveSocket,
+} from "./live-socket-handshake";
 import { isLiveProgramSocketPath, liveProgramSocketRequest } from "./live-program-socket";
 import { isLiveLocationChatSocketPath, liveLocationChatSocketRequest } from "./live-location-chat-socket";
 import { admitLiveRoomParticipant } from "../services/live-session/room-access";
@@ -49,6 +54,7 @@ export async function liveRoomSocketRequest(request: Request, env: Env): Promise
     const query = liveRoomSocketQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) throw new AppError(400, "LIVE_ROOM_INVALID_OUTPUT", "This output is not one a room draws.");
     assertLiveSocketHandshake(request, LIVE_ROOM_PROTOCOL);
+    await limitLiveSocketAdmissions(request, env, "session");
     const rooms = env.LIVE_SESSION_ROOMS;
     if (!rooms) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live session rooms are not available.");
     let admission;

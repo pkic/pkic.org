@@ -12,7 +12,12 @@ import { offeredOverlayToken } from "../services/live-session/room-access";
 import { verifyLiveOverlayToken } from "../auth/live-session-overlay-token";
 import { getUserSessionToken, resolveUserSessionContext } from "../auth/user-session";
 import { followsLiveProgram } from "../services/live-session/room-program";
-import { assertLiveSocketHandshake, failedLiveSocket, refusedLiveSocket } from "./live-socket-handshake";
+import {
+  assertLiveSocketHandshake,
+  failedLiveSocket,
+  limitLiveSocketAdmissions,
+  refusedLiveSocket,
+} from "./live-socket-handshake";
 const PATH = /^\/api\/v1\/events\/([^/]+)\/agenda\/rooms\/([^/]+)\/live\/program\/?$/;
 export function isLiveProgramSocketPath(request: Request): boolean {
   return PATH.test(new URL(request.url).pathname) && request.headers.get("upgrade")?.toLowerCase() === "websocket";
@@ -26,6 +31,7 @@ export async function liveProgramSocketRequest(request: Request, env: Env): Prom
       roomId: decodeURIComponent(match[2]),
     });
     assertLiveSocketHandshake(request, LIVE_PROGRAM_PROTOCOL);
+    await limitLiveSocketAdmissions(request, env, "program");
     if (!env.LIVE_SESSION_ROOMS) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live rooms are not available.");
     let admission;
     try {
