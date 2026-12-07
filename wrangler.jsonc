@@ -24,6 +24,7 @@
   "env": {
     "production": {
       "name": "pkic-org",
+      "send_email": [{ "name": "TRANSACTIONAL_EMAIL" }],
       "worker_loaders": [{ "binding": "LOADER" }],
       "durable_objects": {
         "bindings": [

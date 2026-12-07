@@ -515,16 +515,18 @@ SendGrid is the default. To enable the Cloudflare pilot in an environment:
 1. Apply migration 0058 through the normal migration workflow. Verify the Cloudflare
    sending domain and sender addresses. Disable Email preview on domains that send
    sign-in or verification links.
-2. Add the Worker Email Sending binding `TRANSACTIONAL_EMAIL`. Set up a dedicated
-   queue for that environment and subscribe it to all six outbound Email Sending
-   events for its verified sending domains. Configure the Worker as the consumer.
+2. The production Worker declares the Email Sending binding `TRANSACTIONAL_EMAIL`
+   in `wrangler.jsonc`. Declare the same binding on a separate test Worker before
+   testing live delivery there. Set up a dedicated queue for each sending
+   environment and subscribe it to all six outbound Email Sending events for its
+   verified sending domains. Configure the corresponding Worker as the consumer.
    Set `CLOUDFLARE_EMAIL_EVENT_DOMAINS` to those domains, separated by commas.
    Use domains reserved for this application's email. Complaints and confirmed
    invalid addresses from those domains suppress the address even when the
    provider message ID cannot be matched to the outbox.
-   Use a separately deployed test Worker for live queue tests. Workers Previews
-   cannot consume queues. Keep the provider's Drop suppressed recipients setting
-   off so a suppressed address is reported instead of silently dropped.
+   Workers Previews cannot consume queues. Keep the provider's Drop suppressed
+   recipients setting off so a suppressed address is reported instead of silently
+   dropped.
 3. Set `CLOUDFLARE_EMAIL_PILOT_RECIPIENTS` to comma-separated pilot addresses
    as a Worker secret. Use `SENDGRID_EMAIL_PREFERRED_RECIPIENTS` to prefer
    SendGrid for specific addresses if the default changes. Set
