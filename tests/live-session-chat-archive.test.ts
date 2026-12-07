@@ -152,6 +152,25 @@ describe("live chat retention", () => {
     expect(await rowCount("room_chat")).toBe(0);
   });
 
+  it("forgets an anonymized person's photo and handle even when their messages were erased before", async () => {
+    await chatInRoom();
+    await keepChatFor(90);
+    await sessionEnded(8);
+    await runInDurableObject(f.chatRoom(), async (room, state) => {
+      await room.eraseChat();
+      const sql = state.storage.sql;
+      sql.exec("DELETE FROM room_people");
+      sql.exec("DELETE FROM room_chat_limits");
+      sql.exec("DELETE FROM room_chat_session_senders");
+      sql.exec("INSERT INTO room_people(user_id,handle,photo_url,staff) VALUES(?,'ada',NULL,0)", f.users.attendee);
+    });
+    await env.DB.prepare("UPDATE users SET active=0, pii_redacted_at=? WHERE id=?")
+      .bind(new Date().toISOString(), f.users.attendee)
+      .run();
+    await runLiveRoomAlarmDue(f.chatRoom());
+    expect(await rowCount("room_people")).toBe(0);
+  });
+
   it("keeps what the check found, how moderators decided, and what people reported, so a kept chat can tune the check", async () => {
     await chatInRoom();
     // What the check found as the room records it, and three reports on the first message.

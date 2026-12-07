@@ -36,19 +36,25 @@ export function readLiveRoomActivity(sql: LiveRoomSql, occurrenceId: string | nu
   );
 }
 
-/** Where the room names a person: what they wrote, voted, answered, reacted to or reported, and their blocks. */
+/** Every place a person leaves something that forgetting them removes, their photo, limits and blocks included. */
 const PEOPLE = [
   ["room_chat", "author_user_id"],
   ["room_operator_chat", "author_user_id"],
   ["room_chat_reactions", "user_id"],
   ["room_chat_reports", "user_id"],
   ["room_chat_kept_reports", "user_id"],
+  ["room_chat_limits", "user_id"],
+  ["room_chat_session_senders", "user_id"],
+  ["room_people", "user_id"],
   ["questions", "author_user_id"],
   ["question_votes", "user_id"],
+  ["question_write_times", "user_id"],
+  ["prepared_questions", "created_by_user_id"],
   ["question_answers", "author_user_id"],
   ["question_answer_votes", "user_id"],
   ["session_poll_ballots", "user_id"],
   ["room_participation_blocks", "user_id"],
+  ["room_event_blocks", "user_id"],
 ] as const;
 
 /** Everyone the room holds something of. One read per table: the room's SQLite refuses a UNION this long. */
