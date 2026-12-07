@@ -515,23 +515,24 @@ SendGrid is the default. To enable the Cloudflare pilot in an environment:
 1. Apply migration 0058 through the normal migration workflow. Verify the Cloudflare
    sending domain and sender addresses. Disable Email preview on domains that send
    sign-in or verification links.
-2. The production Worker declares the Email Sending binding `TRANSACTIONAL_EMAIL`
-   in `wrangler.jsonc`. Declare the same binding on a separate test Worker before
-   testing live delivery there. Set up a dedicated queue for each sending
-   environment and subscribe it to all six outbound Email Sending events for its
-   verified sending domains. Configure the corresponding Worker as the consumer.
-   Set `CLOUDFLARE_EMAIL_EVENT_DOMAINS` to those domains, separated by commas.
-   Use domains reserved for this application's email. Complaints and confirmed
-   invalid addresses from those domains suppress the address even when the
-   provider message ID cannot be matched to the outbox.
-   Workers Previews cannot consume queues. Keep the provider's Drop suppressed
-   recipients setting off so a suppressed address is reported instead of silently
-   dropped.
+2. The production Worker declares the `TRANSACTIONAL_EMAIL` binding and consumes
+   `pkic-org-email-events` for `pkic.org`. Before deploying, verify that
+   `noreply@pkic.org` can send through Cloudflare Email Sending. Create the queue if
+   it is missing, then subscribe it to delivered, deferred, bounced, failed,
+   rejected, and complained Email Sending events for `pkic.org`. Wrangler
+   attaches the Worker as the consumer on deployment. Keep Drop suppressed
+   recipients off so Cloudflare reports suppressed addresses.
+
+   Use a separate Worker, verified sending domain, and queue for live tests.
+   Declare that Worker's binding and consumer, and restrict
+   `CLOUDFLARE_EMAIL_EVENT_DOMAINS` to its sending domain. Workers Previews cannot
+   consume queues. Complaints and confirmed invalid addresses from configured
+   domains suppress the address even when the provider ID cannot be matched.
 3. Set `CLOUDFLARE_EMAIL_PILOT_RECIPIENTS` to comma-separated pilot addresses
    as a Worker secret. Use `SENDGRID_EMAIL_PREFERRED_RECIPIENTS` to prefer
-   SendGrid for specific addresses if the default changes. Set
-   `CLOUDFLARE_EMAIL_ENABLED=true`. Keep the pilot
-   sender domains and event queues isolated from live delivery.
+   SendGrid for specific addresses if the default changes. The production
+   configuration enables Cloudflare for manual retries and pilot recipients.
+   Set `CLOUDFLARE_EMAIL_ENABLED=true` on a test Worker after its queue is ready.
 4. To enable fallback from SendGrid after a confirmed submission rejection,
    set `CLOUDFLARE_EMAIL_FALLBACK_ENABLED=true`. To change the first provider for
    all transactional email, set `TRANSACTIONAL_EMAIL_DEFAULT_PROVIDER=cloudflare`.
