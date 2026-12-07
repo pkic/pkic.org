@@ -86,7 +86,8 @@ describe("publication of non-member sponsorship logos", () => {
     const f = await fixture(type);
     expect((await command(f)).status).toBe(200);
     const refs = publishedMediaReferences(await snapshot(f));
-    expect(refs).toHaveLength(type === "consortium" ? 2 : 1);
+    // The sponsor list and the wall name the logo at the same, current version.
+    expect(refs).toHaveLength(1);
     const keys = await resolvePublishedMediaKeys(env.DB, refs);
     expect(new Set(Object.values(keys)).size).toBe(1);
     for (const ref of refs) {
