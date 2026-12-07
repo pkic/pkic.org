@@ -106,10 +106,6 @@ export async function runInviteReminders(
     ? attendeeTemplateResolution.template.subjectTemplate
     : null;
   const attendeePartials = attendeeResolutions ? emailPartialsFromResolutions(attendeeResolutions) : {};
-  const subjectFor = (invite: DueInviteRow, row: { subject: string; data: Record<string, unknown> }): string =>
-    invite.invite_type === "attendee"
-      ? renderSubject(attendeeSubjectTemplate, row.subject, { ...row.data, _partials: attendeePartials })
-      : row.subject;
 
   const invitersByInviteId = new Map<string, InviteInviterInfo[]>();
   if (dueInvites.length > 0) {
@@ -151,18 +147,21 @@ export async function runInviteReminders(
       const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
       const daysToExpiry = daysUntil(deadlineForUrgency);
       const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
+      const fallbackSubject = inviteReminderSubject(event.name, reminderNumber, daysToExpiry);
       const row = buildInviteEmailQueueRow({
         event,
         invite,
         appBaseUrl,
         source: isAttendee ? "invite_reminder" : "speaker_invite_reminder",
-        subject: inviteReminderSubject(event.name, reminderNumber, daysToExpiry),
+        subject: fallbackSubject,
         inviterName: formatInviterList(invitersByInviteId.get(invite.id) ?? []),
         reminderCount: String(reminderNumber),
         daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",
         linkSecretFingerprint: await sha256Hex(invite.link_secret),
       });
-      const subject = subjectFor(invite, row);
+      const subject = isAttendee
+        ? renderSubject(attendeeSubjectTemplate, fallbackSubject, { ...row.data, _partials: attendeePartials })
+        : fallbackSubject;
       row.subject = subject;
       if (isAttendee) row.data.__resolvedSubject = subject;
       const candidate: ReminderCandidatePreview = {
