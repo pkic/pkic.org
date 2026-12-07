@@ -33,6 +33,16 @@ const TRANSIENT_REASONS = [
   ["http_5xx", /\b(?:500|502|503|504)\b/],
 ] as const;
 
+/** SQL the database rejected: it fails the same way every time, even when its text holds a transient word. */
+const DETERMINISTIC_SQL =
+  /no such (?:table|column|function|index)|has no column named|syntax error|constraint failed|SQLITE_CONSTRAINT/i;
+
+/** Why a provider message says the service was unavailable for a while; undefined for anything else. */
+function transientReason(message: string) {
+  if (DETERMINISTIC_SQL.test(message)) return undefined;
+  return TRANSIENT_REASONS.find(([, pattern]) => pattern.test(message))?.[0];
+}
+
 const D1_UNAVAILABLE_MESSAGE = "Online data is temporarily unavailable";
 const D1_MESSAGE = /(?:D1[_ ](?:ERROR|DB)|D1 DB storage|Replica disconnected from primary)/i;
 
@@ -46,7 +56,7 @@ export function isTransientD1Failure(error: unknown): boolean {
     );
   // A Durable Object hands this module's own refusal back as a plain error that keeps only its message.
   if (error.message.startsWith(D1_UNAVAILABLE_MESSAGE)) return true;
-  return D1_MESSAGE.test(error.message) && TRANSIENT_REASONS.some(([, pattern]) => pattern.test(error.message));
+  return D1_MESSAGE.test(error.message) && transientReason(error.message) !== undefined;
 }
 
 /** Match provider availability errors narrowly; SQL, permission and missing-object errors remain distinct. */
@@ -62,7 +72,7 @@ export function dependencyFailure(
   const r2 =
     provider === "R2" || /^(?:R2|(?:get|put|head|delete|list): (?:Internal Error|Service Unavailable))/i.test(message);
   const r2ServiceCode = r2 ? /\((10001|10043|10058)\)$/.exec(message)?.[1] : undefined;
-  const reason = TRANSIENT_REASONS.find(([, pattern]) => pattern.test(message))?.[0];
+  const reason = transientReason(message);
   if ((!d1 && !r2) || (!reason && !r2ServiceCode)) return null;
   const details: z.infer<typeof dependencyFailureSchema> = {
     capability: d1 ? "data" : "files",

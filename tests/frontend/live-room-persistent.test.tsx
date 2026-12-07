@@ -325,8 +325,16 @@ it("waits as long as the server asked before it opens the socket again", async (
     window.dispatchEvent(new Event("online"));
   });
   expect(sockets.sockets).toHaveLength(1);
+  // Nor does it cut the jitter short once the seconds the server named have passed.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(19_999);
+    await vi.advanceTimersByTimeAsync(15_000);
+  });
+  await act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(sockets.sockets).toHaveLength(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4_999);
   });
   expect(sockets.sockets).toHaveLength(1);
   await act(async () => {

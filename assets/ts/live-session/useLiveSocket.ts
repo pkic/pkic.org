@@ -156,8 +156,10 @@ export function useLiveSocket<State>({
         return;
       }
       const retryAfter = liveRoomRetryAfterFromClose(event.code, event.reason);
-      asked = retryAfter === null ? 0 : Date.now() + retryAfter;
-      retry = setTimeout(open, liveServerRetryDelay(attempt, retryAfter));
+      const delay = liveServerRetryDelay(attempt, retryAfter);
+      // The whole wait holds, its jitter included: pages sent away together must not return together.
+      asked = retryAfter === null ? 0 : Date.now() + delay;
+      retry = setTimeout(open, delay);
       attempt += 1;
     }
 

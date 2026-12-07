@@ -93,9 +93,14 @@ describe("live socket fault log", () => {
 
   it("keeps a deterministic D1 error on the fault path, with its reference", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const schema = new Error("D1_ERROR: no such table: event_agenda_state: SQLITE_ERROR");
-    const close = await closeOf(failedLiveSocket(upgrade, schema, "pkic-live.v1"));
-    expect(close).toEqual({ code: LIVE_ROOM_FAULT_CLOSE_CODE, reason: "ray-1" });
+    for (const message of [
+      "D1_ERROR: no such table: event_agenda_state: SQLITE_ERROR",
+      // A transient word inside rejected SQL does not make the error transient.
+      "D1_ERROR: no such column: timeout: SQLITE_ERROR",
+    ]) {
+      const close = await closeOf(failedLiveSocket(upgrade, new Error(message), "pkic-live.v1"));
+      expect(close).toEqual({ code: LIVE_ROOM_FAULT_CLOSE_CODE, reason: "ray-1" });
+    }
   });
 
   describe("admission limit", () => {

@@ -57,8 +57,10 @@ export function useLiveRoomProgram({
     // Until when the server asked this page to stay away; coming back online does not cut that short.
     let asked = 0;
     const again = (retryAfterMs: number | null = null) => {
-      asked = retryAfterMs === null ? 0 : Date.now() + retryAfterMs;
-      retry = setTimeout(open, liveServerRetryDelay(attempts, retryAfterMs));
+      const delay = liveServerRetryDelay(attempts, retryAfterMs);
+      // The whole wait holds, its jitter included: pages sent away together must not return together.
+      asked = retryAfterMs === null ? 0 : Date.now() + delay;
+      retry = setTimeout(open, delay);
       attempts += 1;
     };
     function open() {
