@@ -486,9 +486,8 @@ export function renderSubject(template: string | null, fallback: string, data: R
   const budget = createTemplateRenderBudget(EMAIL_SUBJECT_RENDER_MAX_CHARS);
   const override = subjectData.__subjectOverride;
   if (typeof override === "string" && override.trim().length > 0) {
-    const renderedOverride = override.replace(/[\r\n]+/g, " ").trim();
-    assertTemplateRenderLength(renderedOverride.length, budget);
-    return renderedOverride;
+    const renderedOverride = compileSimpleTemplateWithBudget(override, subjectData, budget, 0);
+    return renderedOverride.replace(/[\r\n]+/g, " ").trim();
   }
 
   if (!template) {

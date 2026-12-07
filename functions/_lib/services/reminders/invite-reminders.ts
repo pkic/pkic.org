@@ -1,6 +1,8 @@
 import { all } from "../../db/queries";
 import { eventCommunicationSettingsSql } from "../events/communication-settings";
 import { sha256Hex } from "../../utils/crypto";
+import { resolveTemplateSet } from "../../email/templates";
+import { renderSubject } from "../../email/render";
 import { formatInviterList, type InviteInviterInfo } from "../invites";
 import { buildInviteEmailQueueRow } from "../invite-email";
 import { isStaleInviteTransition, prepareInviteTransitionGuard } from "../invite-lifecycle";
@@ -27,6 +29,7 @@ export async function runInviteReminders(
     appBaseUrl: string;
     limit: number;
     maxInviteReminders: number;
+    reminderIntervalDays?: number;
     cutoff: string;
     now: string;
     dryRun?: boolean;
@@ -37,6 +40,7 @@ export async function runInviteReminders(
   speakerInvites: ReminderCandidatePreview[];
 }> {
   const { appBaseUrl, limit, maxInviteReminders, cutoff, now, dryRun } = params;
+  const reminderIntervalDays = params.reminderIntervalDays ?? 7;
 
   const dueInvites = await all<DueInviteRow>(
     db,
@@ -55,33 +59,53 @@ export async function runInviteReminders(
            )
            ELSE NULL
          END AS registration_closes_at,
+         COALESCE(CASE WHEN json_valid(e.settings_json)
+           THEN json_extract(e.settings_json, '$.invitationReminders.intervalDays') END, ?) AS attendee_interval_days,
+         COALESCE(CASE WHEN json_valid(e.settings_json)
+           THEN json_extract(e.settings_json, '$.invitationReminders.maxReminders') END, ?) AS attendee_max_reminders,
          COALESCE(i.last_communication_at, i.created_at) AS candidate_due_at
        FROM invites i
        JOIN events e ON e.id = i.event_id
        WHERE i.status = 'sent'
          AND ${activeEffectiveInviteExpirySql(effectiveInviteExpirySql("i", "e"))}
-         AND i.reminder_count < ?
          AND (i.reminders_paused_until IS NULL OR i.reminders_paused_until <= ?)
-         AND COALESCE(i.last_communication_at, i.created_at) <= ?
      )
      SELECT
        id, event_id, invitee_email, invitee_first_name, invitee_last_name,
        invite_type, link_secret, reminder_count, transition_revision, expires_at, event_name, event_slug,
        event_base_path, event_starts_at, event_ends_at, event_settings_json, event_visibility
      FROM candidates
-     WHERE invite_type <> 'attendee'
-       OR (
+     WHERE ((invite_type = 'attendee' AND reminder_count < attendee_max_reminders
+       AND candidate_due_at <= strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || attendee_interval_days || ' days'))
+       OR (invite_type <> 'attendee' AND reminder_count < ? AND candidate_due_at <= ?))
+       AND (invite_type <> 'attendee' OR (
          (event_starts_at IS NULL OR datetime(event_starts_at) IS NULL OR datetime(event_starts_at) > datetime(?))
          AND (
            registration_closes_at IS NULL
            OR datetime(registration_closes_at) IS NULL
            OR datetime(registration_closes_at) > datetime(?)
          )
-       )
+       ))
      ORDER BY candidate_due_at ASC, id ASC
      LIMIT ?`,
-    [now, maxInviteReminders, now, cutoff, now, now, limit],
+    [reminderIntervalDays, maxInviteReminders, now, now, now, maxInviteReminders, cutoff, now, now, limit],
   );
+
+  const attendeeTemplateResolution = dueInvites.some((invite) => invite.invite_type === "attendee")
+    ? (await resolveTemplateSet(db, ["attendee_invite"])).get("attendee_invite")
+    : null;
+  const attendeeSubjectTemplate = attendeeTemplateResolution?.ok
+    ? attendeeTemplateResolution.template.subjectTemplate
+    : null;
+  const subjectFor = (invite: DueInviteRow, reminderNumber: number, daysToExpiry: number | null): string =>
+    invite.invite_type === "attendee"
+      ? renderSubject(attendeeSubjectTemplate, inviteReminderSubject(invite.event_name, reminderNumber, daysToExpiry), {
+          eventName: invite.event_name,
+          isReminder: true,
+          reminderCount: String(reminderNumber),
+          daysUntilExpiry: daysToExpiry === null ? "" : String(daysToExpiry),
+        })
+      : inviteReminderSubject(invite.event_name, reminderNumber, daysToExpiry);
 
   const attendeeInvites: ReminderCandidatePreview[] = [];
   const speakerInvites: ReminderCandidatePreview[] = [];
@@ -108,7 +132,7 @@ export async function runInviteReminders(
       proposalTitle: null,
       reminderNumber,
       dueAt: deadlineForUrgency,
-      subject: inviteReminderSubject(event.name, reminderNumber, daysUntil(deadlineForUrgency)),
+      subject: subjectFor(invite, reminderNumber, daysUntil(deadlineForUrgency)),
     };
     if (isAttendee) attendeeInvites.push(candidate);
     else speakerInvites.push(candidate);
@@ -154,13 +178,14 @@ export async function runInviteReminders(
         const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
         const daysToExpiry = daysUntil(deadlineForUrgency);
         const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
-        const subject = inviteReminderSubject(event.name, reminderNumber, daysToExpiry);
+        const subject = subjectFor(invite, reminderNumber, daysToExpiry);
         return buildInviteEmailQueueRow({
           event,
           invite,
           appBaseUrl,
           source: isAttendee ? "invite_reminder" : "speaker_invite_reminder",
           subject,
+          subjectOverride: isAttendee ? subject : undefined,
           inviterName: formatInviterList(invitersByInviteId.get(invite.id) ?? []),
           reminderCount: String(reminderNumber),
           daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",

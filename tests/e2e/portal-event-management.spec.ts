@@ -448,6 +448,21 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   await peers.getByRole("button", { name: "Save peer invitation limit", exact: true }).click();
   await expect(peers.getByText("9 per attendee", { exact: true })).toBeVisible();
 
+  const reminders = page.getByRole("region", { name: "Invitation reminders", exact: true });
+  await reminders.getByRole("button", { name: "Invitation reminder actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit settings", exact: true }).click();
+  await expect(reminders.getByLabel("Days between reminders")).toHaveValue("28");
+  await expect(reminders.getByLabel("Maximum automatic reminders")).toHaveValue("12");
+  for (const [width, label] of [
+    [1280, "desktop"],
+    [375, "phone"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await reminders.screenshot({ path: testInfo.outputPath(`invitation-reminders-${label}.png`) });
+  }
+  await reminders.getByRole("button", { name: "Save reminder schedule", exact: true }).click();
+  await expect(reminders.getByText("Every 28 days, up to 12 reminders", { exact: true })).toBeVisible();
+
   const stored = await page.evaluate(
     async ({ groupId, query }) => {
       const response = await fetch(`/api/v1/groups/${groupId}/events?q=${encodeURIComponent(query)}&limit=10`, {

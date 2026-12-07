@@ -21,6 +21,7 @@ import { runReminderCycle } from "../functions/_lib/services/reminders";
 import { runInviteReminders } from "../functions/_lib/services/reminders/invite-reminders";
 import type { Env } from "../functions/_lib/types";
 import { renderEmail } from "../functions/_lib/email/render";
+import { activateTemplateVersion, createTemplateVersion } from "../functions/_lib/email/templates";
 
 const db = (env as unknown as Env).DB;
 
@@ -297,6 +298,46 @@ describe("runReminderCycle", () => {
     expect(outbox[0].recipient_email).toBe("alice@example.test");
   });
 
+  it("uses the event's attendee reminder interval and maximum", async () => {
+    await insertAttendeeInvite(crypto.randomUUID(), eventId, "schedule@example.test");
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 28, maxReminders: 12 } }), eventId)
+      .run();
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(0);
+
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 1, maxReminders: 0 } }), eventId)
+      .run();
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(0);
+
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 1, maxReminders: 12 } }), eventId)
+      .run();
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(1);
+  });
+
+  it("queues the attendee reminder subject shown by the active template", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "Your {{eventName}} reminder {{reminderCount}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    await insertAttendeeInvite(crypto.randomUUID(), eventId, "subject@example.test");
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+    const [queued] = await queryAll<{ subject: string; payload_json: string }>(
+      db,
+      "SELECT subject, payload_json FROM email_outbox WHERE recipient_email = 'subject@example.test'",
+    );
+    expect(result.preview.attendeeInvites[0].subject).toBe("Your PQC Conference 2026 reminder 1");
+    expect(queued.subject).toBe(result.preview.attendeeInvites[0].subject);
+    expect(JSON.parse(queued.payload_json).__subjectOverride).toBe(queued.subject);
+  });
+
   it("includes inviter name in the queued email payload when invite_inviters exist", async () => {
     const userId = crypto.randomUUID();
     const inviterId = crypto.randomUUID();
@@ -340,6 +381,7 @@ describe("runReminderCycle", () => {
       appBaseUrl: BASE_URL,
       limit: 100,
       maxInviteReminders: 3,
+      reminderIntervalDays: 0,
       cutoff: new Date().toISOString(),
       now: new Date().toISOString(),
     });
