@@ -73,6 +73,67 @@ describe("live session room retention", () => {
     expect((await again.next("room.snapshot")).questions).toEqual([]);
   });
 
+  it("keeps questions, votes and ballots for 90 days when the event does, without anyone anonymized since", async () => {
+    await f.setup();
+    await env.DB.prepare("UPDATE events SET settings_json=json_set(settings_json,'$.liveChat.keepDays',90) WHERE id=?")
+      .bind(f.eventId)
+      .run();
+    const operator = await f.connect({ person: "operator" });
+    const voter = await f.connect({ person: "attendee" });
+    const other = await f.connect({ person: "secondAttendee" });
+    const questionId = await askApproved(operator, operator, "Kept for the records");
+    for (const person of [voter, other]) person.send({ type: "question.vote", questionId, voted: true });
+    await operator.next("question.changed", (message) => message.question.votes === 2);
+    await runLiveRoomAlarmDue(f.room());
+
+    const ended = (daysAgo: number) =>
+      runInDurableObject(f.room(), (_room, state) => {
+        const endAt = new Date(Date.now() - daysAgo * 24 * 60 * 60_000).toISOString();
+        const sql = state.storage.sql;
+        sql.exec(
+          "UPDATE room_session SET session_json=json_set(session_json,'$.startAt',?,'$.endAt',?) WHERE id=1",
+          new Date(Date.parse(endAt) - 60 * 60_000).toISOString(),
+          endAt,
+        );
+        // Due later than the test runs it by hand, so workerd never fires it as well.
+        return state.storage.setAlarm(Date.now() + 60_000);
+      });
+    const held = (table: string) =>
+      runInDurableObject(f.room(), (_room, state) =>
+        state.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", table).toArray().length
+          ? state.storage.sql.exec(`SELECT COUNT(*) AS total FROM ${table}`).one().total
+          : null,
+      );
+    await runInDurableObject(f.room(), (_room, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO session_poll_ballots(poll_id,user_id,answer_json) VALUES('poll',?,'1'),('poll',?,'1')",
+        f.users.attendee,
+        f.users.secondAttendee,
+      );
+    });
+
+    await ended(8);
+    await runLiveRoomAlarmDue(f.room());
+    expect([await held("questions"), await held("question_votes"), await held("session_poll_ballots")]).toEqual([
+      1, 2, 2,
+    ]);
+
+    // The voter asked nothing, so no erasure request names this room; its own daily check finds them.
+    await anonymize("attendee");
+    await ended(9);
+    await runLiveRoomAlarmDue(f.room());
+    expect([await held("questions"), await held("question_votes"), await held("session_poll_ballots")]).toEqual([
+      1, 1, 1,
+    ]);
+
+    await ended(91);
+    await runLiveRoomAlarmDue(f.room()); // Copies the recounted votes, then erases.
+    expect(await held("questions")).toBeNull();
+    expect(await queryAll(env.DB, "SELECT vote_count FROM event_session_questions WHERE id=?", [questionId])).toEqual([
+      { vote_count: 1 },
+    ]);
+  });
+
   it("keeps a running room's storage until the purge is due", async () => {
     await f.setup();
     const operator = await f.connect({ person: "operator" });

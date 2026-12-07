@@ -61,7 +61,7 @@ export function EventRetentionSettings({
         groupTarget={groupTarget}
         saveLock={saveLock}
       />
-      {/* The kept chat is downloaded and erased beside the choice of how long it is kept, by the event's organizers. */}
+      {/* What the live rooms keep is downloaded beside the choice of how long it is kept, by the event's organizers. */}
       {hasEventAgendaPermission(event.id, "events:write") ? (
         <>
           <LiveChatArchive slug={slug} />

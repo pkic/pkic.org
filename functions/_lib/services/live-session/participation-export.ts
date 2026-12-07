@@ -98,9 +98,9 @@ export function sumLiveRoomActivity(
 /**
  * Who took part in each session's live room, one CSV row per session and
  * person, with how they registered for that day. Counts only: what people
- * wrote or chose stays in the rooms. A room keeps its votes and ballots a
- * week after its session and its chat as long as the event keeps it, so a
- * download holds only what the rooms still hold. Watching without taking
+ * wrote or chose stays in the rooms. A room keeps all of it a week after
+ * its session, or as long as the event keeps live sessions, so a download
+ * holds only what the rooms still hold. Watching without taking
  * part leaves no trace and is not in it.
  */
 export async function exportEventLiveParticipation(

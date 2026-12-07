@@ -313,10 +313,6 @@ export class LiveRoomChat {
       this.sql.exec(`DELETE FROM ${table} WHERE message_id IN (SELECT value FROM json_each(?))`, json);
   }
 
-  holdsMessages(): boolean {
-    return this.sql.rows("SELECT 1 FROM room_chat LIMIT 1").length > 0;
-  }
-
   /**
    * Every attendee message the room still holds, oldest first, with how moderation and the classifier
    * left it: the words with the check's scores and the reports let an organizer tune the check afterwards.

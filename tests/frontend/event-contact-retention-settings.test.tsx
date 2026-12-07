@@ -125,5 +125,5 @@ it.each([
   await settle();
   await vi.waitFor(() => expect(root.querySelector('[aria-label="Registration data"]')).not.toBeNull());
   expect(root.querySelector('[aria-label="Registration data settings actions"]')).toBeNull();
-  expect(root.querySelector('[aria-label="Live chat settings actions"]')).toBeNull();
+  expect(root.querySelector('[aria-label="Live session data settings actions"]')).toBeNull();
 });

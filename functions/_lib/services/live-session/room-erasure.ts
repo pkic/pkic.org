@@ -10,8 +10,9 @@ import { liveRoomName } from "./room-admission";
  * and records one erasure request per room that holds them; the scheduled
  * erasure job then asks each room to forget the person and marks the request
  * done. The room's forgetting is idempotent, so the job retries until it
- * succeeds. Ballots never reach D1, and a room erases its own storage days
- * after its session, so nothing of the person outlives either.
+ * succeeds. Ballots and votes never reach D1 by person: a room
+ * erases its storage a week after its session, or, when its event keeps live
+ * sessions longer, forgets anonymized people itself every day until then.
  */
 
 const ANONYMIZED_AUTHOR = "SELECT id FROM users WHERE active=0 AND pii_redacted_at IS NOT NULL";
