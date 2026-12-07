@@ -81,6 +81,8 @@ export function useLiveSocket<State>({
     let attempt = 0;
     let admitted = false;
     let reached = false;
+    // Until when the server asked this page to stay away; coming back online does not cut that short.
+    let asked = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watch: ReturnType<typeof watchLiveSocket> | undefined;
 
@@ -153,7 +155,9 @@ export function useLiveSocket<State>({
         retry = undefined;
         return;
       }
-      retry = setTimeout(open, liveServerRetryDelay(attempt, liveRoomRetryAfterFromClose(event.code, event.reason)));
+      const retryAfter = liveRoomRetryAfterFromClose(event.code, event.reason);
+      asked = retryAfter === null ? 0 : Date.now() + retryAfter;
+      retry = setTimeout(open, liveServerRetryDelay(attempt, retryAfter));
       attempt += 1;
     }
 
@@ -163,8 +167,8 @@ export function useLiveSocket<State>({
     setServerFault(null);
     open();
     const stopWaiting = retryWhenBack(() => {
-      // Waiting out a backoff while the network was away: try now.
-      if (stopped || socket.current || retry === undefined) return;
+      // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
+      if (stopped || socket.current || retry === undefined || Date.now() < asked) return;
       clearTimeout(retry);
       open();
     });

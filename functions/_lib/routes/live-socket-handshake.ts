@@ -4,8 +4,9 @@ import { validationFaultFields } from "../logging";
 import { assertSameOriginRequest } from "../request-origin";
 import { LIVE_ROOM_FAULT_CLOSE_CODE, liveRoomRefusalCloseCode } from "../../../assets/shared/schemas/live-session-room";
 import { LIVE_ROOM_RETRY_CLOSE_CODE } from "../../../assets/shared/live-room-retry-close";
-import { DEPENDENCY_ERROR_CODE } from "../../../assets/shared/schemas/dependency-failure";
-import { getUserSessionToken } from "../auth/user-session-token";
+import { isSignedLiveOverlayToken } from "../auth/live-session-overlay-token";
+import { getUserSessionToken, verifyUserSessionToken } from "../auth/user-session-token";
+import { isTransientD1Failure } from "../dependency-failure";
 import { enforceRateLimit } from "../rate-limit";
 import { getClientIp } from "../request";
 import { offeredOverlayToken } from "../services/live-session/room-access";
@@ -36,26 +37,36 @@ export function refusedLiveSocket(error: AppError, protocol: string): Response {
 }
 
 /**
- * One caller's socket admissions are limited per kind of socket, before any of them reads D1: a page that
- * reconnects in a loop must not keep the database busy. The caller is the session it signed in with, so the
- * people behind one office address do not share a limit; without a session it is the address. A room's
- * browser sources share one access link and all reconnect together when the room changes session, so they
- * are not counted: a limit there would take the room's graphics off the stream.
+ * Who a socket admission counts against, or null for a caller that is not counted. A credential counts only
+ * once its signature verifies, so sending a new made-up cookie or access token does not start a new count:
+ * anything unverified counts against the address. A signed-in caller is its session, whatever token it
+ * was last issued, so the people behind one office address do not share a limit. A room's browser sources
+ * share one access link and all reconnect together when the room changes session, so they are not counted:
+ * a limit there would take the room's graphics off the stream.
  */
+async function admissionCaller(request: Request, env: Env): Promise<string | null> {
+  const secret = env.INTERNAL_SIGNING_SECRET;
+  const overlay = offeredOverlayToken(request);
+  if (overlay !== null && (await isSignedLiveOverlayToken(secret, overlay))) return null;
+  const token = overlay === null ? getUserSessionToken(request) : null;
+  if (token && secret) {
+    const session = await verifyUserSessionToken(secret, token);
+    if (session.ok) return `session:${session.claims.sid}`;
+  }
+  return `address:${getClientIp(request) ?? "unknown"}`;
+}
+
+/** Socket admissions are limited per caller and kind of socket, before any of them reads D1. */
 export async function limitLiveSocketAdmissions(request: Request, env: Env, kind: string): Promise<void> {
-  if (!env.IP_RATE_LIMITER || offeredOverlayToken(request) !== null) return;
+  if (!env.IP_RATE_LIMITER) return;
+  const caller = await admissionCaller(request, env);
+  if (caller === null) return;
   await enforceRateLimit({
     binding: env.IP_RATE_LIMITER,
     namespace: `live-socket-${kind}`,
-    key: getUserSessionToken(request) ?? getClientIp(request),
+    key: caller,
     retryAfterSeconds: LIVE_SOCKET_RETRY_SECONDS.rateLimited,
   });
-}
-
-/** D1 refused or lost the read: the room is not at fault and the page only has to come back later. */
-function dataUnavailable(error: unknown): boolean {
-  if (isAppError(error)) return error.code === DEPENDENCY_ERROR_CODE;
-  return error instanceof Error && /Online data is temporarily unavailable|D1_ERROR|D1 DB/.test(error.message);
 }
 
 /**
@@ -74,7 +85,7 @@ export function failedLiveSocket(request: Request, error: unknown, protocol: str
   const fields = validationFaultFields(error);
   if (fields) console.error(`[live socket] Fault, reference ${reference}:`, error, JSON.stringify(fields));
   else console.error(`[live socket] Fault, reference ${reference}:`, error);
-  if (dataUnavailable(error))
+  if (isTransientD1Failure(error))
     return closedLiveSocket(LIVE_ROOM_RETRY_CLOSE_CODE, String(LIVE_SOCKET_RETRY_SECONDS.overloaded), protocol);
   return closedLiveSocket(LIVE_ROOM_FAULT_CLOSE_CODE, reference, protocol);
 }

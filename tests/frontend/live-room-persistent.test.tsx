@@ -318,7 +318,15 @@ it("waits as long as the server asked before it opens the socket again", async (
   await act(() => sockets.latest().refuse(LIVE_ROOM_RETRY_CLOSE_CODE, "20"));
   // Twenty seconds asked, and up to half as long again so pages do not return together.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(29_999);
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  // Coming back online does not cut the wait the server asked for short.
+  await act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(sockets.sockets).toHaveLength(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(19_999);
   });
   expect(sockets.sockets).toHaveLength(1);
   await act(async () => {

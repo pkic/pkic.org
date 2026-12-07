@@ -33,6 +33,22 @@ const TRANSIENT_REASONS = [
   ["http_5xx", /\b(?:500|502|503|504)\b/],
 ] as const;
 
+const D1_UNAVAILABLE_MESSAGE = "Online data is temporarily unavailable";
+const D1_MESSAGE = /(?:D1[_ ](?:ERROR|DB)|D1 DB storage|Replica disconnected from primary)/i;
+
+/** A D1 error that says the database was unavailable for a while, not that the query or schema is wrong. */
+export function isTransientD1Failure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error instanceof AppError)
+    return (
+      error.code === DEPENDENCY_ERROR_CODE &&
+      dependencyFailureSchema.safeParse(error.details).data?.capability === "data"
+    );
+  // A Durable Object hands this module's own refusal back as a plain error that keeps only its message.
+  if (error.message.startsWith(D1_UNAVAILABLE_MESSAGE)) return true;
+  return D1_MESSAGE.test(error.message) && TRANSIENT_REASONS.some(([, pattern]) => pattern.test(error.message));
+}
+
 /** Match provider availability errors narrowly; SQL, permission and missing-object errors remain distinct. */
 export function dependencyFailure(
   error: unknown,
@@ -42,8 +58,7 @@ export function dependencyFailure(
 ): AppError | null {
   if (!(error instanceof Error) || error instanceof AppError) return null;
   const message = error.message;
-  const d1 =
-    provider === "D1" || /(?:D1[_ ](?:ERROR|DB)|D1 DB storage|Replica disconnected from primary)/i.test(message);
+  const d1 = provider === "D1" || D1_MESSAGE.test(message);
   const r2 =
     provider === "R2" || /^(?:R2|(?:get|put|head|delete|list): (?:Internal Error|Service Unavailable))/i.test(message);
   const r2ServiceCode = r2 ? /\((10001|10043|10058)\)$/.exec(message)?.[1] : undefined;
@@ -66,7 +81,7 @@ export function dependencyFailure(
   return new AppError(
     503,
     DEPENDENCY_ERROR_CODE,
-    `${d1 ? "Online data" : "File storage"} is temporarily unavailable. Your existing view can remain open. If you were saving a change, check whether it completed before trying again.`,
+    `${d1 ? D1_UNAVAILABLE_MESSAGE : "File storage is temporarily unavailable"}. Your existing view can remain open. If you were saving a change, check whether it completed before trying again.`,
     details,
   );
 }

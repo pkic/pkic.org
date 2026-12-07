@@ -47,7 +47,8 @@
   }
   /* A screen people use may still the motion; the broadcast always animates. */
   @media (prefers-reduced-motion: reduce) {
-    :root:not(:has([data-live-broadcast-source])) :is(.pk-live-welcome__head, .pk-live-welcome__body, .pk-live-welcome__portrait, .pk-live-welcome__rule) {
+    :root:not(:has([data-live-broadcast-source]))
+      :is(.pk-live-welcome__head, .pk-live-welcome__body, .pk-live-welcome__portrait, .pk-live-welcome__rule) {
       animation: none;
     }
   }

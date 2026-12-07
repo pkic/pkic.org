@@ -39,6 +39,13 @@ export async function signLiveOverlayToken(
   return signJwt(signingSecret(secret), { ...claims });
 }
 
+/** Whether a token is a room access this server signed and that has not expired, whichever room it is for. */
+export async function isSignedLiveOverlayToken(secret: string | undefined, token: string): Promise<boolean> {
+  if (!secret) return false;
+  const result = await verifyJwt<Partial<LiveOverlayClaims>>(secret, token);
+  return result.ok && result.claims.typ === OVERLAY_TOKEN_TYPE;
+}
+
 /** The access a token grants for exactly this room, or null when it is invalid, expired or for another room. */
 export async function verifyLiveOverlayToken(
   secret: string | undefined,

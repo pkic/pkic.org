@@ -6,7 +6,9 @@ import {
   limitLiveSocketAdmissions,
   LIVE_SOCKET_RETRY_SECONDS,
 } from "../functions/_lib/routes/live-socket-handshake";
+import { signLiveOverlayToken } from "../functions/_lib/auth/live-session-overlay-token";
 import { USER_SESSION_COOKIE_NAME } from "../functions/_lib/auth/session-cookies";
+import { signUserSessionToken } from "../functions/_lib/auth/user-session-token";
 import type { Env } from "../functions/_lib/types";
 import {
   LIVE_OVERLAY_PROTOCOL_PREFIX,
@@ -89,34 +91,74 @@ describe("live socket fault log", () => {
     expect(liveRoomRetryAfterFromClose(LIVE_ROOM_FAULT_CLOSE_CODE, "20")).toBeNull();
   });
 
-  it("limits admissions per credential, so people behind one address do not share a limit", async () => {
-    const keys: string[] = [];
-    const env = {
-      IP_RATE_LIMITER: {
-        limit: async ({ key }: { key: string }) => {
-          keys.push(key);
-          return { success: keys.filter((seen) => seen === key).length <= 1 };
+  it("keeps a deterministic D1 error on the fault path, with its reference", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const schema = new Error("D1_ERROR: no such table: event_agenda_state: SQLITE_ERROR");
+    const close = await closeOf(failedLiveSocket(upgrade, schema, "pkic-live.v1"));
+    expect(close).toEqual({ code: LIVE_ROOM_FAULT_CLOSE_CODE, reason: "ray-1" });
+  });
+
+  describe("admission limit", () => {
+    const SECRET = "synthetic-signing-secret";
+    function limiter() {
+      const keys: string[] = [];
+      const env = {
+        INTERNAL_SIGNING_SECRET: SECRET,
+        IP_RATE_LIMITER: {
+          limit: async ({ key }: { key: string }) => {
+            keys.push(key);
+            return { success: keys.filter((seen) => seen === key).length <= 1 };
+          },
         },
-      },
-    } as unknown as Env;
-    const from = (cookie: string) =>
-      new Request(upgrade.url, { headers: { upgrade: "websocket", cookie, "cf-connecting-ip": "203.0.113.7" } });
-    await limitLiveSocketAdmissions(from(`${USER_SESSION_COOKIE_NAME}=first`), env, "chat");
-    await limitLiveSocketAdmissions(from(`${USER_SESSION_COOKIE_NAME}=second`), env, "chat");
-    await limitLiveSocketAdmissions(from(`${USER_SESSION_COOKIE_NAME}=first`), env, "session");
-    expect(new Set(keys).size).toBe(3);
-    await expect(
-      limitLiveSocketAdmissions(from(`${USER_SESSION_COOKIE_NAME}=first`), env, "chat"),
-    ).rejects.toMatchObject({
-      status: 429,
+      } as unknown as Env;
+      return { keys, env };
+    }
+    const from = (headers: Record<string, string>) =>
+      new Request(upgrade.url, { headers: { upgrade: "websocket", "cf-connecting-ip": "203.0.113.7", ...headers } });
+    const session = (sid: string, lastActivityAt: number) =>
+      signUserSessionToken(SECRET, {
+        sub: "synthetic-user",
+        sid,
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        lastActivityAt,
+      });
+    const cookie = (token: string) => from({ cookie: `${USER_SESSION_COOKIE_NAME}=${token}` });
+
+    it("counts a signed-in caller by its session, whichever token it was last issued", async () => {
+      const { keys, env } = limiter();
+      await limitLiveSocketAdmissions(cookie(await session("first", 1)), env, "chat");
+      await limitLiveSocketAdmissions(cookie(await session("second", 1)), env, "chat");
+      await limitLiveSocketAdmissions(cookie(await session("first", 1)), env, "session");
+      expect(new Set(keys).size).toBe(3);
+      // A refreshed token of the same session is the same caller.
+      await expect(limitLiveSocketAdmissions(cookie(await session("first", 2)), env, "chat")).rejects.toMatchObject({
+        status: 429,
+      });
     });
-    // A room's browser sources share one access link and reconnect together: they are never sent away.
-    const source = new Request(upgrade.url, {
-      headers: { upgrade: "websocket", "sec-websocket-protocol": `pkic-live.v1, ${LIVE_OVERLAY_PROTOCOL_PREFIX}token` },
+
+    it("counts made-up credentials against the address, so a new one does not start a new count", async () => {
+      const { keys, env } = limiter();
+      await limitLiveSocketAdmissions(cookie("made-up-one"), env, "chat");
+      await expect(limitLiveSocketAdmissions(cookie("made-up-two"), env, "chat")).rejects.toMatchObject({
+        status: 429,
+      });
+      const forged = from({ "sec-websocket-protocol": `pkic-live.v1, ${LIVE_OVERLAY_PROTOCOL_PREFIX}forged` });
+      await expect(limitLiveSocketAdmissions(forged, env, "chat")).rejects.toMatchObject({ status: 429 });
+      expect(new Set(keys).size).toBe(1);
     });
-    const counted = keys.length;
-    await limitLiveSocketAdmissions(source, env, "session");
-    await limitLiveSocketAdmissions(source, env, "session");
-    expect(keys).toHaveLength(counted);
+
+    it("never sends a room's browser sources away: they share one access link and reconnect together", async () => {
+      const { keys, env } = limiter();
+      const token = await signLiveOverlayToken(SECRET, {
+        eventId: "synthetic-event",
+        roomId: "synthetic-room",
+        issuedBy: "room",
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+      const source = from({ "sec-websocket-protocol": `pkic-live.v1, ${LIVE_OVERLAY_PROTOCOL_PREFIX}${token}` });
+      await limitLiveSocketAdmissions(source, env, "session");
+      await limitLiveSocketAdmissions(source, env, "session");
+      expect(keys).toEqual([]);
+    });
   });
 });
