@@ -1,6 +1,10 @@
 import { useState } from "preact/hooks";
 import { formatNumber } from "../../../../../../../shared/format-number";
 import {
+  DEFAULT_INVITATION_REMINDERS,
+  RECOMMENDED_INVITATION_REMINDERS,
+} from "../../../../../../../shared/event-invitation-reminders";
+import {
   eventInvitationRemindersSchema,
   eventSettingsUpdateSchema,
   type EventDetail,
@@ -25,8 +29,8 @@ export function InvitationReminderSettings({
 }) {
   const parsed = eventInvitationRemindersSchema.safeParse(event.settings.invitationReminders);
   const saved = parsed.success ? parsed.data : null;
-  const [interval, setInterval] = useState(String(saved?.intervalDays ?? 28));
-  const [maximum, setMaximum] = useState(String(saved?.maxReminders ?? 12));
+  const [interval, setInterval] = useState(String(saved?.intervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays));
+  const [maximum, setMaximum] = useState(String(saved?.maxReminders ?? DEFAULT_INVITATION_REMINDERS.maxReminders));
   const [basedOn, setBasedOn] = useState(event.updatedAt);
   const form = useContractForm(eventSettingsUpdateSchema, {
     expectedUpdatedAt: basedOn,
@@ -44,8 +48,8 @@ export function InvitationReminderSettings({
   const canEdit = groupTarget ? groupTarget.canEdit : event.capabilities.includes("write");
   function reset() {
     setBasedOn(event.updatedAt);
-    setInterval(String(saved?.intervalDays ?? 28));
-    setMaximum(String(saved?.maxReminders ?? 12));
+    setInterval(String(saved?.intervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays));
+    setMaximum(String(saved?.maxReminders ?? DEFAULT_INVITATION_REMINDERS.maxReminders));
     form.reset();
     setError("");
   }
@@ -73,7 +77,12 @@ export function InvitationReminderSettings({
         <PanelBody class="pk-stack">
           {editing ? (
             <>
-              <Field {...form.of("invitationReminders.intervalDays")} label="Days between reminders" required>
+              <Field
+                {...form.of("invitationReminders.intervalDays")}
+                label="Days between reminders"
+                help={`Recommended for this event: ${formatNumber(RECOMMENDED_INVITATION_REMINDERS.intervalDays)} days.`}
+                required
+              >
                 {(control) => (
                   <TextInput
                     {...control}
@@ -116,7 +125,7 @@ export function InvitationReminderSettings({
                     ? saved.maxReminders === 0
                       ? "Off"
                       : `Every ${formatNumber(saved.intervalDays)} days, up to ${formatNumber(saved.maxReminders)} reminders`
-                    : "Default schedule",
+                    : `Inherited schedule: every ${formatNumber(DEFAULT_INVITATION_REMINDERS.intervalDays)} days, up to ${formatNumber(DEFAULT_INVITATION_REMINDERS.maxReminders)} reminders`,
                 },
               ]}
             />

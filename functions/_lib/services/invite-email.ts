@@ -31,7 +31,6 @@ export function buildInviteEmailQueueRow(payload: {
   linkSecretFingerprint: string;
   inviterName?: string;
   daysUntilExpiry?: string;
-  subjectOverride?: string;
 }): InviteEmailQueueRow {
   const { event, invite } = payload;
   const isAttendee = invite.invite_type === "attendee";
@@ -78,7 +77,6 @@ export function buildInviteEmailQueueRow(payload: {
       isReminder: true,
       reminderCount: payload.reminderCount,
       daysUntilExpiry: payload.daysUntilExpiry ?? "",
-      ...(payload.subjectOverride ? { __subjectOverride: payload.subjectOverride } : {}),
     },
   };
 }

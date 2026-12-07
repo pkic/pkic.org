@@ -100,13 +100,14 @@ it("reads the peer invitation limit and saves a new one, refusing one above 50",
   expect(eventSettingsUpdateSchema.parse(sent[0]).inviteLimitAttendee).toBe(0);
 });
 
-it("starts with a monthly attendee reminder schedule and saves a per-event cadence", async () => {
+it("shows the inherited cadence separately from the monthly recommendation and saves an event cadence", async () => {
   const sent = await mount();
-  expect(root.textContent).toContain("Default schedule");
+  expect(root.textContent).toContain("Inherited schedule: every 7 days, up to 12 reminders");
   await beginRecordEdit(root, "Invitation reminder actions");
   const interval = controlFor<HTMLInputElement>(root, "Days between reminders");
   const maximum = controlFor<HTMLInputElement>(root, "Maximum automatic reminders");
-  expect(interval.value).toBe("28");
+  expect(root.textContent).toContain("Recommended for this event: 28 days.");
+  expect(interval.value).toBe("7");
   expect(maximum.value).toBe("12");
   await typeInto(interval, "0");
   await submit("Invitation reminders");

@@ -3,6 +3,7 @@ import { eventCommunicationSettingsSql } from "../events/communication-settings"
 import { sha256Hex } from "../../utils/crypto";
 import { resolveTemplateSet } from "../../email/templates";
 import { renderSubject } from "../../email/render";
+import { EMAIL_PARTIAL_TEMPLATE_KEYS, emailPartialsFromResolutions } from "../../email/partials";
 import { formatInviterList, type InviteInviterInfo } from "../invites";
 import { buildInviteEmailQueueRow } from "../invite-email";
 import { isStaleInviteTransition, prepareInviteTransitionGuard } from "../invite-lifecycle";
@@ -20,8 +21,14 @@ import {
   effectiveInviteExpirySql,
   eventInviteWindowsEvidence,
 } from "../../invite-validity";
-import { isAuthorizationGuardFailure, prepareAuthorizationGuard } from "../../db/authorization-guard";
+import {
+  isAuthorizationGuardFailure,
+  isStateGuardFailure,
+  prepareAuthorizationGuard,
+  prepareStateGuard,
+} from "../../db/authorization-guard";
 import { affiliationOrganizationNameSql } from "../identities/affiliation-projection";
+import { DEFAULT_INVITATION_REMINDERS } from "../../../../assets/shared/event-invitation-reminders";
 
 export async function runInviteReminders(
   db: DatabaseLike,
@@ -40,7 +47,7 @@ export async function runInviteReminders(
   speakerInvites: ReminderCandidatePreview[];
 }> {
   const { appBaseUrl, limit, maxInviteReminders, cutoff, now, dryRun } = params;
-  const reminderIntervalDays = params.reminderIntervalDays ?? 7;
+  const reminderIntervalDays = params.reminderIntervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays;
 
   const dueInvites = await all<DueInviteRow>(
     db,
@@ -91,55 +98,21 @@ export async function runInviteReminders(
     [reminderIntervalDays, maxInviteReminders, now, now, now, maxInviteReminders, cutoff, now, now, limit],
   );
 
-  const attendeeTemplateResolution = dueInvites.some((invite) => invite.invite_type === "attendee")
-    ? (await resolveTemplateSet(db, ["attendee_invite"])).get("attendee_invite")
+  const attendeeResolutions = dueInvites.some((invite) => invite.invite_type === "attendee")
+    ? await resolveTemplateSet(db, ["attendee_invite", ...EMAIL_PARTIAL_TEMPLATE_KEYS])
     : null;
+  const attendeeTemplateResolution = attendeeResolutions?.get("attendee_invite");
   const attendeeSubjectTemplate = attendeeTemplateResolution?.ok
     ? attendeeTemplateResolution.template.subjectTemplate
     : null;
-  const subjectFor = (invite: DueInviteRow, reminderNumber: number, daysToExpiry: number | null): string =>
+  const attendeePartials = attendeeResolutions ? emailPartialsFromResolutions(attendeeResolutions) : {};
+  const subjectFor = (invite: DueInviteRow, row: { subject: string; data: Record<string, unknown> }): string =>
     invite.invite_type === "attendee"
-      ? renderSubject(attendeeSubjectTemplate, inviteReminderSubject(invite.event_name, reminderNumber, daysToExpiry), {
-          eventName: invite.event_name,
-          isReminder: true,
-          reminderCount: String(reminderNumber),
-          daysUntilExpiry: daysToExpiry === null ? "" : String(daysToExpiry),
-        })
-      : inviteReminderSubject(invite.event_name, reminderNumber, daysToExpiry);
+      ? renderSubject(attendeeSubjectTemplate, row.subject, { ...row.data, _partials: attendeePartials })
+      : row.subject;
 
-  const attendeeInvites: ReminderCandidatePreview[] = [];
-  const speakerInvites: ReminderCandidatePreview[] = [];
-  for (const invite of dueInvites) {
-    const event: EventRouteRow & { visibility: string } = {
-      id: invite.event_id,
-      name: invite.event_name,
-      slug: invite.event_slug,
-      base_path: invite.event_base_path,
-      starts_at: invite.event_starts_at,
-      settings_json: invite.event_settings_json,
-      visibility: invite.event_visibility,
-    };
-    const isAttendee = invite.invite_type === "attendee";
-    const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
-    const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
-    const candidate: ReminderCandidatePreview = {
-      category: isAttendee ? "attendee_invite" : "speaker_invite",
-      templateKey: isAttendee ? "attendee_invite" : "speaker_invite",
-      eventName: event.name,
-      eventSlug: event.slug,
-      recipientEmail: invite.invitee_email,
-      recipientName: [invite.invitee_first_name, invite.invitee_last_name].filter(Boolean).join(" ") || null,
-      proposalTitle: null,
-      reminderNumber,
-      dueAt: deadlineForUrgency,
-      subject: subjectFor(invite, reminderNumber, daysUntil(deadlineForUrgency)),
-    };
-    if (isAttendee) attendeeInvites.push(candidate);
-    else speakerInvites.push(candidate);
-  }
-
-  let queuedCount = 0;
-  if (!dryRun && dueInvites.length > 0) {
+  const invitersByInviteId = new Map<string, InviteInviterInfo[]>();
+  if (dueInvites.length > 0) {
     const inviteIds = dueInvites.map((i) => i.id);
     const inviterRows = await all<InviteInviterInfo & { invite_id: string }>(
       db,
@@ -151,7 +124,6 @@ export async function runInviteReminders(
        ORDER BY ii.invited_at ASC`,
       [JSON.stringify(inviteIds)],
     );
-    const invitersByInviteId = new Map<string, InviteInviterInfo[]>();
     for (const row of inviterRows) {
       const arr = invitersByInviteId.get(row.invite_id) ?? [];
       arr.push({
@@ -162,37 +134,62 @@ export async function runInviteReminders(
       });
       invitersByInviteId.set(row.invite_id, arr);
     }
+  }
 
-    const emailRows = await Promise.all(
-      dueInvites.map(async (invite) => {
-        const event: EventRouteRow & { visibility: string } = {
-          id: invite.event_id,
-          name: invite.event_name,
-          slug: invite.event_slug,
-          base_path: invite.event_base_path,
-          starts_at: invite.event_starts_at,
-          settings_json: invite.event_settings_json,
-          visibility: invite.event_visibility,
-        };
-        const isAttendee = invite.invite_type === "attendee";
-        const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
-        const daysToExpiry = daysUntil(deadlineForUrgency);
-        const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
-        const subject = subjectFor(invite, reminderNumber, daysToExpiry);
-        return buildInviteEmailQueueRow({
-          event,
-          invite,
-          appBaseUrl,
-          source: isAttendee ? "invite_reminder" : "speaker_invite_reminder",
-          subject,
-          subjectOverride: isAttendee ? subject : undefined,
-          inviterName: formatInviterList(invitersByInviteId.get(invite.id) ?? []),
-          reminderCount: String(reminderNumber),
-          daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",
-          linkSecretFingerprint: await sha256Hex(invite.link_secret),
-        });
-      }),
-    );
+  const preparedInvites = await Promise.all(
+    dueInvites.map(async (invite) => {
+      const event: EventRouteRow & { visibility: string } = {
+        id: invite.event_id,
+        name: invite.event_name,
+        slug: invite.event_slug,
+        base_path: invite.event_base_path,
+        starts_at: invite.event_starts_at,
+        settings_json: invite.event_settings_json,
+        visibility: invite.event_visibility,
+      };
+      const isAttendee = invite.invite_type === "attendee";
+      const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
+      const daysToExpiry = daysUntil(deadlineForUrgency);
+      const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
+      const row = buildInviteEmailQueueRow({
+        event,
+        invite,
+        appBaseUrl,
+        source: isAttendee ? "invite_reminder" : "speaker_invite_reminder",
+        subject: inviteReminderSubject(event.name, reminderNumber, daysToExpiry),
+        inviterName: formatInviterList(invitersByInviteId.get(invite.id) ?? []),
+        reminderCount: String(reminderNumber),
+        daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",
+        linkSecretFingerprint: await sha256Hex(invite.link_secret),
+      });
+      const subject = subjectFor(invite, row);
+      row.subject = subject;
+      if (isAttendee) row.data.__resolvedSubject = subject;
+      const candidate: ReminderCandidatePreview = {
+        category: isAttendee ? "attendee_invite" : "speaker_invite",
+        templateKey: isAttendee ? "attendee_invite" : "speaker_invite",
+        eventName: event.name,
+        eventSlug: event.slug,
+        recipientEmail: invite.invitee_email,
+        recipientName: [invite.invitee_first_name, invite.invitee_last_name].filter(Boolean).join(" ") || null,
+        proposalTitle: null,
+        reminderNumber,
+        dueAt: deadlineForUrgency,
+        subject,
+      };
+      return { row, candidate };
+    }),
+  );
+  const attendeeInvites = preparedInvites
+    .filter(({ candidate }) => candidate.category === "attendee_invite")
+    .map(({ candidate }) => candidate);
+  const speakerInvites = preparedInvites
+    .filter(({ candidate }) => candidate.category === "speaker_invite")
+    .map(({ candidate }) => candidate);
+
+  let queuedCount = 0;
+  if (!dryRun && preparedInvites.length > 0) {
+    const emailRows = preparedInvites.map(({ row }) => row);
 
     queuedCount = await batchQueueEmailsAndUpdateState(
       db,
@@ -207,8 +204,30 @@ export async function runInviteReminders(
       ]),
       now,
       {
-        isExpectedConflict: (error) => isStaleInviteTransition(error) || isAuthorizationGuardFailure(error),
+        isExpectedConflict: (error) =>
+          isStaleInviteTransition(error) || isAuthorizationGuardFailure(error) || isStateGuardFailure(error),
         prepareSliceStatements: (start, end) => [
+          prepareStateGuard(db, {
+            sql: `SELECT 1 WHERE NOT EXISTS (
+              SELECT 1 FROM json_each(?) candidate
+              LEFT JOIN events e ON e.id = json_extract(candidate.value, '$.eventId')
+              WHERE e.id IS NULL OR
+                (CASE WHEN json_valid(e.settings_json)
+                  THEN json_extract(e.settings_json, '$.invitationReminders') END)
+                  IS NOT json_extract(candidate.value, '$.policy')
+            )`,
+            bindings: [
+              JSON.stringify(
+                dueInvites
+                  .slice(start, end)
+                  .filter((invite) => invite.invite_type === "attendee")
+                  .map((invite) => ({
+                    eventId: invite.event_id,
+                    policy: JSON.parse(invite.event_settings_json).invitationReminders ?? null,
+                  })),
+              ),
+            ],
+          }),
           prepareAuthorizationGuard(
             db,
             eventInviteWindowsEvidence(

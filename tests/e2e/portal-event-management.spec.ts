@@ -451,8 +451,9 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   const reminders = page.getByRole("region", { name: "Invitation reminders", exact: true });
   await reminders.getByRole("button", { name: "Invitation reminder actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit settings", exact: true }).click();
-  await expect(reminders.getByLabel("Days between reminders")).toHaveValue("28");
+  await expect(reminders.getByLabel("Days between reminders")).toHaveValue("7");
   await expect(reminders.getByLabel("Maximum automatic reminders")).toHaveValue("12");
+  await reminders.getByLabel("Days between reminders").fill("28");
   for (const [width, label] of [
     [1280, "desktop"],
     [375, "phone"],

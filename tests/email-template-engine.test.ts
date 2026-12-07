@@ -663,6 +663,21 @@ Line 2
       expect(subject).toBe("Custom subject variant");
     });
 
+    it("keeps a resolved subject literal while compiling an authored override", () => {
+      expect(
+        renderSubject("Ignored", "Fallback", {
+          reminderCount: "2",
+          __resolvedSubject: "Summit {{reminderCount}}",
+        }),
+      ).toBe("Summit {{reminderCount}}");
+      expect(
+        renderSubject("Ignored", "Fallback", {
+          reminderCount: "2",
+          __subjectOverride: "Reminder {{reminderCount}}",
+        }),
+      ).toBe("Reminder 2");
+    });
+
     it("rejects an oversized explicit subject override", () => {
       expectRenderLimit(() =>
         renderSubject("Ignored {{eventName}}", "Fallback", {

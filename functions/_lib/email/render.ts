@@ -484,6 +484,12 @@ export async function renderEmail(
 export function renderSubject(template: string | null, fallback: string, data: Record<string, unknown>): string {
   const subjectData = resolveEmailTemplateData(data, "subject");
   const budget = createTemplateRenderBudget(EMAIL_SUBJECT_RENDER_MAX_CHARS);
+  const resolved = subjectData.__resolvedSubject;
+  if (typeof resolved === "string") {
+    const normalized = resolved.replace(/[\r\n]+/g, " ").trim();
+    assertTemplateRenderLength(normalized.length, budget);
+    return normalized;
+  }
   const override = subjectData.__subjectOverride;
   if (typeof override === "string" && override.trim().length > 0) {
     const renderedOverride = compileSimpleTemplateWithBudget(override, subjectData, budget, 0);
