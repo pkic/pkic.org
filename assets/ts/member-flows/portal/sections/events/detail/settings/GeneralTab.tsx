@@ -2,8 +2,7 @@ import {
   groupEventSettingsUpdateSchema,
   groupEventDetailResponseSchema,
 } from "../../../../../../../shared/schemas/group-events";
-import { instantToDateTimeLocal, dateTimeLocalToIso } from "../../../../../../../shared/timezone";
-import { readEventPresentationSettings } from "../../../../../../../shared/event-presentation-settings";
+import { dateTimeLocalToIso } from "../../../../../../../shared/timezone";
 import { confirmEventContactClosure } from "./confirmEventContactClosure";
 import { confirmAction } from "../../../../../../components/ConfirmDialog";
 import { useContractForm } from "../../../../../../hooks/useContractForm";
@@ -33,6 +32,8 @@ import { EventPlaceFields } from "../../../../../../components/EventPlaceFields"
 import { EventFormLinkSelect } from "./EventFormLinkSelect";
 import { SessionTypeEditor } from "./SessionTypeEditor";
 import { PresentationPreparationFields } from "./PresentationPreparationFields";
+import { toLocalDateTime } from "./eventSettingsDateTime";
+import { useEventPresentationSettingsDraft } from "./useEventPresentationSettingsDraft";
 import { EventHeroImageField } from "./EventHeroImageField";
 import {
   eventHeroImageFormSchema,
@@ -57,15 +58,6 @@ type FormLinkMode = "unset" | "none" | "explicit";
 interface SaveOutcome {
   tone: "ok" | "danger";
   message: string;
-}
-
-function toLocalDateTime(iso: string | null | undefined, timeZone: string): string {
-  if (!iso) return "";
-  try {
-    return instantToDateTimeLocal(iso, timeZone);
-  } catch {
-    return "";
-  }
 }
 
 function formLinkValue(settings: Record<string, unknown>, purpose: FormLinkPurpose): string | null | undefined {
@@ -109,16 +101,8 @@ export function GeneralTab({
   const [city, setCity] = useState(event.city ?? "");
   const [country, setCountry] = useState<string>(event.country ?? "");
   const [sessionTypes, setSessionTypes] = useState(event.sessionTypes ?? [{ label: "", requiresPresentation: true }]);
-  const initialPresentation = readEventPresentationSettings(event.settings);
-  const [presentationDeadline, setPresentationDeadline] = useState(
-    toLocalDateTime(initialPresentation.presentationDeadline, event.timezone ?? "UTC"),
-  );
-  const [presentationDigestStartsAt, setPresentationDigestStartsAt] = useState(
-    toLocalDateTime(initialPresentation.presentationDigestStartsAt, event.timezone ?? "UTC"),
-  );
-  const [presentationDigestEmail, setPresentationDigestEmail] = useState(
-    initialPresentation.presentationDigestEmail ?? "",
-  );
+  const presentation = useEventPresentationSettingsDraft(event);
+  const resetPresentation = presentation.reset;
   const registrationLink = formLinkValue(event.settings, "event_registration");
   const proposalLink = formLinkValue(event.settings, "proposal_submission");
   const [registrationFormKey, setRegistrationFormKey] = useState(
@@ -166,16 +150,7 @@ export function GeneralTab({
     sessionTypes: sessionTypes
       .filter((sessionType) => sessionType.label.trim() || sessionType.name?.trim())
       .map((type) => ({ ...type, name: type.name?.trim() || undefined })),
-    ...(presentationDeadline !== toLocalDateTime(initialPresentation.presentationDeadline, event.timezone ?? "UTC")
-      ? { presentationDeadline: toIso(presentationDeadline) }
-      : {}),
-    ...(presentationDigestStartsAt !==
-    toLocalDateTime(initialPresentation.presentationDigestStartsAt, event.timezone ?? "UTC")
-      ? { presentationDigestStartsAt: toIso(presentationDigestStartsAt) }
-      : {}),
-    ...(presentationDigestEmail.trim() !== (initialPresentation.presentationDigestEmail ?? "")
-      ? { presentationDigestEmail: presentationDigestEmail.trim() || null }
-      : {}),
+    ...presentation.changedFields(toIso),
     ...(portalOwnsRegistration
       ? {}
       : { registrationFormKey: registrationFormMode === "none" ? null : registrationFormKey.trim() || null }),
@@ -294,10 +269,7 @@ export function GeneralTab({
     setCity(event.city ?? "");
     setCountry(event.country ?? "");
     setSessionTypes(event.sessionTypes ?? [{ label: "", requiresPresentation: true }]);
-    const presentation = readEventPresentationSettings(event.settings);
-    setPresentationDeadline(toLocalDateTime(presentation.presentationDeadline, event.timezone ?? "UTC"));
-    setPresentationDigestStartsAt(toLocalDateTime(presentation.presentationDigestStartsAt, event.timezone ?? "UTC"));
-    setPresentationDigestEmail(presentation.presentationDigestEmail ?? "");
+    resetPresentation();
     const nextRegistrationLink = formLinkValue(event.settings, "event_registration");
     const nextProposalLink = formLinkValue(event.settings, "proposal_submission");
     setRegistrationFormKey(typeof nextRegistrationLink === "string" ? nextRegistrationLink : "");
@@ -308,7 +280,7 @@ export function GeneralTab({
     setProposalFormMode(nextProposalLink === undefined ? "unset" : nextProposalLink === null ? "none" : "explicit");
     setMode(event.registrationPolicy);
     setVisibility(event.visibility);
-  }, [event]);
+  }, [event, resetPresentation]);
   useEffect(() => {
     resetDraft();
     setEditing(false);
@@ -502,13 +474,13 @@ export function GeneralTab({
               </Panel>
               <PresentationPreparationFields
                 timezone={timezone}
-                deadline={presentationDeadline}
-                digestStartsAt={presentationDigestStartsAt}
-                teamEmail={presentationDigestEmail}
+                deadline={presentation.deadline}
+                digestStartsAt={presentation.digestStartsAt}
+                teamEmail={presentation.email}
                 fieldFor={form.of}
-                onDeadlineChange={setPresentationDeadline}
-                onDigestStartsAtChange={setPresentationDigestStartsAt}
-                onTeamEmailChange={setPresentationDigestEmail}
+                onDeadlineChange={presentation.setDeadline}
+                onDigestStartsAtChange={presentation.setDigestStartsAt}
+                onTeamEmailChange={presentation.setEmail}
               />
             </>
           )}
