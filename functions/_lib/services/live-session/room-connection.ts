@@ -66,7 +66,12 @@ async function decideLiveOccurrenceJoin(
       parts.databaseSession,
       join.eventId,
       join.occurrenceId,
-      readBookmark ? () => parts.databaseSession.readingFrom(readBookmark) : null,
+      readBookmark
+        ? {
+            open: () => parts.databaseSession.readingFrom(readBookmark),
+            keep: (session) => parts.databaseSession.continueFrom(session),
+          }
+        : null,
     );
     const decision = await parts.access.join(
       { eventId: join.eventId, session: { occurrenceId: join.occurrenceId } },

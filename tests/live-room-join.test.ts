@@ -146,7 +146,16 @@ describe("a signed-in person joins through the room", () => {
     await expect(liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, null)).rejects.toMatchObject({
       code: "LIVE_SESSION_NOT_FOUND",
     });
-    const record = await liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => env.DB);
+    // The room carries on from the session that found it, so the access read after it sees the session too.
+    const kept: unknown[] = [];
+    const found = { open: () => env.DB, keep: (session: unknown) => kept.push(session) };
+    const record = await liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, found);
     expect(record.session.occurrenceId).toBe(f.occurrenceId);
+    expect(kept).toEqual([env.DB]);
+    // A session the Worker's bookmark does not hold either is refused, and the room keeps its own cursor.
+    await expect(
+      liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, { ...found, open: () => lagging }),
+    ).rejects.toMatchObject({ code: "LIVE_SESSION_NOT_FOUND" });
+    expect(kept).toHaveLength(1);
   });
 });
