@@ -2,10 +2,12 @@ import { render } from "preact";
 import { geolocationCountryResponseSchema } from "../../../shared/schemas/geolocation";
 import { getJson } from "../api-client";
 import { useData } from "../../hooks/useData";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { FormField } from "../types";
 import type { AttendanceType } from "../../../shared/schemas/registration";
-import { isFieldVisible, readRules, type FieldRules } from "../form/custom-field-rules";
+import { askedFormFields, formQuestionBlocks } from "../../../shared/form-question-visibility";
+import { isFieldVisible, readRules, visibilityContext, type FieldRules } from "../form/custom-field-rules";
+import { holdsAnswer } from "../form/choice-widgets";
 import { CustomFieldInput } from "../form/custom-field-widgets";
 import { setFieldMessage } from "../form/validation-map";
 import { applyFieldState } from "../../ui/field-state";
@@ -15,6 +17,7 @@ import type { FieldPresentation } from "../../hooks/useContractForm";
 // `CustomFieldInput`, which owns its own markup — so this module has to pull
 // their stylesheet into its own chunk.
 import "../../ui/Field.css";
+import "./question-block.css";
 import { ExternalLink } from "../../ui/ExternalLink";
 
 type FieldValue = string | number | boolean | string[] | { start: string; end: string };
@@ -40,6 +43,7 @@ function CustomFieldRow({
   visible,
   geoHint,
   initialValue,
+  firstOptions,
   presentation,
 }: {
   field: FormField;
@@ -47,6 +51,7 @@ function CustomFieldRow({
   visible: boolean;
   geoHint?: string | null;
   initialValue?: unknown;
+  firstOptions?: readonly string[];
   presentation?: FieldPresentation;
 }) {
   const isBoolean = field.fieldType === "boolean";
@@ -121,7 +126,16 @@ function CustomFieldRow({
     }
   }, [hasPresentation, state, message]);
 
-  const widget = <CustomFieldInput field={field} geoHint={geoHint} initialValue={initialValue} />;
+  // Hiding a question forgets its answer, so a control that holds its own starts again.
+  const widget = (
+    <CustomFieldInput
+      key={holdsAnswer(rules) ? String(visible) : undefined}
+      field={field}
+      geoHint={geoHint}
+      initialValue={initialValue}
+      firstOptions={firstOptions}
+    />
+  );
   const controlId = `custom-${field.key}`;
 
   return (
@@ -131,6 +145,7 @@ function CustomFieldRow({
       data-custom-field-key={field.key}
       data-custom-field-rules={JSON.stringify(rules)}
       aria-hidden={!visible ? "true" : "false"}
+      inert={!visible}
     >
       {/* The label is written out in each arrangement rather than held in a
           variable: a part lifted out of its field is exactly the detachment
@@ -184,12 +199,15 @@ export function CustomFieldList({
   context,
   geoHint,
   initialValues,
+  firstOptions,
   presentationOf,
 }: {
   fields: FormField[];
   context: VisibilityContext;
   geoHint?: string | null;
   initialValues?: Record<string, unknown>;
+  /** Choices to offer first, per question: a survey leads with what the person chose when registering. */
+  firstOptions?: Record<string, readonly string[]>;
   /** Each question's state from the answer contract, for a form validated through it. */
   presentationOf?: (key: string) => FieldPresentation;
 }) {
@@ -201,31 +219,86 @@ export function CustomFieldList({
         : Promise.resolve(null),
     [needsCountryHint],
   );
+  const { anchor, asked } = useAskedFields(fields, context, initialValues);
   if (fields.length === 0) {
     return <p>No additional questions.</p>;
   }
 
-  const sorted = [...fields].sort((a, b) => a.sortOrder - b.sortOrder);
+  const row = (field: FormField) => {
+    const rules = readRules(field);
+    return (
+      <CustomFieldRow
+        key={field.key}
+        field={field}
+        rules={rules}
+        visible={isFieldVisible(rules, context)}
+        geoHint={geoHint ?? location?.country}
+        initialValue={initialValues?.[field.key]}
+        firstOptions={firstOptions?.[field.key]}
+        presentation={presentationOf?.(field.key)}
+      />
+    );
+  };
 
   return (
     <>
-      {sorted.map((field) => {
-        const rules = readRules(field);
-        const visible = isFieldVisible(rules, context);
-        return (
-          <CustomFieldRow
-            key={field.key}
-            field={field}
-            rules={rules}
-            visible={visible}
-            geoHint={geoHint ?? location?.country}
-            initialValue={initialValues?.[field.key]}
-            presentation={presentationOf?.(field.key)}
-          />
-        );
-      })}
+      {anchor}
+      {formQuestionBlocks(asked).map((block) =>
+        block.heading === null ? (
+          block.fields.map(row)
+        ) : (
+          <fieldset
+            key={block.fields[0].key}
+            class="pk-question-block"
+            hidden={!block.fields.some((field) => isFieldVisible(readRules(field), context))}
+          >
+            <legend>{block.heading}</legend>
+            {block.fields.map(row)}
+          </fieldset>
+        ),
+      )}
     </>
   );
+}
+
+/**
+ * The questions on the page, in order. One that depends on another answer joins
+ * and leaves as that answer changes: the answers live in the controls, so the
+ * list reads them from the form around it, and tells that form when its set of
+ * controls changed.
+ */
+function useAskedFields(fields: FormField[], context: VisibilityContext, initialValues?: Record<string, unknown>) {
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const sorted = [...fields].sort((a, b) => a.sortOrder - b.sortOrder);
+  const dependent = fields.some((field) => readRules(field).showWhen?.answer);
+  const [answers, setAnswers] = useState<Record<string, unknown>>(initialValues ?? {});
+
+  useLayoutEffect(() => {
+    const form = anchorRef.current?.closest("form");
+    if (!dependent || !form) return;
+    const read = () =>
+      setAnswers((current) => {
+        const next = readCustomFieldValues(form);
+        return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+      });
+    read();
+    form.addEventListener("change", read);
+    return () => form.removeEventListener("change", read);
+  }, [dependent, fields, initialValues]);
+
+  // Only the answers to other questions leave a question out here; a registration choice hides its row in place.
+  const visibility = visibilityContext(context);
+  const answered = dependent ? new Set(askedFormFields(sorted, answers, visibility)) : null;
+  const asked = answered ? sorted.filter((field) => answered.has(field) || !readRules(field).showWhen?.answer) : sorted;
+  const askedKeys = asked.map((field) => field.key).join(" ");
+  const shownKeys = useRef(askedKeys);
+  useLayoutEffect(() => {
+    if (shownKeys.current === askedKeys) return;
+    shownKeys.current = askedKeys;
+    anchorRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [askedKeys]);
+
+  return { anchor: dependent ? <span ref={anchorRef} hidden /> : null, asked };
 }
 
 // ── Controller API ────────────────────────────────────────────────────────
@@ -292,7 +365,7 @@ export function renderCustomFields(container: HTMLElement, fields: FormField[]):
 /**
  * Imperatively set DOM form element values for simple (uncontrolled) widgets.
  *
- * Stateful widgets like TagPicker and RatingButtons receive their values via
+ * Stateful widgets like the tag picker and the ratings receive their values via
  * the `initialValue` prop and manage state internally. This function handles
  * the remaining "simple" widgets (text inputs, selects, checkboxes, date
  * ranges) that Preact renders as uncontrolled elements.
@@ -342,7 +415,7 @@ function writeValuesToDOM(container: HTMLElement, answers: Record<string, unknow
       `[name='custom.${key}']`,
     );
     if (el) {
-      // Skip tag pickers / rating buttons — they are stateful components
+      // Skip tag pickers — they are stateful components
       if (el instanceof HTMLInputElement && el.dataset.customWidget) continue;
       el.value = String(value ?? "");
     }
@@ -369,16 +442,10 @@ export function readCustomFieldValues(form: HTMLFormElement): Record<string, Fie
     handled.add(key);
   }
 
-  const ratingInputs = form.querySelectorAll<HTMLInputElement>("input[name^='custom.'][data-custom-widget='rating']");
+  const ratingInputs = form.querySelectorAll<HTMLInputElement>("[data-custom-widget='rating'] input[name^='custom.']");
   for (const input of Array.from(ratingInputs)) {
     const key = input.name.replace(/^custom\./, "");
-    const value = input.value.trim();
-    if (value.length > 0) {
-      const parsed = Number(value);
-      if (Number.isFinite(parsed)) {
-        payload[key] = parsed;
-      }
-    }
+    if (input.checked) payload[key] = Number(input.value);
     handled.add(key);
   }
 

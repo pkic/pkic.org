@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formAnswersContract } from "../assets/shared/schemas/form-answer-contract";
+import { formDefinitionCreateSchema } from "../assets/shared/schemas/forms";
 
 const text = { key: "reason", label: "Reason", fieldType: "text" as const, required: false, validation: null };
 const choice = {
@@ -93,4 +94,72 @@ it("applies URL length and pattern rules to the trimmed response", () => {
   expect(contract.parse({ website: "  example.com  " })).toEqual({ website: "https://example.com/" });
   expect(contract.safeParse({ website: "a.test" }).success).toBe(false);
   expect(contract.safeParse({ website: "long.example.com" }).success).toBe(false);
+});
+
+describe("a question that depends on another answer", () => {
+  const attended = {
+    ...choice,
+    key: "attended",
+    options: ["In person", "Virtually"],
+  };
+  const venue = {
+    key: "venue",
+    label: "Venue",
+    fieldType: "number" as const,
+    required: true,
+    validation: { uiWidget: "rating_stars", showWhen: { answer: { field: "attended", in: ["In person"] } } },
+  };
+  const why = { ...text, key: "why", validation: { showWhen: { answer: { field: "venue", in: ["1", "2"] } } } };
+  const contract = formAnswersContract([attended, venue, why]);
+
+  it("is required and kept only while it is asked", () => {
+    expect(contract.safeParse({ attended: "In person" }).error?.issues[0]).toMatchObject({
+      path: ["venue"],
+      message: "Venue is required",
+    });
+    expect(contract.parse({ attended: "Virtually", venue: 2 })).toEqual({ attended: "Virtually" });
+  });
+
+  it("is not asked because of an answer to a question that is itself hidden", () => {
+    expect(contract.parse({ attended: "In person", venue: 2, why: "Cold" })).toEqual({
+      attended: "In person",
+      venue: 2,
+      why: "Cold",
+    });
+    expect(contract.parse({ attended: "Virtually", venue: 2, why: "Cold" })).toEqual({ attended: "Virtually" });
+  });
+});
+
+describe("authoring a question that depends on another", () => {
+  const draft = (answer: { field: string; in: string[] }, order: [number, number] = [10, 20]) =>
+    formDefinitionCreateSchema
+      .safeParse({
+        key: "survey",
+        purpose: "survey",
+        title: "Survey",
+        fields: [
+          { key: "attended", label: "Attended", fieldType: "select", options: ["In person"], sortOrder: order[0] },
+          { key: "notes", label: "Notes", fieldType: "text", sortOrder: 1 },
+          {
+            key: "venue",
+            label: "Venue",
+            fieldType: "number",
+            sortOrder: order[1],
+            validation: { uiWidget: "rating_stars", showWhen: { answer } },
+          },
+        ],
+      })
+      .error?.issues.map((issue) => [issue.path.join("."), issue.message]);
+
+  it("accepts answers an earlier question offers and refuses conditions that could never hold", () => {
+    const path = "fields.2.validation.showWhen";
+    expect(draft({ field: "attended", in: ["In person"] })).toBeUndefined();
+    expect(draft({ field: "attended", in: ["Online"] })).toEqual([
+      [path, "Choose answers that the other question offers"],
+    ]);
+    expect(draft({ field: "notes", in: ["x"] })).toEqual([[path, "Depend on a question with a fixed set of answers"]]);
+    expect(draft({ field: "attended", in: ["In person"] }, [20, 10])).toEqual([
+      [path, "Depend on a question that comes before this one"],
+    ]);
+  });
 });

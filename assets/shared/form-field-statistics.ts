@@ -87,3 +87,27 @@ export function formFieldStatFromTallies(
     entries,
   };
 }
+
+/**
+ * A rating's answers as one figure: the average, to one decimal, and for the
+ * 0 to 10 scale the recommendation score, the share that gave 9 or 10 minus the
+ * share that gave 0 to 6. Null for a question that is not a rating, and before
+ * the first answer.
+ */
+export function formFieldScore(
+  field: TallyableFormField,
+  entries: readonly Pick<FormFieldStatEntry, "label" | "count">[],
+): { average: number; recommend: number | null } | null {
+  const rules = parseFormFieldRules(field.validation);
+  if (field.fieldType !== "number" || !ratingScale(rules)) return null;
+  const given = entries.map((entry) => ({ score: Number(entry.label), count: entry.count }));
+  const total = given.reduce((sum, entry) => sum + entry.count, 0);
+  if (total === 0) return null;
+  const share = (matches: (score: number) => boolean) =>
+    given.filter((entry) => matches(entry.score)).reduce((sum, entry) => sum + entry.count, 0) / total;
+  return {
+    average: Math.round((given.reduce((sum, entry) => sum + entry.score * entry.count, 0) / total) * 10) / 10,
+    recommend:
+      rules.uiWidget === "nps" ? Math.round((share((score) => score >= 9) - share((score) => score <= 6)) * 100) : null,
+  };
+}

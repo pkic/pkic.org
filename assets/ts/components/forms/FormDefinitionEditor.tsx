@@ -176,9 +176,9 @@ export function FormDefinitionEditor({
     });
   }
 
-  function addField(fieldType: FieldType) {
+  function addField(fieldType: FieldType, uiWidget = "") {
     setDraft((current) => {
-      const fields = [...current.fields, { ...emptyFieldDraft(current.fields.length), fieldType }];
+      const fields = [...current.fields, { ...emptyFieldDraft(current.fields.length, fieldType), uiWidget }];
       setOpenIndex(fields.length - 1);
       return { ...current, fields };
     });
@@ -330,6 +330,7 @@ export function FormDefinitionEditor({
                   position={position}
                   last={index === questions.length - 1}
                   onlyField={questions.length === 1}
+                  earlier={questions.slice(0, index)}
                   update={(patch) => updateField(index, patch)}
                   onClose={() => setOpenIndex(-1)}
                   onMove={(direction) => moveField(index, direction)}

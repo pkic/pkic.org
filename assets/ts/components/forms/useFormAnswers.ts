@@ -50,7 +50,7 @@ export function useFormAnswers(fields: readonly ContractFormField[], context: Fo
         contract.handlers.onChange(event);
       },
       onFocusOut: contract.handlers.onFocusOut,
-      // A rating or a tag picker changes its value from a button, without an input event.
+      // A tag picker changes its value from a button, without an input event.
       onClick: sync,
     },
     presentationOf: contract.of,

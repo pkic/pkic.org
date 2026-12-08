@@ -22,35 +22,15 @@ import {
   type FieldType,
 } from "../../assets/ts/components/forms/FormFieldConfigEditor";
 
+import { emptyFieldDraft, fieldToDraft } from "../../assets/ts/components/forms/form-field-draft";
+
 const mounted: HTMLElement[] = [];
 
 function draft(overrides: Partial<FieldDraft> = {}): FieldDraft {
   return {
+    ...emptyFieldDraft(0),
     key: "favorite_color",
     label: "Favorite color",
-    fieldType: "text",
-    required: false,
-    sortOrder: 0,
-    optionsText: "",
-    adminVisualization: "auto",
-    placeholder: "",
-    helpText: "",
-    uiWidget: "",
-    format: "",
-    pattern: "",
-    patternMessage: "",
-    minLength: "",
-    maxLength: "",
-    min: "",
-    max: "",
-    step: "",
-    minItems: "",
-    maxItems: "",
-    allowCustom: false,
-    allowedDomainsText: "",
-    advancedValidationText: "{}",
-    rawMode: false,
-    rawValidationText: "{}",
     ...overrides,
   };
 }
@@ -60,12 +40,21 @@ function draft(overrides: Partial<FieldDraft> = {}): FieldDraft {
  * renders: patches land in real state and the surface re-renders the way it
  * does in the application.
  */
-function Harness({ initial, patches }: { initial: FieldDraft; patches: Array<Partial<FieldDraft>> }) {
+function Harness({
+  initial,
+  earlier,
+  patches,
+}: {
+  initial: FieldDraft;
+  earlier?: FieldDraft[];
+  patches: Array<Partial<FieldDraft>>;
+}) {
   const [field, setField] = useState(initial);
   return (
     <FieldConfigEditor
       field={field}
       index={0}
+      earlier={earlier}
       updateField={(_index, patch) => {
         patches.push(patch);
         setField((current) => ({ ...current, ...patch }));
@@ -82,9 +71,12 @@ function mount(node: ComponentChildren): HTMLElement {
   return container;
 }
 
-function mountEditor(initial: FieldDraft): { root: HTMLElement; patches: Array<Partial<FieldDraft>> } {
+function mountEditor(
+  initial: FieldDraft,
+  earlier?: FieldDraft[],
+): { root: HTMLElement; patches: Array<Partial<FieldDraft>> } {
   const patches: Array<Partial<FieldDraft>> = [];
-  return { root: mount(<Harness initial={initial} patches={patches} />), patches };
+  return { root: mount(<Harness initial={initial} earlier={earlier} patches={patches} />), patches };
 }
 
 /** A group's own name, which a fieldset carries as its legend. */
@@ -172,7 +164,6 @@ describe("form field config editor", () => {
       "In the results summary",
       "Min length",
       "Max length",
-      "Widget",
       "Format",
       "Field key",
     ]) {
@@ -364,6 +355,59 @@ describe("form field config editor", () => {
     click(button(root, "Visual"));
 
     expect((controlFor(root, "Description") as HTMLInputElement).value).toBe("Fixed");
+  });
+});
+
+describe("how a question is asked, and when", () => {
+  const attended = draft({
+    key: "attended",
+    label: "How did you attend?",
+    fieldType: "select",
+    optionsText: "In person\nVirtually",
+  });
+
+  it("offers only the ways its answer type can be asked", () => {
+    const { root } = mountEditor(draft({ fieldType: "number" }));
+    const control = controlFor(root, "How it is asked") as HTMLSelectElement;
+    expect([...control.options].map((option) => option.textContent)).toEqual(["Number box", "Stars", "0 to 10 scale"]);
+    expect(labeled(mountEditor(draft({ fieldType: "text" })).root, "How it is asked")).toBeNull();
+  });
+
+  it("makes a question depend on an answer to an earlier one", () => {
+    const { root, patches } = mountEditor(draft({ fieldType: "number", uiWidget: "rating_stars" }), [
+      draft({ key: "notes" }),
+      attended,
+    ]);
+    openFold(root, "Heading and condition");
+    const control = controlFor(root, "Ask this question") as HTMLSelectElement;
+    expect([...control.options].map((option) => option.value)).toEqual(["", "attended"]);
+    void act(() => {
+      control.value = "attended";
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(legend(root, "When the answer is")).not.toBeNull();
+    void act(() => labeled(root, "Virtually")?.querySelector("input")?.click());
+    expect(patches).toEqual([{ dependsOn: "attended", dependsAnswers: [] }, { dependsAnswers: ["Virtually"] }]);
+  });
+
+  it("keeps the heading, the scale's words and both kinds of condition through an edit", () => {
+    const validation = {
+      uiWidget: "rating_stars" as const,
+      block: "How would you rate these?",
+      scaleEnds: ["Poor", "Excellent"] as [string, string],
+      showWhen: { dayAttendanceIn: ["in_person"], answer: { field: "attended", in: ["In person"] } },
+    };
+    const opened = fieldToDraft({
+      key: "venue",
+      label: "Venue",
+      fieldType: "number",
+      required: false,
+      sortOrder: 20,
+      options: null,
+      optionSource: null,
+      validation,
+    });
+    expect(buildFieldValidation(opened)).toEqual(validation);
   });
 });
 

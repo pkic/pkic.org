@@ -6,7 +6,8 @@ import {
   type AnswerableFormField,
   type CustomAnswerValue,
 } from "../form-answer-rules";
-import { isFormFieldVisible, parseFormFieldRules, type FormFieldVisibilityContext } from "./form-field-rules";
+import { askedFormFields } from "../form-question-visibility";
+import { parseFormFieldRules, type FormFieldVisibilityContext } from "./form-field-rules";
 
 /** A field as its answer contract reads it: the answer rules' view plus its rules JSON. */
 export interface ContractFormField extends AnswerableFormField {
@@ -21,36 +22,23 @@ export interface ContractFormField extends AnswerableFormField {
  * submission through it, so a question refuses the same answer, with the same
  * words, on either side. Issues are keyed by the field key.
  *
- * A question hidden by its visibility rules for `context` is not asked, so it
- * is neither required nor kept. The output holds only the answers given, each
- * in the shape its field stores.
+ * A question hidden for `context`, or by the answer to another question, is not
+ * asked, so it is neither required nor kept. The output holds only the answers
+ * given, each in the shape its field stores.
  */
 export function formAnswersContract(
   fields: readonly ContractFormField[],
   context: FormFieldVisibilityContext = {},
 ): z.ZodType<Record<string, CustomAnswerValue>> {
-  const shape: Record<string, z.ZodType<CustomAnswerValue | null>> = {};
-  for (const field of fields) {
-    const rules = parseFormFieldRules(field.validation);
-    if (!isFormFieldVisible(rules, context)) continue;
-    shape[field.key] = z
-      .unknown()
-      .optional()
-      .transform((value, issue) => {
-        const normalized = normalizeFormAnswer(field, value, rules);
-        for (const message of formAnswerProblems(field, normalized, rules, value))
-          issue.addIssue({ code: "custom", message });
-        // An unanswered question is null here and left out of the answers below.
-        return isEmptyFormAnswer(normalized) ? null : (normalized as CustomAnswerValue);
-      });
-  }
-  return z
-    .object(shape)
-    .transform(
-      (answers) =>
-        Object.fromEntries(Object.entries(answers).filter(([, value]) => value !== null)) as Record<
-          string,
-          CustomAnswerValue
-        >,
-    );
+  return z.record(z.string(), z.unknown()).transform((given, issue) => {
+    const answers: Record<string, CustomAnswerValue> = {};
+    for (const field of askedFormFields(fields, given, context)) {
+      const rules = parseFormFieldRules(field.validation);
+      const normalized = normalizeFormAnswer(field, given[field.key], rules);
+      for (const message of formAnswerProblems(field, normalized, rules, given[field.key]))
+        issue.addIssue({ code: "custom", path: [field.key], message });
+      if (normalized !== undefined && !isEmptyFormAnswer(normalized)) answers[field.key] = normalized;
+    }
+    return answers;
+  });
 }

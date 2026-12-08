@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Field } from "../../ui/Field";
 import { FormFold } from "./FormFold";
+import { FormQuestionContext } from "./FormQuestionContext";
 import { Select, TextInput, Textarea } from "../../ui/TextControl";
 import {
   FORM_FIELD_WIDGETS,
@@ -46,7 +47,23 @@ const VIZ_OPTIONS: Array<{ value: VisualizationConfig; label: string }> = VISUAL
   label: VIZ_LABELS[visualization],
 }));
 
-const UI_WIDGETS = ["", ...FORM_FIELD_WIDGETS];
+/** What an author calls each way to ask; total on the contract's list, so a new one cannot go unnamed. */
+const WIDGET_LABELS: Record<(typeof FORM_FIELD_WIDGETS)[number], string> = {
+  tags: "Search and add",
+  checkboxes: "List of checkboxes",
+  chips: "Words to tap",
+  radios: "List of choices",
+  segments: "Side by side",
+  rating_stars: "Stars",
+  nps: "0 to 10 scale",
+};
+
+/** The ways each answer type can be asked; the others would fall back to the default. */
+const WIDGETS_BY_TYPE: Partial<Record<FieldDraft["fieldType"], ReadonlyArray<keyof typeof WIDGET_LABELS>>> = {
+  select: ["radios", "segments"],
+  multi_select: ["tags", "checkboxes", "chips"],
+  number: ["rating_stars", "nps"],
+};
 
 /**
  * What the closed "Accepted values" fold says about the rules inside it.
@@ -91,11 +108,14 @@ export function FieldConfigEditor({
   field,
   index,
   updateField,
+  earlier = [],
   presentationOf,
 }: {
   field: FieldDraft;
   index: number;
   updateField: (index: number, patch: Partial<FieldDraft>) => void;
+  /** The questions before this one, which it may depend on. */
+  earlier?: readonly FieldDraft[];
   /**
    * The state of a part of this question in the contract of the form that
    * holds it — `options`, `key`, `validation.max` — so a refusal of the whole
@@ -120,7 +140,7 @@ export function FieldConfigEditor({
   const refused = (paths: readonly string[]) => paths.some((path) => Boolean(presentationOf?.(path)?.message));
   // A fold holding a refused control opens, so the refusal is never hidden behind it.
   const rulesShown = rulesOpen || refused(RULE_NAMES.map((name) => `validation.${name}`));
-  const metaShown = metaOpen || refused(["key", "validation.uiWidget", "validation.adminVisualization"]);
+  const metaShown = metaOpen || refused(["key", "validation.adminVisualization"]);
 
   function toggleMode() {
     if (!field.rawMode) {
@@ -208,6 +228,8 @@ export function FieldConfigEditor({
    * leave alone; one that names a rule is one they can check without opening.
    */
   const rulesSummary = ruleSummary(field, c);
+  const widgets = WIDGETS_BY_TYPE[field.fieldType];
+  const rated = field.uiWidget === "rating_stars" || field.uiWidget === "nps";
   const metaSummary = field.key.trim() ? field.key.trim() : "No key yet";
 
   return (
@@ -239,6 +261,53 @@ export function FieldConfigEditor({
             />
           )}
         </Field>
+      )}
+
+      {widgets && (
+        <Field label="How it is asked" {...rule("uiWidget")}>
+          {(control) => (
+            <Select
+              {...control}
+              name="uiWidget"
+              value={field.uiWidget}
+              onChange={(e) => updateField(index, { uiWidget: (e.target as HTMLSelectElement).value })}
+            >
+              <option value="">
+                {field.fieldType === "number" ? "Number box" : field.fieldType === "select" ? "Dropdown" : "Default"}
+              </option>
+              {widgets.map((widget) => (
+                <option key={widget} value={widget}>
+                  {WIDGET_LABELS[widget]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+
+      {rated && (
+        <div class="pk-grid pk-grid--tight">
+          <Field label="The lowest score means" {...rule("scaleEnds")}>
+            {(control) => (
+              <TextInput
+                {...control}
+                value={field.scaleLow}
+                placeholder="Optional"
+                onInput={(e) => updateField(index, { scaleLow: e.currentTarget.value })}
+              />
+            )}
+          </Field>
+          <Field label="The highest score means">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={field.scaleHigh}
+                placeholder="Optional"
+                onInput={(e) => updateField(index, { scaleHigh: e.currentTarget.value })}
+              />
+            )}
+          </Field>
+        </div>
       )}
 
       {c.options && (
@@ -431,6 +500,13 @@ export function FieldConfigEditor({
         )}
       </FormFold>
 
+      <FormQuestionContext
+        field={field}
+        earlier={earlier}
+        update={(patch) => updateField(index, patch)}
+        ruleOf={rule}
+      />
+
       <FormFold
         title="Key and reporting"
         summary={metaSummary}
@@ -453,23 +529,6 @@ export function FieldConfigEditor({
                 placeholder="field_key"
                 onInput={(e) => updateField(index, { key: (e.target as HTMLInputElement).value })}
               />
-            )}
-          </Field>
-
-          <Field label="Widget" {...rule("uiWidget")}>
-            {(control) => (
-              <Select
-                {...control}
-                name="uiWidget"
-                value={field.uiWidget}
-                onChange={(e) => updateField(index, { uiWidget: (e.target as HTMLSelectElement).value })}
-              >
-                {UI_WIDGETS.map((w) => (
-                  <option key={w || "none"} value={w}>
-                    {w ? w.replace(/_/g, " ") : "Default"}
-                  </option>
-                ))}
-              </Select>
             )}
           </Field>
 

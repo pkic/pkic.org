@@ -119,7 +119,7 @@ describe("a membership path kept for this tab", () => {
     });
     beforeQuestions.querySelector<HTMLButtonElement>('[data-tag-chip][data-value="pqc"]')!.click();
     await vi.waitFor(() => expect(saves.at(-1)).toMatchObject({ topics: ["pqc"] }));
-    beforeQuestions.querySelector<HTMLButtonElement>('button[data-value="4"]')!.click();
+    beforeQuestions.querySelector<HTMLInputElement>('input[name="custom.score"][value="4"]')!.click();
     expect(saves.at(-1)).toMatchObject({ topics: ["pqc"], score: 4 });
     beforeQuestions.querySelector<HTMLTextAreaElement>('[name="custom.reason"]')!.value = "We run a CA.";
     beforeQuestions.querySelector<HTMLInputElement>('[name="custom.authority"]')!.checked = true;

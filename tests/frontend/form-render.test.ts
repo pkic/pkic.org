@@ -325,7 +325,7 @@ describe("frontend field rendering", () => {
 
     const tagInput = host.querySelector<HTMLInputElement>("input[name='custom.interests'][data-custom-widget='tags']");
     const dietary = host.querySelector<HTMLInputElement>("input[name='custom.dietary[]'][value='Vegan']");
-    const npsButton = host.querySelector<HTMLButtonElement>("button[data-value='9']");
+    const npsButton = host.querySelector<HTMLInputElement>("input[name='custom.nps'][value='9']");
     const start = host.querySelector<HTMLInputElement>("input[name='custom.availability.start']");
     const end = host.querySelector<HTMLInputElement>("input[name='custom.availability.end']");
 
@@ -398,7 +398,10 @@ describe("frontend field rendering", () => {
     ]);
 
     const groups = [...host.querySelectorAll('[role="group"]')].map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Dietary", "How likely are you to return?"]);
+    expect(groups).toEqual(["Dietary"]);
+    expect([...host.querySelectorAll("fieldset > legend")].map((legend) => legend.textContent)).toEqual([
+      "How likely are you to return?",
+    ]);
 
     // The two date inputs cannot share the row's label, so each names itself.
     expect(host.querySelector("input[name='custom.availability.start']")?.getAttribute("aria-label")).toBe(
@@ -409,21 +412,20 @@ describe("frontend field rendering", () => {
     );
   });
 
-  it("states the chosen rating rather than leaving it to the fill", () => {
-    const host = document.createElement("div");
-    renderCustomFields(host, [{ ...base("nps", "NPS"), fieldType: "number", validation: { uiWidget: "nps" } }]);
-
-    const scores = [...host.querySelectorAll<HTMLButtonElement>("button[data-value]")];
-    expect(scores.every((button) => button.getAttribute("aria-pressed") === "false")).toBe(true);
-    for (const button of scores) expect(button.className).toBe("pk-btn pk-btn--secondary");
-
-    const nine = scores.find((button) => button.dataset.value === "9");
-    nine?.click();
-
-    expect(nine?.getAttribute("aria-pressed")).toBe("true");
-    expect(nine?.classList.contains("pk-btn--primary")).toBe(true);
-    expect(nine?.classList.contains("pk-btn--secondary")).toBe(false);
-    expect(scores.filter((button) => button.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+  it.each([
+    { uiWidget: "rating_stars" as const, names: ["1 star", "2 stars", "3 stars", "4 stars", "5 stars"], pick: "4" },
+    { uiWidget: "nps" as const, names: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"], pick: "0" },
+  ])("asks a $uiWidget score as one radio group and reads it back as a number", ({ uiWidget, names, pick }) => {
+    const form = document.createElement("form");
+    const field = { ...base("score", "Sessions"), fieldType: "number" as const, validation: { uiWidget } };
+    void act(() => render(h(CustomFieldList, { fields: [field], context: { dayAttendance: [] } }), form));
+    const radios = [...form.querySelectorAll<HTMLInputElement>("input[type=radio][name='custom.score']")];
+    expect(radios.map((radio) => radio.closest("label")?.textContent)).toEqual(names);
+    expect(form.querySelector("button")).toBeNull();
+    expect(readCustomFieldValues(form)).toEqual({});
+    void act(() => radios.find((radio) => radio.value === pick)?.click());
+    expect(readCustomFieldValues(form)).toEqual({ score: Number(pick) });
+    void act(() => render(null, form));
   });
 
   it("refuses a tag outside the suggested list and says why on the control", () => {

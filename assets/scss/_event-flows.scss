@@ -418,15 +418,6 @@
   }
 }
 
-// ── Rating widget ────────────────────────────────────────────────────────────
-// The buttons are the design system's own. Only one thing is local: a row of
-// single digits reads as a row when the buttons are equal width, so the floor
-// is set on the children rather than on a class the markup no longer writes.
-
-.event-flow-rating > button {
-  min-width: 2.3rem;
-}
-
 // ── Post-submission success panel ────────────────────────────────────────────
 // Replaces the form on a successful submission. Uses the brand green to signal
 // success clearly and create a memorable peak moment (Peak-End Rule).

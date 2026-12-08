@@ -2,6 +2,12 @@ import type { FormFieldType } from "../../../shared/schemas/forms";
 import { Menu } from "../../ui/Menu";
 import { fieldTypeProfile, MORE_FIELD_TYPES, QUICK_FIELD_TYPES } from "./form-field-types";
 
+/** A score is a number an author looks for by how it is asked. */
+const SCORES = [
+  { uiWidget: "rating_stars", label: "Star rating", glyph: "★" },
+  { uiWidget: "nps", label: "0 to 10 scale", glyph: "10" },
+] as const;
+
 /**
  * How a question is added: by picking its answer type.
  *
@@ -10,7 +16,7 @@ import { fieldTypeProfile, MORE_FIELD_TYPES, QUICK_FIELD_TYPES } from "./form-fi
  * which editors it needs, and the palette doubles as the list of what a form
  * can ask.
  */
-export function FormQuestionPalette({ onAdd }: { onAdd: (type: FormFieldType) => void }) {
+export function FormQuestionPalette({ onAdd }: { onAdd: (type: FormFieldType, uiWidget?: string) => void }) {
   return (
     <div class="pk-palette">
       <p class="pk-small pk-muted">Add a question</p>
@@ -34,6 +40,20 @@ export function FormQuestionPalette({ onAdd }: { onAdd: (type: FormFieldType) =>
             </button>
           );
         })}
+        {SCORES.map((score) => (
+          <button
+            key={score.uiWidget}
+            type="button"
+            class="pk-palette__chip"
+            aria-label={score.label}
+            onClick={() => onAdd("number", score.uiWidget)}
+          >
+            <span class="pk-palette__glyph" aria-hidden="true">
+              {score.glyph}
+            </span>
+            {score.label}
+          </button>
+        ))}
         <Menu
           label="More question types"
           heading="All question types"

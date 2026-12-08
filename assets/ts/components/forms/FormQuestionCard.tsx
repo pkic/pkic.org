@@ -131,6 +131,7 @@ export function OpenQuestion({
   position,
   last,
   onlyField,
+  earlier,
   update,
   onClose,
   onMove,
@@ -144,6 +145,8 @@ export function OpenQuestion({
   position: string;
   last: boolean;
   onlyField: boolean;
+  /** The questions before this one, which it may depend on. */
+  earlier: readonly FieldDraft[];
   update: (patch: Partial<FieldDraft>) => void;
   onClose: () => void;
   onMove: (direction: -1 | 1) => void;
@@ -177,6 +180,7 @@ export function OpenQuestion({
           field={field}
           index={index}
           updateField={(_, patch) => update(patch)}
+          earlier={earlier}
           presentationOf={presentationOf}
         />
 

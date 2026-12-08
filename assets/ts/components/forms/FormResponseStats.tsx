@@ -21,6 +21,13 @@ import { EmptyState } from "../../ui/EmptyState";
 import { Meter } from "../../ui/Meter";
 import { Panel, PanelBody } from "../../ui/Panel";
 import { formatNumber } from "../../../shared/format-number";
+import { formQuestionBlocks } from "../../../shared/form-question-visibility";
+import {
+  formFieldAnswerChoices,
+  formFieldScore,
+  formFieldStatFromTallies,
+} from "../../../shared/form-field-statistics";
+import { FormBlockStats, comparableBlock } from "./FormBlockStats";
 import { isRecord } from "./form-answers";
 // `pk-answer-list` and the `pk-chart__*` rows are written here as class names
 // rather than reached through a component — `ui/chart.ts` emits HTML strings
@@ -77,12 +84,20 @@ function configuredVisualization(field: StatField): VisualizationKind | null {
 
 function autoVisualization(field: StatField, uniqueAnswers: number): VisualizationKind {
   const optionCount = Array.isArray(field.options) ? field.options.length : 0;
+  if (formFieldAnswerChoices(field).length && field.fieldType === "number") return "bar";
   if (field.fieldType === "boolean") return "pie";
   if (field.fieldType === "select") return optionCount > 5 ? "bar" : "pie";
   if (field.fieldType === "multi_select") return optionCount > 10 || uniqueAnswers > 8 ? "bar" : "pie";
   if (field.fieldType === "textarea") return "wordcloud";
   if (field.fieldType === "text" && uniqueAnswers > 10) return "wordcloud";
   return "list";
+}
+
+/** A rating's scores in order with the ones nobody gave; other answers as they were ranked. */
+function scaleEntries(field: StatField, stat: ServerFieldStat): ServerFieldStat["entries"] {
+  if (field.fieldType !== "number" || !formFieldAnswerChoices(field).length) return stat.entries;
+  const counts = new Map(stat.entries.map((entry) => [entry.label, entry.count]));
+  return formFieldStatFromTallies(field, counts, stat.totalAnswers).entries;
 }
 
 function mapServerStats(fields: readonly StatField[], stats: ServerFieldStat[]): FieldStat[] {
@@ -96,7 +111,7 @@ function mapServerStats(fields: readonly StatField[], stats: ServerFieldStat[]):
         totalAnswers: stat.totalAnswers,
         uniqueAnswers: stat.uniqueAnswers,
         visualization: configuredVisualization(field) ?? autoVisualization(field, stat.uniqueAnswers),
-        entries: stat.entries,
+        entries: scaleEntries(field, stat),
       } satisfies FieldStat;
     })
     .filter((stat): stat is FieldStat => stat !== null);
@@ -261,6 +276,13 @@ export function FormFieldStatChart({
   );
 }
 
+function scoreText({ average, recommend }: NonNullable<ReturnType<typeof formFieldScore>>): string {
+  const words = `average ${formatNumber(average)}`;
+  return recommend === null
+    ? words
+    : `${words} · recommendation score (NPS) ${recommend > 0 ? "+" : ""}${formatNumber(recommend)}`;
+}
+
 function StatCardHeader({
   stat,
   choice,
@@ -272,6 +294,7 @@ function StatCardHeader({
   onChoiceChange: (choice: VisualizationChoice) => void;
   onExpand?: () => void;
 }) {
+  const score = formFieldScore(stat.field, stat.entries);
   const visualizationLabel = stat.visualization[0].toUpperCase() + stat.visualization.slice(1);
 
   return (
@@ -287,7 +310,8 @@ function StatCardHeader({
       <div class="pk-stack pk-stack--tight pk-break">
         <span class="pk-strong">{stat.field.label}</span>
         <span class="pk-small">
-          {stat.totalAnswers} answer{stat.totalAnswers === 1 ? "" : "s"} · {stat.uniqueAnswers} unique
+          {stat.totalAnswers} answer{stat.totalAnswers === 1 ? "" : "s"} ·{" "}
+          {score ? scoreText(score) : `${stat.uniqueAnswers} unique`}
         </span>
       </div>
       <div class="pk-cluster pk-push">
@@ -400,6 +424,13 @@ export function FormResponseStats({
       </div>
     );
 
+  // Questions asked as one block and answered alike are compared in one table; the rest have a chart each.
+  const blocks = formQuestionBlocks(fields).filter(
+    (block) => block.heading !== null && block.fields.length > 1 && comparableBlock(block.fields),
+  );
+  const compared = new Set(blocks.flatMap((block) => block.fields.map((field) => field.key)));
+  const singleStats = displayedStats.filter((stat) => !compared.has(stat.field.key));
+
   const expandedStat = expandedFieldKey
     ? (displayedStats.find((stat) => stat.field.key === expandedFieldKey) ?? null)
     : null;
@@ -408,8 +439,15 @@ export function FormResponseStats({
     // Columns as many as fit, rather than a `col-md-6 col-xl-4` triplet and
     // the wrapper divs that carried it.
     <div class="pk pk-stack">
+      {blocks.map((block) => (
+        <FormBlockStats
+          key={block.fields[0].key}
+          heading={block.heading ?? ""}
+          rows={block.fields.map((field) => ({ field, stat: stats.find((stat) => stat.fieldKey === field.key) }))}
+        />
+      ))}
       <div class="pk-grid pk-grid--roomy">
-        {displayedStats.map((stat) => (
+        {singleStats.map((stat) => (
           <FieldStatCard
             key={stat.field.key}
             stat={stat}
