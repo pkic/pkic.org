@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { LIVE_ROOM_PROTOCOL, liveRoomRefusalCloseCode } from "../assets/shared/schemas/live-session-room";
+import { assertLiveOccurrenceKnown } from "../functions/_lib/services/live-session/live-event-id";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
@@ -116,5 +117,20 @@ describe("a signed-in person joins through the room", () => {
     );
     socket.accept();
     expect(await closed).toEqual({ code: liveRoomRefusalCloseCode(401), reason: "AUTH_REQUIRED" });
+  });
+
+  it("keeps the bookmark of the read that found a session, for the sockets that read nothing themselves", async () => {
+    let reads = 0;
+    const reading = (bookmark: string) => ({
+      prepare: (query: string) => (reads++, env.DB.prepare(query)),
+      batch: (statements: Parameters<typeof env.DB.batch>[0]) => env.DB.batch(statements),
+      getBookmark: () => bookmark,
+    });
+    const first = await assertLiveOccurrenceKnown(reading("found-here"), f.eventId, f.occurrenceId);
+    expect(first).toBe("found-here");
+    const after = reads;
+    // A later request carries only its own, possibly older, bookmark: the room must still see the session.
+    expect(await assertLiveOccurrenceKnown(reading("older"), f.eventId, f.occurrenceId)).toBe("found-here");
+    expect(reads).toBe(after);
   });
 });

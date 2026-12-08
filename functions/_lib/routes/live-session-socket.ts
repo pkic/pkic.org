@@ -104,7 +104,7 @@ async function joinLiveRoom(
 ): Promise<Response> {
   try {
     const sessionClaims = await liveSocketSignIn(request, env);
-    const ask = async (eventId: string) =>
+    const ask = async (eventId: string, found: string | null) =>
       rooms.getByName(liveRoomName(eventId, params.occurrenceId)).fetch(
         new Request("https://live-session-room/connect", {
           headers: {
@@ -114,23 +114,25 @@ async function joinLiveRoom(
                 eventId,
                 occurrenceId: params.occurrenceId,
                 sessionClaims,
-                readBookmark: env.DB.getBookmark?.() ?? sessionClaims.state,
+                // The read that found the session, also when an earlier socket made it: the room then sees it too.
+                readBookmark: found ?? env.DB.getBookmark?.() ?? sessionClaims.state,
               }),
             ),
           },
         }),
       );
     let event = await liveEventId(env.DB, params.eventSlug);
+    let found: string | null;
     try {
-      await assertLiveOccurrenceKnown(env.DB, event.id, params.occurrenceId);
+      found = await assertLiveOccurrenceKnown(env.DB, event.id, params.occurrenceId);
     } catch (error) {
       if (!event.kept || !isAppError(error) || error.status !== 404) throw error;
       const current = await liveEventId(env.DB, params.eventSlug, { fresh: true });
       if (current.id === event.id) throw error;
-      await assertLiveOccurrenceKnown(env.DB, current.id, params.occurrenceId);
+      found = await assertLiveOccurrenceKnown(env.DB, current.id, params.occurrenceId);
       event = current;
     }
-    return await liveRoomJoinAnswer(await ask(event.id));
+    return await liveRoomJoinAnswer(await ask(event.id, found));
   } catch (error) {
     if (isAppError(error) && error.status >= 400 && error.status < 500)
       return refusedLiveSocket(error, LIVE_ROOM_PROTOCOL);

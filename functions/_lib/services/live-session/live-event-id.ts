@@ -30,17 +30,26 @@ export async function liveEventId(
 }
 
 const KNOWN_MAX = 1024;
-const known = new Set<string>();
+const known = new Map<string, string | null>();
 
 /**
  * Refuses a session the event's approved agenda does not hold, before a room is named for it: a room named
  * for a made-up session would be created and keep its storage. Each isolate reads a session once and then
- * remembers that it exists; a session withdrawn later is refused by its room.
+ * remembers that it exists; a session withdrawn later is refused by its room. Answers the bookmark of the
+ * read that found the session, kept with it: a room reading from that bookmark sees the session too, also
+ * when this request read nothing itself.
  */
-export async function assertLiveOccurrenceKnown(db: DatabaseLike, eventId: string, occurrenceId: string) {
+export async function assertLiveOccurrenceKnown(
+  db: DatabaseLike,
+  eventId: string,
+  occurrenceId: string,
+): Promise<string | null> {
   const key = `${eventId}:${occurrenceId}`;
-  if (known.has(key)) return;
+  const found = known.get(key);
+  if (found !== undefined) return found;
   await readLiveRoomSession(db, eventId, occurrenceId);
+  const bookmark = db.getBookmark?.() ?? null;
   if (known.size >= KNOWN_MAX) known.clear();
-  known.add(key);
+  known.set(key, bookmark);
+  return bookmark;
 }
