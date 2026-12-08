@@ -114,15 +114,9 @@ async function participantFromSession(
   session: UserSessionResult,
   claims: UserSessionTokenClaims,
   record: LiveRoomAccessRecord,
-  currentPerson?: LiveRoomPerson | null,
+  person: LiveRoomPerson | null,
 ): Promise<LiveRoomParticipant> {
   const userId = session.identity.id;
-  const person =
-    currentPerson !== undefined
-      ? currentPerson
-      : await prepareLiveRoomPeople(db, record.eventId, { occurrenceIds: record.occurrenceIds }, [
-          userId,
-        ]).first<LiveRoomPerson>();
   if (!person) throw new AppError(401, "AUTH_REQUIRED", "Sign in again to join this session.");
   // Operating the room is a staff capacity: the event team moderates it, and organizers also run the studio.
   const scope = { type: "event", id: record.eventId } as const;
@@ -173,42 +167,40 @@ export async function admitLiveRoomParticipant(
   request: Request,
   params: { eventSlug: string; occurrenceId: string; output?: LiveOverlayView },
 ): Promise<LiveRoomAdmission> {
-  const event = await getEventBySlug(db, params.eventSlug);
-  const record = await readLiveRoomSession(db, event.id, params.occurrenceId, { people: true });
   const overlayToken = offeredOverlayToken(request);
   if (overlayToken === null) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
-  {
-    const access = await verifyLiveOverlayToken(env.INTERNAL_SIGNING_SECRET, overlayToken, {
-      eventId: event.id,
-    });
-    if (!access || !record.roomIds.includes(access.room))
-      throw new AppError(401, "LIVE_OVERLAY_ACCESS_INVALID", "This overlay link is invalid or expired.");
-    // A link to a screen the room no longer sets up shows nothing, rather than a screen no one controls.
-    if (params.output && !liveOverlayViewDrawn(record.session, params.output))
-      throw new AppError(400, "LIVE_ROOM_INVALID_OUTPUT", "This output is not one this room draws.");
-    if (!env.LIVE_SESSION_ROOMS) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live rooms are not available.");
-    const selection = await env.LIVE_SESSION_ROOMS.getByName(liveProgramName(event.id, access.room)).readProgram(
-      event.id,
-      access.room,
+  const event = await getEventBySlug(db, params.eventSlug);
+  const record = await readLiveRoomSession(db, event.id, params.occurrenceId, { people: true });
+  const access = await verifyLiveOverlayToken(env.INTERNAL_SIGNING_SECRET, overlayToken, {
+    eventId: event.id,
+  });
+  if (!access || !record.roomIds.includes(access.room))
+    throw new AppError(401, "LIVE_OVERLAY_ACCESS_INVALID", "This overlay link is invalid or expired.");
+  // A link to a screen the room no longer sets up shows nothing, rather than a screen no one controls.
+  if (params.output && !liveOverlayViewDrawn(record.session, params.output))
+    throw new AppError(400, "LIVE_ROOM_INVALID_OUTPUT", "This output is not one this room draws.");
+  if (!env.LIVE_SESSION_ROOMS) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live rooms are not available.");
+  const selection = await env.LIVE_SESSION_ROOMS.getByName(liveProgramName(event.id, access.room)).readProgram(
+    event.id,
+    access.room,
+  );
+  if (selection.occurrenceId !== params.occurrenceId)
+    throw new AppError(
+      409,
+      "LIVE_PROGRAM_SELECTION_CHANGED",
+      "This is no longer the active session in this physical room.",
     );
-    if (selection.occurrenceId !== params.occurrenceId)
-      throw new AppError(
-        409,
-        "LIVE_PROGRAM_SELECTION_CHANGED",
-        "This is no longer the active session in this physical room.",
-      );
-    return {
-      ...record,
-      participant: {
-        role: "overlay",
-        userId: null,
-        name: null,
-        overlayRoomId: access.room,
-        overlayExpiresAt: access.exp,
-        ...(params.output ? { overlayOutput: params.output } : {}),
-      },
-    };
-  }
+  return {
+    ...record,
+    participant: {
+      role: "overlay",
+      userId: null,
+      name: null,
+      overlayRoomId: access.room,
+      overlayExpiresAt: access.exp,
+      ...(params.output ? { overlayOutput: params.output } : {}),
+    },
+  };
 }
 
 /** Single commands use the same bounded live policy and read batch as broadcast revalidation. */

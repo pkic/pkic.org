@@ -13,7 +13,7 @@ import {
 } from "./live-socket-handshake";
 import { isLiveProgramSocketPath, liveProgramSocketRequest } from "./live-program-socket";
 import { isLiveLocationChatSocketPath, liveLocationChatSocketRequest } from "./live-location-chat-socket";
-import { liveEventId } from "../services/live-session/live-event-id";
+import { assertLiveOccurrenceKnown, liveEventId } from "../services/live-session/live-event-id";
 import { admitLiveRoomParticipant, offeredOverlayToken } from "../services/live-session/room-access";
 import {
   LIVE_ROOM_ADMISSION_HEADER,
@@ -92,8 +92,9 @@ export async function liveRoomSocketRequest(request: Request, env: Env): Promise
 }
 
 /**
- * Hands a signed-in caller's socket to the room, which admits or refuses it. An event id kept from an
- * earlier socket is read again once when the room does not know the session under it.
+ * Hands a signed-in caller's socket to the room, which admits or refuses it. A session the agenda
+ * does not hold is refused before a room is named for it; an event id kept from an earlier socket is read
+ * again once when the session is not found under it.
  */
 async function joinLiveRoom(
   request: Request,
@@ -114,13 +115,17 @@ async function joinLiveRoom(
           },
         }),
       );
-    const event = await liveEventId(env.DB, params.eventSlug);
-    let answer = await ask(event.id);
-    if (answer.status === 404 && event.kept) {
+    let event = await liveEventId(env.DB, params.eventSlug);
+    try {
+      await assertLiveOccurrenceKnown(env.DB, event.id, params.occurrenceId);
+    } catch (error) {
+      if (!event.kept || !isAppError(error) || error.status !== 404) throw error;
       const current = await liveEventId(env.DB, params.eventSlug, { fresh: true });
-      if (current.id !== event.id) answer = await ask(current.id);
+      if (current.id === event.id) throw error;
+      await assertLiveOccurrenceKnown(env.DB, current.id, params.occurrenceId);
+      event = current;
     }
-    return await liveRoomJoinAnswer(answer);
+    return await liveRoomJoinAnswer(await ask(event.id));
   } catch (error) {
     if (isAppError(error) && error.status >= 400 && error.status < 500)
       return refusedLiveSocket(error, LIVE_ROOM_PROTOCOL);

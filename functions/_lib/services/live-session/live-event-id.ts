@@ -1,5 +1,6 @@
 import { AppError } from "../../errors";
 import type { DatabaseLike } from "../../types";
+import { readLiveRoomSession } from "./room-session";
 
 /** How long one isolate trusts the event id it read for a slug before it reads it again. */
 const KEPT_MILLISECONDS = 60_000;
@@ -26,4 +27,20 @@ export async function liveEventId(
   if (kept.size >= KEPT_MAX) kept.clear();
   kept.set(slug, { id: row.id, at: Date.now() });
   return { id: row.id, kept: false };
+}
+
+const KNOWN_MAX = 1024;
+const known = new Set<string>();
+
+/**
+ * Refuses a session the event's approved agenda does not hold, before a room is named for it: a room named
+ * for a made-up session would be created and keep its storage. Each isolate reads a session once and then
+ * remembers that it exists; a session withdrawn later is refused by its room.
+ */
+export async function assertLiveOccurrenceKnown(db: DatabaseLike, eventId: string, occurrenceId: string) {
+  const key = `${eventId}:${occurrenceId}`;
+  if (known.has(key)) return;
+  await readLiveRoomSession(db, eventId, occurrenceId);
+  if (known.size >= KNOWN_MAX) known.clear();
+  known.add(key);
 }
