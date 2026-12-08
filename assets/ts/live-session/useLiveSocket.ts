@@ -9,8 +9,14 @@ import {
   type LiveRoomClientMessage,
   type LiveRoomServerMessage,
 } from "../../shared/schemas/live-session-room";
-import { liveRoomRetryAfterFromClose } from "../../shared/live-room-retry-close";
-import { liveServerRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import {
+  liveCloseRetryAfter,
+  liveServerRetryDelay,
+  liveWakeDelay,
+  retryWhenBack,
+  watchLiveSocket,
+  type LivePersistence,
+} from "./live-socket-retry";
 
 /**
  * `connecting` before the first snapshot, `live` while the socket is open,
@@ -155,7 +161,7 @@ export function useLiveSocket<State>({
         retry = undefined;
         return;
       }
-      const retryAfter = liveRoomRetryAfterFromClose(event.code, event.reason);
+      const retryAfter = liveCloseRetryAfter(event.code, event.reason);
       const delay = liveServerRetryDelay(attempt, retryAfter);
       // The whole wait holds, its jitter included: pages sent away together must not return together.
       asked = retryAfter === null ? 0 : Date.now() + delay;
@@ -172,7 +178,7 @@ export function useLiveSocket<State>({
       // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
       if (stopped || socket.current || retry === undefined || Date.now() < asked) return;
       clearTimeout(retry);
-      open();
+      retry = setTimeout(open, liveWakeDelay());
     });
     return () => {
       stopped = true;

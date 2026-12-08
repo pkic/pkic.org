@@ -296,8 +296,10 @@ describe("handing the device back", () => {
   });
 
   it("retries a persistent connection with jittered backoff up to 30 seconds", () => {
-    expect(liveRetryDelay(0, () => 0)).toBe(500);
-    expect(liveRetryDelay(0, () => 1)).toBe(1_000);
+    // The first wait is spread over nine seconds: a room that restarts drops every page at the same instant.
+    expect(liveRetryDelay(0, () => 0)).toBe(1_000);
+    expect(liveRetryDelay(0, () => 1)).toBe(10_000);
+    expect(liveRetryDelay(1, () => 0)).toBe(5_000);
     expect(liveRetryDelay(20, () => 1)).toBe(30_000);
     expect(liveRetryDelay(20, () => 0)).toBe(15_000);
   });

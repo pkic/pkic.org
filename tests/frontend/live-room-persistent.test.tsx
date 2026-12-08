@@ -8,7 +8,15 @@ import {
   liveRoomRefusalCloseCode,
 } from "../../assets/shared/schemas/live-session-room";
 import { LIVE_ROOM_RETRY_CLOSE_CODE } from "../../assets/shared/live-room-retry-close";
-import { LIVE_KEEP_ALIVE_MS, LIVE_SILENCE_MS, watchLiveSocket } from "../../assets/ts/live-session/live-socket-retry";
+import {
+  LIVE_FAULT_RETRY_MS,
+  LIVE_KEEP_ALIVE_MS,
+  LIVE_SILENCE_MS,
+  LIVE_WAKE_SPREAD_MS,
+  liveCloseRetryAfter,
+  liveServerRetryDelay,
+  watchLiveSocket,
+} from "../../assets/ts/live-session/live-socket-retry";
 import { useLiveRoom } from "../../assets/ts/live-session/useLiveRoom";
 import { useLiveRoomProgram } from "../../assets/ts/live-session/useLiveRoomProgram";
 import { fakeLiveSockets, LIVE_OCCURRENCE, liveSnapshot } from "./helpers/live-room-socket";
@@ -112,15 +120,20 @@ it("backs off a screen's room retries while each attempt opens and is then refus
   }
   host = document.body.appendChild(document.createElement("div"));
   await act(() => render(<Probe />, host!));
-  // Delays 0.5 s, 1 s, 2 s: a refusal that first opens must not start the count over.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // Delays 1 s, then 5 s: a refusal that first opens must not start the count over.
+  for (const wait of [1_000, 5_000]) {
     sockets.latest().open();
     await act(() => sockets.latest().refuse(liveRoomRefusalCloseCode(401), "LIVE_OVERLAY_ACCESS_INVALID"));
+    const before = sockets.sockets.length;
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100);
+      await vi.advanceTimersByTimeAsync(wait - 1);
     });
+    expect(sockets.sockets).toHaveLength(before);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(sockets.sockets).toHaveLength(before + 1);
   }
-  expect(sockets.sockets).toHaveLength(3);
 });
 
 it("backs off a screen's program retries while each attempt opens and is then refused", async () => {
@@ -138,14 +151,19 @@ it("backs off a screen's program retries while each attempt opens and is then re
   }
   host = document.body.appendChild(document.createElement("div"));
   await act(() => render(<Probe />, host!));
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (const wait of [1_000, 5_000]) {
     sockets.latest().open();
     await act(() => sockets.latest().refuse(liveRoomRefusalCloseCode(401), "LIVE_OVERLAY_ACCESS_INVALID"));
+    const before = sockets.sockets.length;
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100);
+      await vi.advanceTimersByTimeAsync(wait - 1);
     });
+    expect(sockets.sockets).toHaveLength(before);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(sockets.sockets).toHaveLength(before + 1);
   }
-  expect(sockets.sockets).toHaveLength(3);
 });
 
 it("tells a screen when the room sends what its page cannot read, as after a deploy", async () => {
@@ -209,7 +227,7 @@ it("drops a room connection that went silent, as after a network change or sleep
   expect(seen?.status).toBe("offline");
   expect(seen?.state?.session.title).toBe(liveSnapshot().session.title);
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(10_000);
   });
   expect(sockets.sockets).toHaveLength(2);
   sockets.latest().open();
@@ -217,7 +235,8 @@ it("drops a room connection that went silent, as after a network change or sleep
   expect(seen?.status).toBe("live");
 });
 
-it("tries again at once when the network comes back, instead of waiting out its backoff", async () => {
+it("tries again within seconds when the network comes back, instead of waiting out its backoff", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(1);
   const sockets = fakeLiveSockets();
   function Probe() {
     useLiveRoomProgram({
@@ -242,7 +261,26 @@ it("tries again at once when the network comes back, instead of waiting out its 
   await act(() => {
     window.dispatchEvent(new Event("online"));
   });
+  // Not in the same instant as every other page on the venue's network, but long before the backoff ends.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_WAKE_SPREAD_MS - 1);
+  });
+  expect(sockets.sockets).toHaveLength(waiting);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
   expect(sockets.sockets).toHaveLength(waiting + 1);
+});
+
+it("stays away longer each time in a row the server sends the page away, up to five minutes", () => {
+  const waits = [0, 1, 2, 3, 4, 9].map((attempt) => liveServerRetryDelay(attempt, 20_000, () => 0));
+  expect(waits).toEqual([20_000, 40_000, 80_000, 160_000, 300_000, 300_000]);
+  expect(liveServerRetryDelay(9, 60_000, () => 1)).toBe(450_000);
+  // A lost network says nothing about the server: its own backoff stays within half a minute.
+  expect(liveServerRetryDelay(9, null, () => 1)).toBe(30_000);
+  expect(liveCloseRetryAfter(LIVE_ROOM_FAULT_CLOSE_CODE, "reference")).toBe(LIVE_FAULT_RETRY_MS);
+  expect(liveCloseRetryAfter(LIVE_ROOM_RETRY_CLOSE_CODE, "60")).toBe(60_000);
+  expect(liveCloseRetryAfter(1006, "")).toBeNull();
 });
 
 it("keeps a connection that answers in a background tab, whose timers run a minute late", async () => {
@@ -281,8 +319,9 @@ it("backs off while a room in trouble opens each socket only to close it", async
     sockets.latest().open();
     await act(() => sockets.latest().refuse(LIVE_ROOM_FAULT_CLOSE_CODE, "8f1b2c3d4e5f6a7b-AMS"));
   };
-  // Each wait doubles from a second; an open that brings no snapshot does not start the waits over.
-  for (const wait of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+  // A fault asks for ten seconds, half as long again at most, doubling each time in a row up to four
+  // minutes; an open that brings no snapshot does not start the waits over.
+  for (const wait of [15_000, 30_000, 60_000, 120_000, 240_000, 240_000]) {
     await fail();
     const before = sockets.sockets.length;
     await act(async () => {
@@ -294,13 +333,13 @@ it("backs off while a room in trouble opens each socket only to close it", async
     });
     expect(sockets.sockets).toHaveLength(before + 1);
   }
-  // The room answers: the next loss is retried after a second again.
+  // The room answers: the next loss is retried within ten seconds again.
   sockets.latest().open();
   await act(() => sockets.latest().deliver(liveSnapshot()));
   await act(() => sockets.latest().refuse(1006, ""));
   const before = sockets.sockets.length;
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(10_000);
   });
   expect(sockets.sockets).toHaveLength(before + 1);
 });
