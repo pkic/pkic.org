@@ -8,21 +8,20 @@ import {
   assertLiveSocketHandshake,
   failedLiveSocket,
   limitLiveSocketAdmissions,
+  liveSocketSignIn,
   refusedLiveSocket,
 } from "./live-socket-handshake";
 import { isLiveProgramSocketPath, liveProgramSocketRequest } from "./live-program-socket";
 import { isLiveLocationChatSocketPath, liveLocationChatSocketRequest } from "./live-location-chat-socket";
-import { verifyUserSessionRequest } from "../auth/user-session-request";
 import { liveEventId } from "../services/live-session/live-event-id";
 import { admitLiveRoomParticipant, offeredOverlayToken } from "../services/live-session/room-access";
 import {
   LIVE_ROOM_ADMISSION_HEADER,
   LIVE_ROOM_JOIN_HEADER,
-  LIVE_ROOM_REFUSAL_HEADER,
   liveRoomAdmissionSchema,
+  liveRoomJoinAnswer,
   liveRoomJoinSchema,
   liveRoomName,
-  liveRoomRefusalSchema,
 } from "../services/live-session/room-admission";
 import type { Env } from "../types";
 
@@ -103,12 +102,7 @@ async function joinLiveRoom(
   params: { eventSlug: string; occurrenceId: string },
 ): Promise<Response> {
   try {
-    const sessionClaims = await verifyUserSessionRequest(request, env).catch((error: unknown) => {
-      // The words the room's own sign-in refusal uses, whichever side refuses.
-      if (isAppError(error) && error.code === "AUTH_REQUIRED")
-        throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
-      throw error;
-    });
+    const sessionClaims = await liveSocketSignIn(request, env);
     const ask = async (eventId: string) =>
       rooms.getByName(liveRoomName(eventId, params.occurrenceId)).fetch(
         new Request("https://live-session-room/connect", {
@@ -126,9 +120,7 @@ async function joinLiveRoom(
       const current = await liveEventId(env.DB, params.eventSlug, { fresh: true });
       if (current.id !== event.id) answer = await ask(current.id);
     }
-    if (!answer.headers.has(LIVE_ROOM_REFUSAL_HEADER)) return answer;
-    const refusal = liveRoomRefusalSchema.parse(await answer.json());
-    throw new AppError(refusal.status, refusal.code, refusal.message);
+    return await liveRoomJoinAnswer(answer);
   } catch (error) {
     if (isAppError(error) && error.status >= 400 && error.status < 500)
       return refusedLiveSocket(error, LIVE_ROOM_PROTOCOL);

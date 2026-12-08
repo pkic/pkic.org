@@ -6,7 +6,8 @@ import { rateLimitErrorDetailsSchema } from "../../../assets/shared/schemas/api-
 import { LIVE_ROOM_FAULT_CLOSE_CODE, liveRoomRefusalCloseCode } from "../../../assets/shared/schemas/live-session-room";
 import { LIVE_ROOM_RETRY_CLOSE_CODE } from "../../../assets/shared/live-room-retry-close";
 import { isSignedLiveOverlayToken } from "../auth/live-session-overlay-token";
-import { getUserSessionToken, verifyUserSessionToken } from "../auth/user-session-token";
+import { verifyUserSessionRequest } from "../auth/user-session-request";
+import { getUserSessionToken, verifyUserSessionToken, type UserSessionTokenClaims } from "../auth/user-session-token";
 import { isTransientD1Failure } from "../dependency-failure";
 import { enforceRateLimit } from "../rate-limit";
 import { getClientIp } from "../request";
@@ -20,6 +21,18 @@ export function assertLiveSocketHandshake(request: Request, protocol: string): v
   if (!offered.includes(protocol))
     throw new AppError(400, "LIVE_ROOM_PROTOCOL_REQUIRED", `Offer the ${protocol} subprotocol.`);
   assertSameOriginRequest(request, new URL(request.url).origin, "live_session_room");
+}
+
+/**
+ * The sign-in a socket carries, verified by its signature alone. The Worker reads no D1 for it: whether the
+ * sign-in is still valid, and what the person may join, is the room's decision.
+ */
+export async function liveSocketSignIn(
+  request: Request,
+  env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
+): Promise<UserSessionTokenClaims> {
+  if (!getUserSessionToken(request)) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
+  return verifyUserSessionRequest(request, env);
 }
 
 /**

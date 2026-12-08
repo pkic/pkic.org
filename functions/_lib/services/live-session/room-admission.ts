@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppError } from "../../errors";
 import { utcInstantSchema } from "../../../../assets/shared/schemas/api-common";
 import { liveAuthorStampSchema } from "../../../../assets/shared/schemas/live-session-author";
 import type { UserSessionTokenClaims } from "../../auth/user-session-token";
@@ -101,6 +102,20 @@ export const liveRoomRefusalSchema = z
     message: z.string().max(500),
   })
   .strict();
+
+/** The answer of a room that refused a join; any fault on our side is thrown instead. */
+export function liveRoomRefusalResponse(error: unknown): Response {
+  if (!(error instanceof AppError) || error.status < 400 || error.status >= 500) throw error;
+  const refusal = liveRoomRefusalSchema.parse({ status: error.status, code: error.code, message: error.message });
+  return Response.json(refusal, { status: error.status, headers: { [LIVE_ROOM_REFUSAL_HEADER]: "1" } });
+}
+
+/** A room's answer to a join: the socket it opened, or its refusal thrown for the Worker to close with. */
+export async function liveRoomJoinAnswer(answer: Response): Promise<Response> {
+  if (!answer.headers.has(LIVE_ROOM_REFUSAL_HEADER)) return answer;
+  const refusal = liveRoomRefusalSchema.parse(await answer.json());
+  throw new AppError(refusal.status, refusal.code, refusal.message);
+}
 
 /** One room per agenda occurrence of one event. */
 export function liveRoomName(eventId: string, occurrenceId: string): string {

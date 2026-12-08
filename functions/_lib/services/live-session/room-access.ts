@@ -13,10 +13,8 @@ import { liveRoomOutputs } from "../../../../assets/shared/live-room-outputs";
 import { LIVE_OVERLAY_PROTOCOL_PREFIX } from "../../../../assets/shared/schemas/live-session-room";
 import { verifyLiveOverlayToken } from "../../auth/live-session-overlay-token";
 import { hasPermission } from "../../auth/permissions";
-import { resolveUserSessionContext } from "../../auth/user-session";
 import type { UserSessionResult } from "../../auth/user-session-result";
 import type { UserSessionTokenClaims } from "../../auth/user-session-token";
-import { getUserSessionToken } from "../../auth/user-session-token";
 import { batchFirst, batchRows } from "../../db/pagination";
 import { AppError } from "../../errors";
 import type { D1StatementResult, DatabaseLike, Env } from "../../types";
@@ -110,18 +108,7 @@ function attendeeOccurrences(person: LiveRoomPerson): ReadonlySet<string> {
   return new Set(Array.isArray(attended) ? attended.filter((id): id is string => typeof id === "string") : []);
 }
 
-/** The signed-in caller as an operator, a credited speaker or an attendee with access to the room's sessions. */
-export async function signedInLiveParticipant(
-  db: DatabaseLike,
-  request: Request,
-  env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
-  record: LiveRoomAccessRecord,
-): Promise<LiveRoomParticipant> {
-  if (!getUserSessionToken(request)) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
-  const { session, claims } = await resolveUserSessionContext(db, request, env);
-  return participantFromSession(db, session, claims, record);
-}
-
+/** A signed-in person as an operator, a credited speaker or an attendee with access to the room's sessions. */
 async function participantFromSession(
   db: DatabaseLike,
   session: UserSessionResult,
@@ -177,9 +164,8 @@ async function participantFromSession(
 }
 
 /**
- * Admits one socket to a session's live room: an overlay by its signed access
- * for exactly this room, everyone else by their own signed-in session as an
- * operator, a credited speaker, or a registered attendee with access to it.
+ * Admits a browser source's socket to a session's live room by its signed access for exactly this room.
+ * A signed-in person is not admitted here: the room decides them in its own access read.
  */
 export async function admitLiveRoomParticipant(
   db: DatabaseLike,
@@ -190,7 +176,8 @@ export async function admitLiveRoomParticipant(
   const event = await getEventBySlug(db, params.eventSlug);
   const record = await readLiveRoomSession(db, event.id, params.occurrenceId, { people: true });
   const overlayToken = offeredOverlayToken(request);
-  if (overlayToken !== null) {
+  if (overlayToken === null) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
+  {
     const access = await verifyLiveOverlayToken(env.INTERNAL_SIGNING_SECRET, overlayToken, {
       eventId: event.id,
     });
@@ -222,7 +209,6 @@ export async function admitLiveRoomParticipant(
       },
     };
   }
-  return { ...record, participant: await signedInLiveParticipant(db, request, env, sessionAccess(record)) };
 }
 
 /** Single commands use the same bounded live policy and read batch as broadcast revalidation. */

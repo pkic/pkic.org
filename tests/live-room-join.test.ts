@@ -85,4 +85,36 @@ describe("a signed-in person joins through the room", () => {
       reason: "LIVE_SESSION_NOT_FOUND",
     });
   });
+
+  it("joins a location's chat with one Worker read for the location, and refuses a signed-out caller with none", async () => {
+    const upgrade = (budget: number, authorization?: string) =>
+      callApi(
+        env,
+        f.chatPath(),
+        {
+          headers: {
+            upgrade: "websocket",
+            origin: "https://app.test",
+            "sec-websocket-protocol": LIVE_ROOM_PROTOCOL,
+            ...(authorization ? { authorization } : {}),
+          },
+        },
+        { maxRoundTrips: budget, mode: "fail" },
+      );
+    // The event's id and the location: the id is then kept, the location names the chat's room by day.
+    const first = await upgrade(3, `Bearer ${f.tokens.attendee}`);
+    expect(first.status).toBe(101);
+    first.webSocket!.accept();
+    const second = await upgrade(1, `Bearer ${f.tokens.secondAttendee}`);
+    expect(second.status).toBe(101);
+    second.webSocket!.accept();
+
+    const signedOut = await upgrade(0);
+    const socket = signedOut.webSocket!;
+    const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+      socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
+    );
+    socket.accept();
+    expect(await closed).toEqual({ code: liveRoomRefusalCloseCode(401), reason: "AUTH_REQUIRED" });
+  });
 });

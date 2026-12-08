@@ -4,15 +4,13 @@ import type { LiveRoomAccessLease } from "./room-access-lease";
 import {
   LIVE_ROOM_ADMISSION_HEADER,
   LIVE_ROOM_JOIN_HEADER,
-  LIVE_ROOM_REFUSAL_HEADER,
   liveRoomAdmissionSchema,
   liveRoomJoinSchema,
-  liveRoomRefusalSchema,
+  liveRoomRefusalResponse,
   type LiveRoomAdmissionMessage,
   type LiveRoomParticipant,
 } from "./room-admission";
 import { liveRoomSessionRecord } from "./room-session-record";
-import { AppError } from "../../errors";
 import type { LiveRoomBroadcast } from "./room-broadcast";
 import { refreshLiveCreditCopies } from "./room-credit-refresh";
 import type { LiveRoomDatabaseSession } from "./room-database-session";
@@ -75,9 +73,7 @@ async function decideLiveOccurrenceJoin(
       participant: decision.participant,
     };
   } catch (error) {
-    if (!(error instanceof AppError) || error.status < 400 || error.status >= 500) throw error;
-    const refusal = liveRoomRefusalSchema.parse({ status: error.status, code: error.code, message: error.message });
-    return Response.json(refusal, { status: error.status, headers: { [LIVE_ROOM_REFUSAL_HEADER]: "1" } });
+    return liveRoomRefusalResponse(error);
   }
 }
 
