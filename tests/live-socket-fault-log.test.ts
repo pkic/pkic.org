@@ -77,6 +77,45 @@ describe("live socket fault log", () => {
     expect(liveRoomRefusalFromClose(close.code, close.reason)).toBeNull();
   });
 
+  it("asks for only a few seconds when all callers together are over the shared admission count", async () => {
+    const admitted: string[] = [];
+    const env = {
+      LIVE_ADMISSION_RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          admitted.push(key);
+          return { success: admitted.length <= 2 };
+        },
+      },
+    } as unknown as Env;
+    const from = (address: string) =>
+      new Request(upgrade.url, { headers: { upgrade: "websocket", "cf-connecting-ip": address } });
+    await limitLiveSocketAdmissions(from("203.0.113.1"), env, "session");
+    await limitLiveSocketAdmissions(from("203.0.113.2"), env, "chat");
+    // Different callers and kinds of socket share one count.
+    expect(new Set(admitted).size).toBe(1);
+    const busy = await limitLiveSocketAdmissions(from("203.0.113.3"), env, "session").catch((error) => error);
+    expect(busy).toMatchObject({ status: 429 });
+    const close = await closeOf(failedLiveSocket(upgrade, busy, "pkic-live.v1"));
+    expect(close).toEqual({ code: LIVE_ROOM_RETRY_CLOSE_CODE, reason: String(LIVE_SOCKET_RETRY_SECONDS.busy) });
+    expect(LIVE_SOCKET_RETRY_SECONDS.busy).toBeLessThan(LIVE_SOCKET_RETRY_SECONDS.overloaded);
+  });
+
+  it("does not spend the shared count on a caller over its own limit", async () => {
+    let shared = 0;
+    const env = {
+      IP_RATE_LIMITER: { limit: async () => ({ success: false }) },
+      LIVE_ADMISSION_RATE_LIMITER: {
+        limit: async () => {
+          shared += 1;
+          return { success: true };
+        },
+      },
+    } as unknown as Env;
+    const request = new Request(upgrade.url, { headers: { upgrade: "websocket", "cf-connecting-ip": "203.0.113.9" } });
+    await expect(limitLiveSocketAdmissions(request, env, "session")).rejects.toMatchObject({ status: 429 });
+    expect(shared).toBe(0);
+  });
+
   it("closes at once with the fault code for any other fault on our side", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const close = await closeOf(failedLiveSocket(upgrade, new Error("unexpected"), "pkic-live.v1"));

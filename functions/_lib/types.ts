@@ -166,6 +166,8 @@ export interface Env {
   EMAIL_RATE_LIMITER?: RateLimitBinding;
   /** Cloudflare Rate Limiting binding for higher-volume per-IP public email triggers. */
   IP_RATE_LIMITER?: RateLimitBinding;
+  /** One shared count of live socket admissions, so a room's pages returning together cannot overload D1. */
+  LIVE_ADMISSION_RATE_LIMITER?: RateLimitBinding;
   /** Optional explicit origin for local dev or background jobs that lack a request URL. */
   APP_BASE_URL?: string;
   /** Comma-separated HTTPS hostnames permitted for remotely fetched event hero images. */

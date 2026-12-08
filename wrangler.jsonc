@@ -109,6 +109,15 @@
             "period": 60,
           },
         },
+        // Every live socket admission that reads D1, across all callers: the rest are asked to come back.
+        {
+          "name": "LIVE_ADMISSION_RATE_LIMITER",
+          "namespace_id": "910003",
+          "simple": {
+            "limit": 1000,
+            "period": 10,
+          },
+        },
       ],
       "vars": {
         // Set true only after provisioning TURNSTILE_SITE_KEY, TURNSTILE_HOSTNAMES
@@ -232,6 +241,15 @@
               "period": 60,
             },
           },
+          // Every live socket admission that reads D1, across all callers: the rest are asked to come back.
+          {
+            "name": "LIVE_ADMISSION_RATE_LIMITER",
+            "namespace_id": "910103",
+            "simple": {
+              "limit": 1000,
+              "period": 10,
+            },
+          },
         ],
         // APP_BASE_URL and WEBAUTHN_ORIGIN are each Preview's own branch URL,
         // injected at build time by vite.config.ts. Turnstile stays disabled,
@@ -348,6 +366,15 @@
           "simple": {
             "limit": 20,
             "period": 60,
+          },
+        },
+        // Every live socket admission that reads D1, across all callers: the rest are asked to come back.
+        {
+          "name": "LIVE_ADMISSION_RATE_LIMITER",
+          "namespace_id": "910203",
+          "simple": {
+            "limit": 1000,
+            "period": 10,
           },
         },
       ],
