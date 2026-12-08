@@ -21,7 +21,6 @@ import type { D1StatementResult, DatabaseLike } from "../../types";
  * Messages never touch the database: a socket whose recheck is older than
  * the lease, or whose credential expired, is refused until it reconnects.
  */
-export const SCREEN_MONITOR_ADMISSION_HEADER = "x-pkic-screen-monitor-admission";
 export const SCREEN_MONITOR_SCREEN_TAG = "screen";
 export const SCREEN_MONITOR_STAFF_TAG = "staff";
 

@@ -42,7 +42,6 @@ export function followsLiveProgram(staff: AuthAdmin | undefined, eventId: string
   );
 }
 
-export const LIVE_PROGRAM_ADMISSION_HEADER = "x-pkic-live-program-admission";
 export const LIVE_PROGRAM_SOCKET_TAG = "program";
 export const liveProgramAdmissionSchema = z
   .object({
@@ -209,10 +208,8 @@ export class LiveRoomProgram {
     await this.broadcast(selection);
     return selection;
   }
-  async connect(request: Request): Promise<Response> {
-    const admission = liveProgramAdmissionSchema.parse(
-      JSON.parse(request.headers.get(LIVE_PROGRAM_ADMISSION_HEADER) ?? ""),
-    );
+  async connect(admitted: unknown): Promise<Response> {
+    const admission = liveProgramAdmissionSchema.parse(admitted);
     this.seedReadBookmark(admission.readBookmark ?? admission.sessionClaims?.state);
     const program = await this.bound(admission.eventId, admission.roomId);
     const publishedRoom = await readPublishedProgramRoom(this.env.DB, admission.eventId, admission.roomId);

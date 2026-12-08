@@ -9,6 +9,7 @@ import type {
   LiveChatQuestion,
 } from "./services/live-session/location-chat-on-air";
 import type { RateLimitBinding } from "./rate-limit";
+import type { SocketAdmissionRpc } from "./socket-admission";
 
 import type { DatabaseLike } from "./db/types";
 export type { D1StatementResult, StatementLike, DatabaseLike } from "./db/types";
@@ -42,7 +43,7 @@ export interface StaticAssetsBinding {
 export type R2BucketLike = R2Bucket;
 
 /** What the Worker may ask of a live session room over RPC; `LiveSessionRoom` implements it. */
-export interface LiveSessionRoomRpc extends Rpc.DurableObjectBranded {
+export interface LiveSessionRoomRpc extends SocketAdmissionRpc {
   /** The occurrence's participation state, shared with its location chat. */
   readOccurrenceParticipation(
     userId: string,
@@ -161,7 +162,7 @@ export interface Env {
   /** One SQLite-backed Durable Object per session's live room (questions, reactions, control desk). */
   LIVE_SESSION_ROOMS?: DurableObjectNamespace<LiveSessionRoomRpc>;
   /** One SQLite-backed Durable Object per event: its screens' live health, watched by staff. */
-  EVENT_SCREEN_MONITORS?: DurableObjectNamespace;
+  EVENT_SCREEN_MONITORS?: DurableObjectNamespace<SocketAdmissionRpc>;
   /** Cloudflare Rate Limiting binding for low-volume per-email public email triggers. */
   EMAIL_RATE_LIMITER?: RateLimitBinding;
   /** Cloudflare Rate Limiting binding for higher-volume per-IP public email triggers. */

@@ -9,7 +9,7 @@ import {
 import { LIVE_ROOM_PROTOCOL, type LiveRoomClientMessage } from "../../../../assets/shared/schemas/live-session-room";
 import type { Env } from "../../types";
 import { nowIso } from "../../utils/time";
-import { LIVE_LOCATION_CHAT_ADMISSION_HEADER, liveLocationChatAdmissionSchema } from "./location-chat-admission";
+import { liveLocationChatAdmissionSchema } from "./location-chat-admission";
 import { copyLiveLocationChatToD1 } from "./location-chat-copy";
 import type { LiveLocationChatStore } from "./location-chat-store";
 import { liveProgramName } from "./room-program";
@@ -167,13 +167,9 @@ export class LiveLocationChatRoom {
     return id ?? REFUSALS.noSession;
   }
 
-  async connect(request: Request): Promise<Response> {
-    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
-      return new Response("Expected a WebSocket upgrade", { status: 426 });
+  async connect(admitted: unknown): Promise<Response> {
     const { ctx, store, access, env } = this.parts;
-    const admission = liveLocationChatAdmissionSchema.parse(
-      JSON.parse(request.headers.get(LIVE_LOCATION_CHAT_ADMISSION_HEADER) ?? ""),
-    );
+    const admission = liveLocationChatAdmissionSchema.parse(admitted);
     this.parts.seedBookmark(admission.readBookmark ?? admission.participant.sessionClaims?.state);
     // A chat that starts while the studio already runs a session learns of it here; the studio tells it of later ones.
     if (store.save(admission) && env.LIVE_SESSION_ROOMS)

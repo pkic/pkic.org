@@ -8,11 +8,8 @@ import { assertLiveSocketHandshake, failedLiveSocket, refusedLiveSocket } from "
 import { isLiveProgramSocketPath, liveProgramSocketRequest } from "./live-program-socket";
 import { isLiveLocationChatSocketPath, liveLocationChatSocketRequest } from "./live-location-chat-socket";
 import { admitLiveRoomParticipant } from "../services/live-session/room-access";
-import {
-  LIVE_ROOM_ADMISSION_HEADER,
-  liveRoomAdmissionSchema,
-  liveRoomName,
-} from "../services/live-session/room-admission";
+import { liveRoomAdmissionSchema, liveRoomName } from "../services/live-session/room-admission";
+import { openAdmittedSocket } from "../socket-admission";
 import type { Env } from "../types";
 
 const LIVE_ROOM_PATH = /^\/api\/v1\/events\/([^/]+)\/agenda\/occurrences\/([^/]+)\/live\/?$/;
@@ -66,10 +63,10 @@ export async function liveRoomSocketRequest(request: Request, env: Env): Promise
       participant: admission.participant,
       readBookmark: env.DB.getBookmark?.() ?? admission.participant.sessionClaims?.state,
     });
-    return await rooms.getByName(liveRoomName(admission.eventId, params.data.occurrenceId)).fetch(
-      new Request("https://live-session-room/connect", {
-        headers: { upgrade: "websocket", [LIVE_ROOM_ADMISSION_HEADER]: JSON.stringify(message) },
-      }),
+    return await openAdmittedSocket(
+      rooms.getByName(liveRoomName(admission.eventId, params.data.occurrenceId)),
+      "https://live-session-room/connect",
+      message,
     );
   } catch (error) {
     return failedLiveSocket(request, error, LIVE_ROOM_PROTOCOL);

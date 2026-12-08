@@ -1,13 +1,10 @@
 import { LIVE_PROGRAM_PROTOCOL, liveProgramParamsSchema } from "../../../assets/shared/schemas/live-room-program";
 import { AppError, isAppError } from "../errors";
+import { openAdmittedSocket } from "../socket-admission";
 import type { Env } from "../types";
 import { getEventBySlug } from "../services/events";
 import { readPublishedProgramRoom } from "../services/live-session/program-room";
-import {
-  liveProgramAdmissionSchema,
-  liveProgramName,
-  LIVE_PROGRAM_ADMISSION_HEADER,
-} from "../services/live-session/room-program";
+import { liveProgramAdmissionSchema, liveProgramName } from "../services/live-session/room-program";
 import { offeredOverlayToken } from "../services/live-session/room-access";
 import { verifyLiveOverlayToken } from "../auth/live-session-overlay-token";
 import { getUserSessionToken, resolveUserSessionContext } from "../auth/user-session";
@@ -57,15 +54,10 @@ export async function liveProgramSocketRequest(request: Request, env: Env): Prom
         return refusedLiveSocket(error, LIVE_PROGRAM_PROTOCOL);
       throw error;
     }
-    return await env.LIVE_SESSION_ROOMS.getByName(liveProgramName(admission.eventId, params.roomId)).fetch(
-      new Request("https://live-session-room/program/connect", {
-        headers: {
-          upgrade: "websocket",
-          [LIVE_PROGRAM_ADMISSION_HEADER]: JSON.stringify(
-            liveProgramAdmissionSchema.parse({ ...admission, readBookmark: env.DB.getBookmark?.() ?? undefined }),
-          ),
-        },
-      }),
+    return await openAdmittedSocket(
+      env.LIVE_SESSION_ROOMS.getByName(liveProgramName(admission.eventId, params.roomId)),
+      "https://live-session-room/program/connect",
+      liveProgramAdmissionSchema.parse({ ...admission, readBookmark: env.DB.getBookmark?.() ?? undefined }),
     );
   } catch (error) {
     return failedLiveSocket(request, error, LIVE_PROGRAM_PROTOCOL);
