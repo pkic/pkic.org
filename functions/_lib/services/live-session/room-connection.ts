@@ -10,7 +10,7 @@ import {
   type LiveRoomAdmissionMessage,
   type LiveRoomParticipant,
 } from "./room-admission";
-import { liveRoomSessionRecordForJoin } from "./room-session-record";
+import { liveRoomSessionRecord } from "./room-session-record";
 import type { LiveRoomBroadcast } from "./room-broadcast";
 import { refreshLiveCreditCopies } from "./room-credit-refresh";
 import type { LiveRoomDatabaseSession } from "./room-database-session";
@@ -60,18 +60,10 @@ async function decideLiveOccurrenceJoin(
   const join = liveRoomJoinSchema.parse(JSON.parse(asked));
   parts.databaseSession.seedBookmark(join.readBookmark ?? join.sessionClaims.state);
   try {
-    const { readBookmark } = join;
-    const { record, from } = await liveRoomSessionRecordForJoin(
-      parts.store,
-      parts.databaseSession,
-      join.eventId,
-      join.occurrenceId,
-      readBookmark ? () => parts.databaseSession.readingFrom(readBookmark) : null,
-    );
+    const record = await liveRoomSessionRecord(parts.store, parts.databaseSession, join.eventId, join.occurrenceId);
     const decision = await parts.access.join(
       { eventId: join.eventId, session: { occurrenceId: join.occurrenceId } },
       { role: "attendee", userId: join.sessionClaims.sub, name: null, sessionClaims: join.sessionClaims },
-      from,
     );
     if (!decision.ok) throw decision.error;
     return {

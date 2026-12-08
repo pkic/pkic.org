@@ -7,13 +7,15 @@ import { AppError, isAppError } from "../errors";
 import {
   assertLiveSocketHandshake,
   failedLiveSocket,
+  LIVE_SOCKET_RETRY_SECONDS,
+  laterLiveSocket,
   limitLiveSocketAdmissions,
   liveSocketSignIn,
   refusedLiveSocket,
 } from "./live-socket-handshake";
 import { isLiveProgramSocketPath, liveProgramSocketRequest } from "./live-program-socket";
 import { isLiveLocationChatSocketPath, liveLocationChatSocketRequest } from "./live-location-chat-socket";
-import { assertLiveOccurrenceKnown, liveEventId } from "../services/live-session/live-event-id";
+import { assertLiveOccurrenceKnown, forgetLiveOccurrence, liveEventId } from "../services/live-session/live-event-id";
 import { admitLiveRoomParticipant, offeredOverlayToken } from "../services/live-session/room-access";
 import {
   LIVE_ROOM_ADMISSION_HEADER,
@@ -132,7 +134,16 @@ async function joinLiveRoom(
       found = await assertLiveOccurrenceKnown(env.DB, current.id, params.occurrenceId);
       event = current;
     }
-    return await liveRoomJoinAnswer(await ask(event.id, found));
+    try {
+      return await liveRoomJoinAnswer(await ask(event.id, found));
+    } catch (error) {
+      if (!isAppError(error) || error.code !== "LIVE_SESSION_NOT_FOUND") throw error;
+      // The Worker's read holds the session and the room's does not, and neither can tell which is behind:
+      // a withdrawal the room has seen, or a publication it has not. The room's answer is never overridden.
+      // The page comes back shortly and the Worker reads again: then it is refused for good, or let in.
+      forgetLiveOccurrence(event.id, params.occurrenceId);
+      return laterLiveSocket(LIVE_SOCKET_RETRY_SECONDS.busy, LIVE_ROOM_PROTOCOL);
+    }
   } catch (error) {
     if (isAppError(error) && error.status >= 400 && error.status < 500)
       return refusedLiveSocket(error, LIVE_ROOM_PROTOCOL);

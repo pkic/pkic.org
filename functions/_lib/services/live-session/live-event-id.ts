@@ -55,9 +55,9 @@ const known = new Map<string, { bookmark: string | null; at: number }>();
 /**
  * Refuses a session the event's approved agenda does not hold, before a room is named for it: a room named
  * for a made-up session would be created and keep its storage. Each isolate reads a session once a minute
- * and remembers meanwhile that it exists; a session withdrawn since is refused by its room. Answers the
- * bookmark of the read that found the session, kept with it: a room reading from that bookmark sees the
- * session too, also when this request read nothing itself.
+ * and remembers meanwhile that it exists. Answers the bookmark of the read that found the session, kept
+ * with it: a new room reading from that bookmark sees the session too, also when this request read nothing
+ * itself.
  */
 export async function assertLiveOccurrenceKnown(
   db: DatabaseLike,
@@ -78,4 +78,12 @@ export async function assertLiveOccurrenceKnown(
   if (known.size >= KNOWN_MAX) known.clear();
   known.set(key, { bookmark, at: Date.now() });
   return bookmark;
+}
+
+/**
+ * Forgets a session the room did not find, so the next socket reads it again instead of trusting what is
+ * kept: the session was withdrawn, or the room's read is behind the Worker's.
+ */
+export function forgetLiveOccurrence(eventId: string, occurrenceId: string): void {
+  known.delete(`${eventId}:${occurrenceId}`);
 }

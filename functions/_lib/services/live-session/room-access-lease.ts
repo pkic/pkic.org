@@ -1,6 +1,6 @@
 import { LIVE_ROOM_ACCESS_POLICY, LIVE_ROOM_JOIN_ROUND } from "../../../../assets/shared/live-session-policy";
 import { AppError } from "../../errors";
-import type { DatabaseLike, Env } from "../../types";
+import type { Env } from "../../types";
 import { liveRoomAccessGrantSchema, type LiveRoomParticipant } from "./room-admission";
 import { loadLiveRoomCommandRead } from "./room-command-read";
 import {
@@ -98,11 +98,9 @@ export class LiveRoomAccessLease {
    * Decides a signed-in person's join from D1 before their socket exists: that the sign-in is still valid,
    * their role, and their access to this room. Everyone who asks while a read is in flight shares the next
    * one, so a room whose pages all return together costs a few reads, not one per page. The decision
-   * carries the lease, so the socket it opens needs no second read. A join whose record was read `from`
-   * another D1 session than the room's is decided alone from that session, so both reads agree.
+   * carries the lease, so the socket it opens needs no second read.
    */
-  join(room: Room, viewer: LiveRoomParticipant, from: DatabaseLike | null = null): Promise<LiveRoomJoinDecision> {
-    if (from) return this.decide(room, [viewer], from).then(([decision]) => decision);
+  join(room: Room, viewer: LiveRoomParticipant): Promise<LiveRoomJoinDecision> {
     return new Promise((settle, fail) => {
       this.joining.push({ viewer, settle, fail });
       if (!this.joinsRunning) void this.runJoins(room);
@@ -129,20 +127,24 @@ export class LiveRoomAccessLease {
     }
   }
 
-  private async decide(
-    room: Room,
-    viewers: LiveRoomParticipant[],
-    db: DatabaseLike = this.env.DB,
-  ): Promise<LiveRoomJoinDecision[]> {
+  private async decide(room: Room, viewers: LiveRoomParticipant[]): Promise<LiveRoomJoinDecision[]> {
     const checkedAt = Date.now();
     const present = this.sockets().map((socket) => (socket.deserializeAttachment() as LiveRoomParticipant).userId);
     const joiners = viewers.map((viewer) => viewer.userId);
     const candidates = [
       ...new Set([...this.candidates(), ...[...present, ...joiners].filter((id): id is string => Boolean(id))]),
     ];
-    const read = await loadLiveRoomCommandRead(db, this.env.LIVE_SESSION_ROOMS, room, viewers, viewers, candidates, {
-      joining: true,
-    });
+    const read = await loadLiveRoomCommandRead(
+      this.env.DB,
+      this.env.LIVE_SESSION_ROOMS,
+      room,
+      viewers,
+      viewers,
+      candidates,
+      {
+        joining: true,
+      },
+    );
     if (checkedAt + LIVE_ROOM_ACCESS_POLICY.leaseMilliseconds <= Date.now())
       throw new AppError(503, "LIVE_ROOM_ACCESS_EXPIRED", "Room access could not refresh in time.");
     const newlyErased = this.absorbErasures(read);

@@ -51,15 +51,6 @@ export class LiveRoomDatabaseSession implements DatabaseLike {
     return this.db.batch(statements);
   }
 
-  /**
-   * A read session from a bookmark the Worker handed in, which leaves the room's own cursor alone. The room
-   * cannot tell whether its stored cursor or that bookmark is the newer: when its own read misses what the
-   * Worker's read found, that one join is decided from the Worker's, and the room keeps its cursor.
-   */
-  readingFrom(bookmark: string): DatabaseSessionLike {
-    return readReplicaDb(this.sourceDb, bookmark);
-  }
-
   /** Purging room storage also discards its read cursor. Durable D1 copy writes use the original binding. */
   reset(): void {
     this.session = undefined;

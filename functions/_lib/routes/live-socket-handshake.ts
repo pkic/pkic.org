@@ -49,6 +49,11 @@ function closedLiveSocket(code: number, reason: string, protocol: string): Respo
   return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": protocol } });
 }
 
+/** A socket that asks its page to come back after some seconds, without refusing it. */
+export function laterLiveSocket(seconds: number, protocol: string): Response {
+  return closedLiveSocket(LIVE_ROOM_RETRY_CLOSE_CODE, String(seconds), protocol);
+}
+
 export function refusedLiveSocket(error: AppError, protocol: string): Response {
   return closedLiveSocket(liveRoomRefusalCloseCode(error.status), error.code, protocol);
 }

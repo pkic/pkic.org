@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { LIVE_ROOM_PROTOCOL, liveRoomRefusalCloseCode } from "../assets/shared/schemas/live-session-room";
 import { assertLiveOccurrenceKnown, liveEventId } from "../functions/_lib/services/live-session/live-event-id";
-import { liveRoomSessionRecordForJoin } from "../functions/_lib/services/live-session/room-session-record";
+import { LIVE_ROOM_RETRY_CLOSE_CODE } from "../assets/shared/live-room-retry-close";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
@@ -145,29 +145,35 @@ describe("a signed-in person joins through the room", () => {
     }
   });
 
-  it("reads a session its lagging cursor misses once more from the bookmark of the Worker's read", async () => {
-    // A replica behind the agenda's last publication: it does not hold the session yet.
-    const lagging = {
-      prepare: (query: string) =>
-        env.DB.prepare(query.replace("WHERE state.event_id=?", "WHERE 0 AND state.event_id=?")),
-      batch: (statements: Parameters<typeof env.DB.batch>[0]) => env.DB.batch(statements),
+  it("asks a page back, without refusing it, when the room does not hold a session the Worker remembers", async () => {
+    const upgrade = () =>
+      callApi(env, f.path(), {
+        headers: {
+          upgrade: "websocket",
+          origin: "https://app.test",
+          "sec-websocket-protocol": LIVE_ROOM_PROTOCOL,
+          authorization: `Bearer ${f.tokens.attendee}`,
+        },
+      });
+    const closing = (response: Response) => {
+      const socket = response.webSocket!;
+      const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+        socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
+      );
+      socket.accept();
+      return closed;
     };
-    const room = {};
-    await expect(liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, null)).rejects.toMatchObject({
-      code: "LIVE_SESSION_NOT_FOUND",
+    (await upgrade()).webSocket!.accept();
+    // The session is withdrawn: the room reads that, while the Worker still remembers the session.
+    await env.DB.prepare("DELETE FROM event_agenda_published_occurrences WHERE occurrence_id=?")
+      .bind(f.occurrenceId)
+      .run();
+    expect(await closing(await upgrade())).toEqual({ code: LIVE_ROOM_RETRY_CLOSE_CODE, reason: "5" });
+    // The Worker forgot what it remembered, reads the agenda again, and now refuses for good.
+    expect(await closing(await upgrade())).toEqual({
+      code: liveRoomRefusalCloseCode(404),
+      reason: "LIVE_SESSION_NOT_FOUND",
     });
-    // The join's access read then uses the session that found it; the room's own cursor is left alone.
-    const found = await liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => env.DB);
-    expect(found.record.session.occurrenceId).toBe(f.occurrenceId);
-    expect(found.from).toBe(env.DB);
-    // A read by the room's own cursor that holds the session names no other session to decide from.
-    expect(
-      (await liveRoomSessionRecordForJoin(room, env.DB, f.eventId, f.occurrenceId, () => lagging)).from,
-    ).toBeNull();
-    // A session the Worker's bookmark does not hold either is refused.
-    await expect(
-      liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => lagging),
-    ).rejects.toMatchObject({ code: "LIVE_SESSION_NOT_FOUND" });
   });
 
   it("keeps the event's id through a failed read, and reads again after the retry delay", async () => {
