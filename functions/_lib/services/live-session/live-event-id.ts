@@ -1,10 +1,28 @@
-import { AppError } from "../../errors";
+import { AppError, isAppError } from "../../errors";
 import type { DatabaseLike } from "../../types";
 import { readLiveRoomSession } from "./room-session";
 
 /** How long one isolate trusts the event id it read for a slug before it reads it again. */
 const KEPT_MILLISECONDS = 60_000;
+/** How soon a read that failed is tried again; the kept answer stands until then. */
+const RETRY_MILLISECONDS = 20_000;
 const KEPT_MAX = 64;
+
+/**
+ * One socket reads a kept answer again while the sockets arriving meanwhile keep it: one read a minute, not
+ * one each. A Worker request cannot wait on another request's read, so the kept answer stands in for it. A
+ * read that fails is tried again by a next socket after the retry delay, not by every socket at once: a D1
+ * that is failing must not be read harder for it.
+ */
+async function renewing<Row>(entry: { at: number } | undefined, read: () => Promise<Row>): Promise<Row> {
+  if (entry) entry.at = Date.now();
+  try {
+    return await read();
+  } catch (error) {
+    if (entry) entry.at = Date.now() - KEPT_MILLISECONDS + RETRY_MILLISECONDS;
+    throw error;
+  }
+}
 const kept = new Map<string, { id: string; at: number }>();
 
 /**
@@ -19,9 +37,9 @@ export async function liveEventId(
 ): Promise<{ id: string; kept: boolean }> {
   const known = kept.get(slug);
   if (!options.fresh && known && Date.now() - known.at < KEPT_MILLISECONDS) return { id: known.id, kept: true };
-  // The sockets arriving while this one reads again keep the answer they have: one read a minute, not one each.
-  if (known) known.at = Date.now();
-  const row = await db.prepare("SELECT id FROM events WHERE slug = ?").bind(slug).first<{ id: string }>();
+  const row = await renewing(known, () =>
+    db.prepare("SELECT id FROM events WHERE slug = ?").bind(slug).first<{ id: string }>(),
+  );
   if (!row) {
     kept.delete(slug);
     throw new AppError(404, "EVENT_NOT_FOUND", `Event '${slug}' not found`);
@@ -49,13 +67,11 @@ export async function assertLiveOccurrenceKnown(
   const key = `${eventId}:${occurrenceId}`;
   const found = known.get(key);
   if (found && Date.now() - found.at < KEPT_MILLISECONDS) return found.bookmark;
-  // The sockets arriving while this one reads again keep the answer they have: one read a minute, not one
-  // each. A Worker request cannot wait on another request's read, so the kept answer stands in for it.
-  if (found) found.at = Date.now();
   try {
-    await readLiveRoomSession(db, eventId, occurrenceId);
+    await renewing(found, () => readLiveRoomSession(db, eventId, occurrenceId));
   } catch (error) {
-    known.delete(key);
+    // Only an agenda that no longer holds the session ends what is kept; a failed read does not.
+    if (isAppError(error) && error.status === 404) known.delete(key);
     throw error;
   }
   const bookmark = db.getBookmark?.() ?? null;

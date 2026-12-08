@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { LIVE_ROOM_PROTOCOL, liveRoomRefusalCloseCode } from "../assets/shared/schemas/live-session-room";
-import { assertLiveOccurrenceKnown } from "../functions/_lib/services/live-session/live-event-id";
+import { assertLiveOccurrenceKnown, liveEventId } from "../functions/_lib/services/live-session/live-event-id";
 import { liveRoomSessionRecordForJoin } from "../functions/_lib/services/live-session/room-session-record";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
@@ -168,5 +168,34 @@ describe("a signed-in person joins through the room", () => {
     await expect(
       liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => lagging),
     ).rejects.toMatchObject({ code: "LIVE_SESSION_NOT_FOUND" });
+  });
+
+  it("keeps the event's id through a failed read, and reads again after the retry delay", async () => {
+    const slug = new URL(`https://app.test${f.path()}`).pathname.split("/")[4]!;
+    let reads = 0;
+    let failing = false;
+    const db = {
+      prepare: (query: string) => {
+        reads++;
+        if (failing) throw new Error("D1_ERROR: overloaded");
+        return env.DB.prepare(query);
+      },
+      batch: (statements: Parameters<typeof env.DB.batch>[0]) => env.DB.batch(statements),
+    };
+    const first = await liveEventId(db, slug, { fresh: true });
+    try {
+      vi.setSystemTime(Date.now() + 61_000);
+      failing = true;
+      await expect(liveEventId(db, slug)).rejects.toThrow("overloaded");
+      // The sockets right behind it keep the id they had, without reading a failing D1 again.
+      expect(await liveEventId(db, slug)).toEqual({ id: first.id, kept: true });
+      expect(reads).toBe(2);
+      vi.setSystemTime(Date.now() + 21_000);
+      failing = false;
+      expect(await liveEventId(db, slug)).toEqual({ id: first.id, kept: false });
+      expect(reads).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
