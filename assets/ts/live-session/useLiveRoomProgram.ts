@@ -54,12 +54,12 @@ export function useLiveRoomProgram({
     if (!keepsTrying) setSelection(null);
     setStatus("connecting");
     setError(null);
-    // Until when the server asked this page to stay away; coming back online does not cut that short.
+    // Until when the server asked this page to stay away, on the clock no time change moves; coming back online does not cut that short.
     let asked = 0;
     const again = (retryAfterMs: number | null = null) => {
       const delay = liveServerRetryDelay(attempts, retryAfterMs);
       // The whole wait holds, its jitter included: pages sent away together must not return together.
-      asked = retryAfterMs === null ? 0 : Date.now() + delay;
+      asked = retryAfterMs === null ? 0 : performance.now() + delay;
       retry = setTimeout(open, delay);
       attempts += 1;
     };
@@ -147,7 +147,7 @@ export function useLiveRoomProgram({
     open();
     const stopWaiting = retryWhenBack(() => {
       // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
-      if (stopped || socket || retry === undefined || Date.now() < asked) return;
+      if (stopped || socket || retry === undefined || performance.now() < asked) return;
       clearTimeout(retry);
       open();
     });

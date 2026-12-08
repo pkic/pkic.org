@@ -81,7 +81,7 @@ export function useLiveSocket<State>({
     let attempt = 0;
     let admitted = false;
     let reached = false;
-    // Until when the server asked this page to stay away; coming back online does not cut that short.
+    // Until when the server asked this page to stay away, on the clock no time change moves; coming back online does not cut that short.
     let asked = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watch: ReturnType<typeof watchLiveSocket> | undefined;
@@ -158,7 +158,7 @@ export function useLiveSocket<State>({
       const retryAfter = liveRoomRetryAfterFromClose(event.code, event.reason);
       const delay = liveServerRetryDelay(attempt, retryAfter);
       // The whole wait holds, its jitter included: pages sent away together must not return together.
-      asked = retryAfter === null ? 0 : Date.now() + delay;
+      asked = retryAfter === null ? 0 : performance.now() + delay;
       retry = setTimeout(open, delay);
       attempt += 1;
     }
@@ -170,7 +170,7 @@ export function useLiveSocket<State>({
     open();
     const stopWaiting = retryWhenBack(() => {
       // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
-      if (stopped || socket.current || retry === undefined || Date.now() < asked) return;
+      if (stopped || socket.current || retry === undefined || performance.now() < asked) return;
       clearTimeout(retry);
       open();
     });
