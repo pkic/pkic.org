@@ -13,14 +13,8 @@ import {
 import { getJson, postJson } from "../shared/api-client";
 import { liveRoomOpenFailure } from "./live-room-copy";
 import type { LiveSocketFactory } from "./useLiveSocket";
-import {
-  liveCloseRetryAfter,
-  liveServerRetryDelay,
-  liveWakeDelay,
-  retryWhenBack,
-  watchLiveSocket,
-  type LivePersistence,
-} from "./live-socket-retry";
+import { liveRoomRetryAfterFromClose } from "../../shared/live-room-retry-close";
+import { liveServerRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 const socketFactory: LiveSocketFactory = (url, protocols) => new WebSocket(url, protocols);
 export function liveProgramPath(slug: string, roomId: string) {
   return `/api/v1/events/${encodeURIComponent(slug)}/agenda/rooms/${encodeURIComponent(roomId)}/live/program`;
@@ -139,7 +133,7 @@ export function useLiveRoomProgram({
         }
         const fault = liveRoomFaultFromClose(event.code, event.reason);
         if (fault) setError(new Error(liveRoomOpenFailure(null, "operator", fault)));
-        again(liveCloseRetryAfter(event.code, event.reason));
+        again(liveRoomRetryAfterFromClose(event.code, event.reason));
       });
     }
     /** A socket the watch gave up on: the next attempt starts as after a close. */
@@ -155,7 +149,7 @@ export function useLiveRoomProgram({
       // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
       if (stopped || socket || retry === undefined || Date.now() < asked) return;
       clearTimeout(retry);
-      retry = setTimeout(open, liveWakeDelay());
+      open();
     });
     return () => {
       stopped = true;
