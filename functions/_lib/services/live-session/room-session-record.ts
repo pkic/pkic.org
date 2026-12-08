@@ -31,23 +31,22 @@ export function liveRoomSessionRecord(
 /**
  * The record for a join the Worker found the session for. A room that restarts keeps its stored D1 cursor,
  * which may be older than the Worker's read: a session taken off the agenda and published again could then
- * be missing in the room's reads. Such a miss is read once more from the bookmark of the Worker's read, and
- * when that read holds the session the room carries on from it, so the access read that follows sees it too.
+ * be missing in the room's reads. Such a miss is read once more from the bookmark of the Worker's read. The
+ * answer names that read's session as `from`, for this join's access read to use as well: the room cannot
+ * tell which of the two is the newer, so it keeps its own cursor for everything else.
  */
 export async function liveRoomSessionRecordForJoin<Found extends DatabaseLike>(
   room: object,
   db: DatabaseLike,
   eventId: string,
   occurrenceId: string,
-  found: { open: () => Found; keep: (session: Found) => void } | null,
-): Promise<LiveRoomSessionRecord> {
+  found: (() => Found) | null,
+): Promise<{ record: LiveRoomSessionRecord; from: Found | null }> {
   try {
-    return await liveRoomSessionRecord(room, db, eventId, occurrenceId);
+    return { record: await liveRoomSessionRecord(room, db, eventId, occurrenceId), from: null };
   } catch (error) {
     if (!found || !isAppError(error) || error.status !== 404) throw error;
-    const session = found.open();
-    const record = await readLiveRoomSession(session, eventId, occurrenceId, { people: true });
-    found.keep(session);
-    return record;
+    const from = found();
+    return { record: await readLiveRoomSession(from, eventId, occurrenceId, { people: true }), from };
   }
 }

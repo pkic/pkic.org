@@ -146,16 +146,17 @@ describe("a signed-in person joins through the room", () => {
     await expect(liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, null)).rejects.toMatchObject({
       code: "LIVE_SESSION_NOT_FOUND",
     });
-    // The room carries on from the session that found it, so the access read after it sees the session too.
-    const kept: unknown[] = [];
-    const found = { open: () => env.DB, keep: (session: unknown) => kept.push(session) };
-    const record = await liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, found);
-    expect(record.session.occurrenceId).toBe(f.occurrenceId);
-    expect(kept).toEqual([env.DB]);
-    // A session the Worker's bookmark does not hold either is refused, and the room keeps its own cursor.
+    // The join's access read then uses the session that found it; the room's own cursor is left alone.
+    const found = await liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => env.DB);
+    expect(found.record.session.occurrenceId).toBe(f.occurrenceId);
+    expect(found.from).toBe(env.DB);
+    // A read by the room's own cursor that holds the session names no other session to decide from.
+    expect(
+      (await liveRoomSessionRecordForJoin(room, env.DB, f.eventId, f.occurrenceId, () => lagging)).from,
+    ).toBeNull();
+    // A session the Worker's bookmark does not hold either is refused.
     await expect(
-      liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, { ...found, open: () => lagging }),
+      liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => lagging),
     ).rejects.toMatchObject({ code: "LIVE_SESSION_NOT_FOUND" });
-    expect(kept).toHaveLength(1);
   });
 });

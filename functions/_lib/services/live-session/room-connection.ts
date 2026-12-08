@@ -61,21 +61,17 @@ async function decideLiveOccurrenceJoin(
   parts.databaseSession.seedBookmark(join.readBookmark ?? join.sessionClaims.state);
   try {
     const { readBookmark } = join;
-    const record = await liveRoomSessionRecordForJoin(
+    const { record, from } = await liveRoomSessionRecordForJoin(
       parts.store,
       parts.databaseSession,
       join.eventId,
       join.occurrenceId,
-      readBookmark
-        ? {
-            open: () => parts.databaseSession.readingFrom(readBookmark),
-            keep: (session) => parts.databaseSession.continueFrom(session),
-          }
-        : null,
+      readBookmark ? () => parts.databaseSession.readingFrom(readBookmark) : null,
     );
     const decision = await parts.access.join(
       { eventId: join.eventId, session: { occurrenceId: join.occurrenceId } },
       { role: "attendee", userId: join.sessionClaims.sub, name: null, sessionClaims: join.sessionClaims },
+      from,
     );
     if (!decision.ok) throw decision.error;
     return {
