@@ -53,7 +53,22 @@ representatives:
     social:
       x:
       linkedin: https://www.linkedin.com/in/fegberts/
+      website: https://www.consultingexperts.nl
     description: Frank Egberts is the CEO of ConsultingExperts B.V., where he leads the company’s strategic direction, consultancy services, and Quantum Safe initiatives. He also represents ConsultingExperts within the PKI Consortium and promotes awareness and adoption of Post-Quantum Cryptography and crypto-agility programs.
+  - name: Rob Vunderink
+    role: Managing Director Quantum Safe
+    social:
+      x:
+      linkedin:
+      website: https://quantumsafeexperts.nl
+    description: Rob Vunderink is Managing Director Quantum Safe at ConsultingExperts B.V., where he leads the QuantumSafe practice that helps organizations prepare for the quantum era through Post-Quantum Cryptography and crypto-agility.
+  - name: Timo Carmiggelt
+    role: Quantum Engineer
+    social:
+      x:
+      linkedin:
+      website: https://quantumsafeexperts.nl
+    description: Timo Carmiggelt is a Quantum Engineer at ConsultingExperts B.V., working on the technical delivery of Quantum Safe engagements, including cryptographic discovery and Post-Quantum Cryptography readiness.
 # Long-form content (markdown)
 content: |
   ## About ConsultingExperts
@@ -85,3 +100,17 @@ content: |
 
   ConsultingExperts believes that people are the key to success. The organization focuses on learning, innovation, collaboration, craftsmanship, and continuous improvement. Through a
   combination of technical expertise, personal engagement, and a pragmatic approach, ConsultingExperts helps clients achieve sustainable business outcomes and technological excellence.
+
+  ## Contact
+
+  QuantumSafe by ConsultingExperts – [quantumsafeexperts.nl](https://quantumsafeexperts.nl/contact)
+
+  - **Eindhoven:** High Tech Campus 32, 5656 AE Eindhoven, the Netherlands
+  - **Rotterdam:** de Rotterdam, 41st floor, Wilhelminakade 173, 3072 AP Rotterdam, the Netherlands
+  - **Phone:** +31 40 240 5111
+  - **Email:** [info@quantumsafeexperts.com](mailto:info@quantumsafeexperts.com)
+
+  Speak with a specialist:
+
+  - Rob Vunderink, Managing Director Quantum Safe – [rob.vunderink@consultingexperts.nl](mailto:rob.vunderink@consultingexperts.nl)
+  - Timo Carmiggelt, Quantum Engineer – [timo.carmiggelt@consultingexperts.nl](mailto:timo.carmiggelt@consultingexperts.nl)
