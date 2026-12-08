@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { LIVE_ROOM_PROTOCOL, liveRoomRefusalCloseCode } from "../assets/shared/schemas/live-session-room";
+import { callApi } from "./helpers/app";
+import { createLiveRoomFixture } from "./helpers/live-session-room";
+import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
+
+const f = createLiveRoomFixture();
+beforeEach(() => f.setup());
+
+/** The reads that decide people's access: one statement on the sign-in sessions per shared read. */
+const accessReads = (queries: readonly { sql: string }[]) =>
+  queries.filter(({ sql }) => sql.includes("FROM json_each(?) requested JOIN sessions")).length;
+
+describe("a signed-in person joins through the room", () => {
+  it("decides everyone who joins together in shared reads, and each gets their own role", async () => {
+    // The first join opens the room; the rest then arrive together, as after a room restart.
+    await f.connect({ person: "operator" });
+    await installLiveRoomD1Profile(f.room(), 40);
+    const people = ["attendee", "secondAttendee", "speaker"] as const;
+    const joined = await Promise.all(people.map((person) => f.connect({ person })));
+    expect(joined.map((client) => client.received[0]?.type)).toEqual(people.map(() => "room.snapshot"));
+    expect(
+      joined.map((client) => (client.received[0]?.type === "room.snapshot" ? client.received[0].viewer.role : null)),
+    ).toEqual(["attendee", "attendee", "speaker"]);
+    const profile = await liveRoomD1Profile(f.room());
+    // One read for whoever asked first, one for everyone who asked while it ran: never one each.
+    expect(accessReads(profile.queries)).toBeLessThan(people.length);
+  });
+
+  it("reads D1 in the Worker only for the event's id, and not again for the next socket", async () => {
+    const upgrade = (budget: number) =>
+      callApi(
+        env,
+        f.path(),
+        {
+          headers: {
+            upgrade: "websocket",
+            origin: "https://app.test",
+            "sec-websocket-protocol": LIVE_ROOM_PROTOCOL,
+            authorization: `Bearer ${f.tokens.attendee}`,
+          },
+        },
+        { maxRoundTrips: budget, mode: "fail" },
+      );
+    // The fixture's slug names a new event in each test, so the first socket reads its id.
+    const first = await upgrade(2);
+    expect(first.status).toBe(101);
+    first.webSocket!.accept();
+    const second = await upgrade(0);
+    expect(second.status).toBe(101);
+    second.webSocket!.accept();
+  });
+
+  it("refuses a caller who is not signed in without reading D1 or reaching the room", async () => {
+    const response = await callApi(
+      env,
+      f.path(),
+      { headers: { upgrade: "websocket", origin: "https://app.test", "sec-websocket-protocol": LIVE_ROOM_PROTOCOL } },
+      { maxRoundTrips: 0, mode: "fail" },
+    );
+    expect(response.status).toBe(101);
+    const socket = response.webSocket!;
+    const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+      socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
+    );
+    socket.accept();
+    expect(await closed).toEqual({ code: liveRoomRefusalCloseCode(401), reason: "AUTH_REQUIRED" });
+  });
+
+  it("refuses in the room a signed-in person without access, and one whose sign-in was revoked", async () => {
+    expect(await f.refusal({ person: "outsider" })).toMatchObject({
+      code: liveRoomRefusalCloseCode(403),
+      reason: "LIVE_SESSION_ACCESS_REQUIRED",
+    });
+    await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=?")
+      .bind(new Date().toISOString(), f.users.attendee)
+      .run();
+    expect((await f.refusal({ person: "attendee" })).code).toBe(liveRoomRefusalCloseCode(401));
+  });
+
+  it("refuses a session the approved agenda does not hold", async () => {
+    expect(await f.refusal({ person: "attendee" }, crypto.randomUUID())).toMatchObject({
+      code: liveRoomRefusalCloseCode(404),
+      reason: "LIVE_SESSION_NOT_FOUND",
+    });
+  });
+});

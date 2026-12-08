@@ -1,7 +1,18 @@
 import { LIVE_ROOM_PROTOCOL } from "../../../../assets/shared/schemas/live-session-room";
 import { liveRoomPurgeAt } from "../../../../assets/shared/live-session-policy";
 import type { LiveRoomAccessLease } from "./room-access-lease";
-import { LIVE_ROOM_ADMISSION_HEADER, liveRoomAdmissionSchema } from "./room-admission";
+import {
+  LIVE_ROOM_ADMISSION_HEADER,
+  LIVE_ROOM_JOIN_HEADER,
+  LIVE_ROOM_REFUSAL_HEADER,
+  liveRoomAdmissionSchema,
+  liveRoomJoinSchema,
+  liveRoomRefusalSchema,
+  type LiveRoomAdmissionMessage,
+  type LiveRoomParticipant,
+} from "./room-admission";
+import { liveRoomSessionRecord } from "./room-session-record";
+import { AppError } from "../../errors";
 import type { LiveRoomBroadcast } from "./room-broadcast";
 import { refreshLiveCreditCopies } from "./room-credit-refresh";
 import type { LiveRoomDatabaseSession } from "./room-database-session";
@@ -37,10 +48,48 @@ export async function connectLiveOccurrence(request: Request, parts: LiveOccurre
   }
 }
 
+/** The admission of a join the Worker only verified the sign-in token of, or the refusal for it to close with. */
+type DecidedAdmission = Omit<LiveRoomAdmissionMessage, "participant"> & { participant: LiveRoomParticipant };
+
+/**
+ * A signed-in person asking to join. The room reads its session record, kept for a short while, and decides
+ * the person in the lease's shared read: no socket is opened, and nothing of the room is sent, before that.
+ */
+async function decideLiveOccurrenceJoin(
+  asked: string,
+  parts: LiveOccurrenceConnection,
+): Promise<DecidedAdmission | Response> {
+  const join = liveRoomJoinSchema.parse(JSON.parse(asked));
+  parts.databaseSession.seedBookmark(join.sessionClaims.state);
+  try {
+    const record = await liveRoomSessionRecord(parts.store, parts.databaseSession, join.eventId, join.occurrenceId);
+    const decision = await parts.access.join(
+      { eventId: join.eventId, session: { occurrenceId: join.occurrenceId } },
+      { role: "attendee", userId: join.sessionClaims.sub, name: null, sessionClaims: join.sessionClaims },
+    );
+    if (!decision.ok) throw decision.error;
+    return {
+      eventId: join.eventId,
+      session: record.session,
+      roomIds: record.roomIds,
+      participant: decision.participant,
+    };
+  } catch (error) {
+    if (!(error instanceof AppError) || error.status < 400 || error.status >= 500) throw error;
+    const refusal = liveRoomRefusalSchema.parse({ status: error.status, code: error.code, message: error.message });
+    return Response.json(refusal, { status: error.status, headers: { [LIVE_ROOM_REFUSAL_HEADER]: "1" } });
+  }
+}
+
 async function openLiveOccurrence(request: Request, parts: LiveOccurrenceConnection): Promise<Response> {
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
     return new Response("Expected a WebSocket upgrade", { status: 426 });
-  const admission = liveRoomAdmissionSchema.parse(JSON.parse(request.headers.get(LIVE_ROOM_ADMISSION_HEADER) ?? ""));
+  const asked = request.headers.get(LIVE_ROOM_JOIN_HEADER);
+  const admission =
+    asked === null
+      ? liveRoomAdmissionSchema.parse(JSON.parse(request.headers.get(LIVE_ROOM_ADMISSION_HEADER) ?? ""))
+      : await decideLiveOccurrenceJoin(asked, parts);
+  if (admission instanceof Response) return admission;
   parts.databaseSession.seedBookmark(admission.readBookmark ?? admission.participant.sessionClaims?.state);
   parts.store.saveSession(admission.eventId, admission.session, admission.roomIds);
   for (const message of refreshLiveCreditCopies(parts.store, admission.session)) await parts.broadcast.all(message);

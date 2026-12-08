@@ -77,6 +77,31 @@ export const liveRoomAdmissionSchema = z
   .strict();
 export type LiveRoomAdmissionMessage = z.infer<typeof liveRoomAdmissionSchema>;
 
+/**
+ * What the Worker tells a room about a signed-in socket it has not admitted: whose sign-in token it
+ * verified, and for which session. The room decides the rest (that the sign-in is still valid, the
+ * person's role and their access) in its own access read, shared by everyone joining at that moment.
+ */
+export const LIVE_ROOM_JOIN_HEADER = "x-pkic-live-room-join";
+export const liveRoomJoinSchema = z
+  .object({
+    eventId: z.string().min(1).max(200),
+    occurrenceId: databaseIdSchema,
+    /** Verified nonsecret claims, accepted only from the Worker through its private binding. */
+    sessionClaims: z.custom<UserSessionTokenClaims>((value) => typeof value === "object" && value !== null),
+  })
+  .strict();
+
+/** A join the room refused: the Worker closes the caller's socket with this refusal. */
+export const LIVE_ROOM_REFUSAL_HEADER = "x-pkic-live-room-refusal";
+export const liveRoomRefusalSchema = z
+  .object({
+    status: z.number().int().min(400).max(499),
+    code: z.string().min(1).max(100),
+    message: z.string().max(500),
+  })
+  .strict();
+
 /** One room per agenda occurrence of one event. */
 export function liveRoomName(eventId: string, occurrenceId: string): string {
   return `${eventId}:${occurrenceId}`;

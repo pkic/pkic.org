@@ -1,4 +1,4 @@
-import { LIVE_ROOM_ACCESS_POLICY } from "../../../../assets/shared/live-session-policy";
+import { LIVE_ROOM_ACCESS_POLICY, LIVE_ROOM_JOIN_ROUND } from "../../../../assets/shared/live-session-policy";
 import { AppError } from "../../errors";
 import type { Env } from "../../types";
 import { liveRoomAccessGrantSchema, type LiveRoomParticipant } from "./room-admission";
@@ -21,6 +21,15 @@ type Room = LiveRoomAccessScope;
 /** Everyone connected, or only the connections that have not been checked yet. */
 type ReadScope = "all" | "unchecked";
 
+/** What the room decided about someone asking to join: the participant with their lease, or the refusal. */
+export type LiveRoomJoinDecision = { ok: true; participant: LiveRoomParticipant } | { ok: false; error: AppError };
+
+interface PendingJoin {
+  viewer: LiveRoomParticipant;
+  settle(decision: LiveRoomJoinDecision): void;
+  fail(error: unknown): void;
+}
+
 const checked = (socket: WebSocket) => Boolean((socket.deserializeAttachment() as LiveRoomParticipant).accessGrant);
 
 /** Connection leases survive hibernation in socket attachments; only the alarm refreshes D1 access. */
@@ -30,6 +39,8 @@ export class LiveRoomAccessLease {
   /** When to try again after a due refresh threw: it may already have renewed the grants it read. */
   private retryAt: number | null = null;
   private readonly scopes = new Set<LiveRoomCommandRead>();
+  private readonly joining: PendingJoin[] = [];
+  private joinsRunning = false;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -81,6 +92,97 @@ export class LiveRoomAccessLease {
           : Date.now();
       }),
     );
+  }
+
+  /**
+   * Decides a signed-in person's join from D1 before their socket exists: that the sign-in is still valid,
+   * their role, and their access to this room. Everyone who asks while a read is in flight shares the next
+   * one, so a room whose pages all return together costs a few reads, not one per page. The decision
+   * carries the lease, so the socket it opens needs no second read.
+   */
+  join(room: Room, viewer: LiveRoomParticipant): Promise<LiveRoomJoinDecision> {
+    return new Promise((settle, fail) => {
+      this.joining.push({ viewer, settle, fail });
+      if (!this.joinsRunning) void this.runJoins(room);
+    });
+  }
+
+  private async runJoins(room: Room): Promise<void> {
+    this.joinsRunning = true;
+    try {
+      while (this.joining.length) {
+        const round = this.joining.splice(0, LIVE_ROOM_JOIN_ROUND);
+        try {
+          const decisions = await this.decide(
+            room,
+            round.map((join) => join.viewer),
+          );
+          round.forEach((join, index) => join.settle(decisions[index]));
+        } catch (error) {
+          for (const join of round) join.fail(error);
+        }
+      }
+    } finally {
+      this.joinsRunning = false;
+    }
+  }
+
+  private async decide(room: Room, viewers: LiveRoomParticipant[]): Promise<LiveRoomJoinDecision[]> {
+    const checkedAt = Date.now();
+    const present = this.sockets().map((socket) => (socket.deserializeAttachment() as LiveRoomParticipant).userId);
+    const joiners = viewers.map((viewer) => viewer.userId);
+    const candidates = [
+      ...new Set([...this.candidates(), ...[...present, ...joiners].filter((id): id is string => Boolean(id))]),
+    ];
+    const read = await loadLiveRoomCommandRead(
+      this.env.DB,
+      this.env.LIVE_SESSION_ROOMS,
+      room,
+      viewers,
+      viewers,
+      candidates,
+    );
+    if (checkedAt + LIVE_ROOM_ACCESS_POLICY.leaseMilliseconds <= Date.now())
+      throw new AppError(503, "LIVE_ROOM_ACCESS_EXPIRED", "Room access could not refresh in time.");
+    const newlyErased = this.absorbErasures(read);
+    const decisions = viewers.map((viewer): LiveRoomJoinDecision => {
+      const key = liveParticipantReadKey(viewer);
+      const result = read.participants.get(key);
+      if (!result)
+        return { ok: false, error: new AppError(401, "AUTH_REQUIRED", "Sign in again to join this session.") };
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        participant: {
+          ...result.participant,
+          accessGrant: {
+            key: liveParticipantReadKey(result.participant),
+            checkedAt: new Date(checkedAt).toISOString(),
+            credentialExpiresAt: new Date(result.expiresAt).toISOString(),
+            author: read.authors.get(key) ?? { affiliation: null, roles: [] },
+          },
+        },
+      };
+    });
+    for (const userId of newlyErased) await this.onErased(userId);
+    await this.onEventBlocks(candidates, read.eventBlocked ?? new Set(), checkedAt);
+    return decisions;
+  }
+
+  /** Takes a read's erasures into the room and refuses the erased in it; returns the ones new to the room. */
+  private absorbErasures(read: LiveRoomCommandRead): string[] {
+    const previous = this.erased();
+    const newlyErased = [...read.erased].filter((id) => !previous.has(id));
+    for (const userId of read.erased) this.forget(userId);
+    for (const userId of this.erased()) read.erased.add(userId);
+    for (const [key, result] of read.participants) {
+      if (result.ok && result.participant.userId && read.erased.has(result.participant.userId))
+        read.participants.set(key, {
+          ok: false,
+          error: new AppError(401, "AUTH_INVALID", "This account is no longer active."),
+        });
+    }
+    return newlyErased;
   }
 
   async admit(socket: WebSocket): Promise<void> {
@@ -186,17 +288,7 @@ export class LiveRoomAccessLease {
     );
     if (checkedAt + LIVE_ROOM_ACCESS_POLICY.leaseMilliseconds <= Date.now())
       throw new AppError(503, "LIVE_ROOM_ACCESS_EXPIRED", "Room access could not refresh in time.");
-    const previous = this.erased();
-    const newlyErased = [...read.erased].filter((id) => !previous.has(id));
-    for (const userId of read.erased) this.forget(userId);
-    for (const userId of this.erased()) read.erased.add(userId);
-    for (const [key, result] of read.participants) {
-      if (result.ok && result.participant.userId && read.erased.has(result.participant.userId))
-        read.participants.set(key, {
-          ok: false,
-          error: new AppError(401, "AUTH_INVALID", "This account is no longer active."),
-        });
-    }
+    const newlyErased = this.absorbErasures(read);
     const eligible = await runWithLiveRoomCommandRead(read, () => authorizeLiveRoomRecipients(this.env, room, sockets));
     for (const socket of eligible) {
       const participant = socket.deserializeAttachment() as LiveRoomParticipant;

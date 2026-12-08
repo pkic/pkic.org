@@ -23,6 +23,9 @@ export const LIVE_ROOM_ACCESS_POLICY = {
   retryMilliseconds: 30_000,
 } as const;
 
+/** How many people joining a room at once share one D1 read; the rest share the next. */
+export const LIVE_ROOM_JOIN_ROUND = 512;
+
 /** Coalesce live updates while reserving half of the 100 ms interaction target for delivery and rendering. */
 export const LIVE_INTERACTION_BROADCAST_MILLISECONDS = 50;
 
