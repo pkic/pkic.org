@@ -52,7 +52,8 @@ it.each([
   const output = await mkdtemp(resolve(tmpdir(), "pkic-public-media-"));
   const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    const reference = "/api/v1/members/synthetic/logo";
+    // Public read models name a logo at its current version.
+    const reference = "/api/v1/members/synthetic/logo?v=damaged.png";
     const request = {
       output,
       snapshot: { member: { name: "Synthetic member", logoUrl: reference }, memberWall: [{ logoUrl: reference }] },

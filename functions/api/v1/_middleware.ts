@@ -37,13 +37,27 @@ function isSensitiveArchitecturePath(pathname: string): boolean {
   );
 }
 
+/**
+ * A member's or listed sponsor's logo is the same public image for every caller, so the policy its handler
+ * chose holds for a signed-in caller too: without it, a signed-in browser asks for every logo again on
+ * every page. A handler that answers privately (an unlisted sponsor's logo) or with an error sets no
+ * public policy, and so keeps `no-store`.
+ */
+function keepsPublicImagePolicy(pathname: string, response: Response): boolean {
+  return (
+    /^\/api\/v1\/(?:members|sponsors)\/[^/]+\/logo$/.test(pathname) &&
+    /(?:^|,)\s*public\s*(?:,|$)/i.test(response.headers.get("cache-control") ?? "")
+  );
+}
+
 function applyResponsePolicy(request: Request, response: Response, sensitive?: boolean): void {
   const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
-  const isSensitive =
-    hasAuthenticationCredential(request) || isSensitiveArchitecturePath(pathname) || sensitive === true;
+  const markedSensitive = isSensitiveArchitecturePath(pathname) || sensitive === true;
+  const isSensitive = hasAuthenticationCredential(request) || markedSensitive;
+  const readOnly = ["GET", "HEAD"].includes(method);
 
-  if (isSensitive || !["GET", "HEAD"].includes(method)) {
+  if (!readOnly || (isSensitive && (markedSensitive || !keepsPublicImagePolicy(pathname, response)))) {
     response.headers.set("cache-control", NO_STORE_CACHE_CONTROL);
   }
 

@@ -85,8 +85,13 @@ describe("publication of non-member sponsorship logos", () => {
   it.each(["consortium", "event"])("serves selected %s assets and removes the logo once", async (type) => {
     const f = await fixture(type);
     expect((await command(f)).status).toBe(200);
-    const refs = publishedMediaReferences(await snapshot(f));
-    expect(refs).toHaveLength(type === "consortium" ? 2 : 1);
+    const published = await snapshot(f),
+      refs = publishedMediaReferences(published);
+    // The sponsor list and the wall name the logo at the same, current version.
+    expect(refs).toHaveLength(1);
+    // Only a consortium sponsor is on the wall, and its own entry carries the logo.
+    if (type === "consortium")
+      expect(published.memberWall.find((entry) => entry.key === `sponsor:${f.id}`)?.logoUrl).toBe(refs[0]);
     const keys = await resolvePublishedMediaKeys(env.DB, refs);
     expect(new Set(Object.values(keys)).size).toBe(1);
     for (const ref of refs) {

@@ -289,7 +289,16 @@ describe("publication of existing public sponsor branding", () => {
       .bind(f.organizationId)
       .first<string>("logo_r2_key");
     const path = `/api/v1/members/${f.organizationId}/logo`;
-    expect(refs).toEqual([path, versionedImagePath(path, key)!].sort());
+    // The wall names the logo at its current version too, so there is one address for it.
+    expect(refs).toEqual([versionedImagePath(path, key)!]);
+    // The wall's own entry carries it: the sponsor list alone would satisfy the references above.
+    expect(snapshot.memberWall.find((entry) => entry.key.endsWith(f.organizationId))?.logoUrl).toBe(
+      versionedImagePath(path, key),
+    );
+    // A signed-in browser keeps the versioned logo too, instead of asking for it again on every page.
+    const signedIn = await callApi(env, refs[0]!, { headers: { authorization: `Bearer ${token}` } });
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.headers.get("cache-control")).toContain("immutable");
     const keys = await resolvePublishedMediaKeys(env.DB, refs);
     expect([...new Set(Object.values(keys))]).toEqual([key]);
     expect(await env.ASSETS_BUCKET!.get(key!)).not.toBeNull();

@@ -9,6 +9,9 @@ import { JSDOM } from "jsdom";
 import { publicMediaCache } from "./public-media-cache.mjs";
 import { optimizePublicSvg } from "./optimize-public-svg.mjs";
 
+/** A member's logo address, at any version: an unusable one falls back instead of failing the build. */
+const MEMBER_LOGO_REFERENCE = /^\/api\/v1\/members\/[^/?]+\/logo(?:\?v=[^&]+)?$/;
+
 let vectorReady;
 async function vectorBytes(bytes) {
   let source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -107,7 +110,7 @@ export async function copyPublicMedia({
       try {
         bytes = await vectorBytes(original);
       } catch (cause) {
-        if (/^\/api\/v1\/members\/[^/]+\/logo$/.test(reference) && cause.name === "InvalidPublishedVector") {
+        if (MEMBER_LOGO_REFERENCE.test(reference) && cause.name === "InvalidPublishedVector") {
           missingLogo(reference);
           continue;
         }
@@ -126,7 +129,7 @@ export async function copyPublicMedia({
       await sharp(original, { limitInputPixels: 40_000_000 }).metadata();
     } catch (cause) {
       if (
-        /^\/api\/v1\/members\/[^/]+\/logo$/.test(reference) &&
+        MEMBER_LOGO_REFERENCE.test(reference) &&
         cause.message === "Input buffer contains unsupported image format"
       ) {
         missingLogo(reference);

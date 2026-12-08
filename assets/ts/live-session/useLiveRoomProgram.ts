@@ -13,7 +13,8 @@ import {
 import { getJson, postJson } from "../shared/api-client";
 import { liveRoomOpenFailure } from "./live-room-copy";
 import type { LiveSocketFactory } from "./useLiveSocket";
-import { liveRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import { liveRoomRetryAfterFromClose } from "../../shared/live-room-retry-close";
+import { liveServerRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 const socketFactory: LiveSocketFactory = (url, protocols) => new WebSocket(url, protocols);
 export function liveProgramPath(slug: string, roomId: string) {
   return `/api/v1/events/${encodeURIComponent(slug)}/agenda/rooms/${encodeURIComponent(roomId)}/live/program`;
@@ -53,8 +54,13 @@ export function useLiveRoomProgram({
     if (!keepsTrying) setSelection(null);
     setStatus("connecting");
     setError(null);
-    const again = () => {
-      retry = setTimeout(open, liveRetryDelay(attempts));
+    // Until when the server asked this page to stay away, on the clock no time change moves; coming back online does not cut that short.
+    let asked = 0;
+    const again = (retryAfterMs: number | null = null) => {
+      const delay = liveServerRetryDelay(attempts, retryAfterMs);
+      // The whole wait holds, its jitter included: pages sent away together must not return together.
+      asked = retryAfterMs === null ? 0 : performance.now() + delay;
+      retry = setTimeout(open, delay);
       attempts += 1;
     };
     function open() {
@@ -127,7 +133,7 @@ export function useLiveRoomProgram({
         }
         const fault = liveRoomFaultFromClose(event.code, event.reason);
         if (fault) setError(new Error(liveRoomOpenFailure(null, "operator", fault)));
-        again();
+        again(liveRoomRetryAfterFromClose(event.code, event.reason));
       });
     }
     /** A socket the watch gave up on: the next attempt starts as after a close. */
@@ -140,8 +146,8 @@ export function useLiveRoomProgram({
     }
     open();
     const stopWaiting = retryWhenBack(() => {
-      // Waiting out a backoff while the network was away: try now.
-      if (stopped || socket || retry === undefined) return;
+      // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
+      if (stopped || socket || retry === undefined || performance.now() < asked) return;
       clearTimeout(retry);
       open();
     });

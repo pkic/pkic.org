@@ -7,6 +7,7 @@ import {
   LIVE_ROOM_FAULT_CLOSE_CODE,
   liveRoomRefusalCloseCode,
 } from "../../assets/shared/schemas/live-session-room";
+import { LIVE_ROOM_RETRY_CLOSE_CODE } from "../../assets/shared/live-room-retry-close";
 import { LIVE_KEEP_ALIVE_MS, LIVE_SILENCE_MS, watchLiveSocket } from "../../assets/ts/live-session/live-socket-retry";
 import { useLiveRoom } from "../../assets/ts/live-session/useLiveRoom";
 import { useLiveRoomProgram } from "../../assets/ts/live-session/useLiveRoomProgram";
@@ -302,4 +303,42 @@ it("backs off while a room in trouble opens each socket only to close it", async
     await vi.advanceTimersByTimeAsync(1_000);
   });
   expect(sockets.sockets).toHaveLength(before + 1);
+});
+
+it("waits as long as the server asked before it opens the socket again", async () => {
+  vi.spyOn(Math, "random").mockReturnValue(1);
+  const sockets = fakeLiveSockets();
+  function Probe() {
+    useLiveRoom({ slug: "pqc-2026", occurrenceId: LIVE_OCCURRENCE, createSocket: sockets.factory });
+    return null;
+  }
+  host = document.body.appendChild(document.createElement("div"));
+  await act(() => render(<Probe />, host!));
+  sockets.latest().open();
+  await act(() => sockets.latest().refuse(LIVE_ROOM_RETRY_CLOSE_CODE, "20"));
+  // Twenty seconds asked, and up to half as long again so pages do not return together.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  // Coming back online does not cut the wait the server asked for short.
+  await act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(sockets.sockets).toHaveLength(1);
+  // Nor does it cut the jitter short once the seconds the server named have passed.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000);
+  });
+  await act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(sockets.sockets).toHaveLength(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4_999);
+  });
+  expect(sockets.sockets).toHaveLength(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(sockets.sockets).toHaveLength(2);
 });

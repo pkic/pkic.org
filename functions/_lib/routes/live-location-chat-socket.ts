@@ -9,7 +9,12 @@ import {
   liveLocationChatScope,
 } from "../services/live-session/location-chat-admission";
 import { liveLocationChatName } from "../services/live-session/room-admission";
-import { assertLiveSocketHandshake, failedLiveSocket, refusedLiveSocket } from "./live-socket-handshake";
+import {
+  assertLiveSocketHandshake,
+  failedLiveSocket,
+  limitLiveSocketAdmissions,
+  refusedLiveSocket,
+} from "./live-socket-handshake";
 
 const PATH = /^\/api\/v1\/events\/([^/]+)\/agenda\/rooms\/([^/]+)\/live\/chat\/?$/;
 
@@ -33,6 +38,7 @@ export async function liveLocationChatSocketRequest(request: Request, env: Env):
     if (!params.success)
       throw new AppError(404, "LIVE_LOCATION_CHAT_NOT_FOUND", "This location has no sessions on the approved agenda.");
     assertLiveSocketHandshake(request, LIVE_ROOM_PROTOCOL);
+    await limitLiveSocketAdmissions(request, env, "chat");
     const rooms = env.LIVE_SESSION_ROOMS;
     if (!rooms) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live session rooms are not available.");
     let admission;

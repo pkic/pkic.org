@@ -9,7 +9,8 @@ import {
   type LiveRoomClientMessage,
   type LiveRoomServerMessage,
 } from "../../shared/schemas/live-session-room";
-import { liveRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
+import { liveRoomRetryAfterFromClose } from "../../shared/live-room-retry-close";
+import { liveServerRetryDelay, retryWhenBack, watchLiveSocket, type LivePersistence } from "./live-socket-retry";
 
 /**
  * `connecting` before the first snapshot, `live` while the socket is open,
@@ -80,6 +81,8 @@ export function useLiveSocket<State>({
     let attempt = 0;
     let admitted = false;
     let reached = false;
+    // Until when the server asked this page to stay away, on the clock no time change moves; coming back online does not cut that short.
+    let asked = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watch: ReturnType<typeof watchLiveSocket> | undefined;
 
@@ -152,7 +155,11 @@ export function useLiveSocket<State>({
         retry = undefined;
         return;
       }
-      retry = setTimeout(open, liveRetryDelay(attempt));
+      const retryAfter = liveRoomRetryAfterFromClose(event.code, event.reason);
+      const delay = liveServerRetryDelay(attempt, retryAfter);
+      // The whole wait holds, its jitter included: pages sent away together must not return together.
+      asked = retryAfter === null ? 0 : performance.now() + delay;
+      retry = setTimeout(open, delay);
       attempt += 1;
     }
 
@@ -162,8 +169,8 @@ export function useLiveSocket<State>({
     setServerFault(null);
     open();
     const stopWaiting = retryWhenBack(() => {
-      // Waiting out a backoff while the network was away: try now.
-      if (stopped || socket.current || retry === undefined) return;
+      // Waiting out a backoff while the network was away: try now, unless the server asked to stay away longer.
+      if (stopped || socket.current || retry === undefined || performance.now() < asked) return;
       clearTimeout(retry);
       open();
     });
