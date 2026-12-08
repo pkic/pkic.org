@@ -31,6 +31,7 @@ import { affiliationOrganizationNameSql } from "../identities/affiliation-projec
 import { DEFAULT_INVITATION_REMINDERS } from "../../../../assets/shared/event-invitation-reminders";
 import { AppError } from "../../errors";
 import { logError } from "../../logging";
+import { addHours } from "../../utils/time";
 
 export async function runInviteReminders(
   db: DatabaseLike,
@@ -50,6 +51,8 @@ export async function runInviteReminders(
 }> {
   const { appBaseUrl, limit, maxInviteReminders, cutoff, now, dryRun } = params;
   const reminderIntervalDays = params.reminderIntervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays;
+  // Read beyond the send budget so a failed subject cannot occupy every slot on each run.
+  const scanLimit = limit <= 0 ? 0 : Math.max(limit, Math.min(500, Math.max(50, limit * 2)));
 
   const dueInvites = await all<DueInviteRow>(
     db,
@@ -97,7 +100,7 @@ export async function runInviteReminders(
        ))
      ORDER BY candidate_due_at ASC, id ASC
      LIMIT ?`,
-    [reminderIntervalDays, maxInviteReminders, now, now, now, maxInviteReminders, cutoff, now, now, limit],
+    [reminderIntervalDays, maxInviteReminders, now, now, now, maxInviteReminders, cutoff, now, now, scanLimit],
   );
 
   const attendeeResolutions = dueInvites.some((invite) => invite.invite_type === "attendee")
@@ -134,63 +137,87 @@ export async function runInviteReminders(
     }
   }
 
-  const preparedInvites = await Promise.all(
-    dueInvites.map(async (invite) => {
-      const event: EventRouteRow & { visibility: string } = {
-        id: invite.event_id,
-        name: invite.event_name,
-        slug: invite.event_slug,
-        base_path: invite.event_base_path,
-        starts_at: invite.event_starts_at,
-        settings_json: invite.event_settings_json,
-        visibility: invite.event_visibility,
-      };
-      const isAttendee = invite.invite_type === "attendee";
-      const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
-      const daysToExpiry = daysUntil(deadlineForUrgency);
-      const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
-      const fallbackSubject = inviteReminderSubject(event.name, reminderNumber, daysToExpiry);
-      const row = buildInviteEmailQueueRow({
-        event,
-        invite,
-        appBaseUrl,
-        source: isAttendee ? "invite_reminder" : "speaker_invite_reminder",
-        subject: fallbackSubject,
-        inviterName: formatInviterList(invitersByInviteId.get(invite.id) ?? []),
-        reminderCount: String(reminderNumber),
-        daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",
-        linkSecretFingerprint: await sha256Hex(invite.link_secret),
-      });
-      let subject = fallbackSubject;
-      if (isAttendee) {
-        try {
-          subject = renderSubject(attendeeSubjectTemplate, fallbackSubject, {
-            ...row.data,
-            _partials: attendeePartials,
-          });
-        } catch (error) {
-          if (!(error instanceof AppError) || error.code !== "EMAIL_TEMPLATE_RENDER_LIMIT_EXCEEDED") throw error;
-          logError("ATTENDEE_INVITE_REMINDER_SUBJECT_INVALID", { inviteId: invite.id, code: error.code });
-          return null;
-        }
+  const preparedInvites: Array<{
+    invite: DueInviteRow;
+    row: ReturnType<typeof buildInviteEmailQueueRow>;
+    candidate: ReminderCandidatePreview;
+  }> = [];
+  const failedInviteIds: string[] = [];
+  for (const invite of dueInvites) {
+    const event: EventRouteRow & { visibility: string } = {
+      id: invite.event_id,
+      name: invite.event_name,
+      slug: invite.event_slug,
+      base_path: invite.event_base_path,
+      starts_at: invite.event_starts_at,
+      settings_json: invite.event_settings_json,
+      visibility: invite.event_visibility,
+    };
+    const isAttendee = invite.invite_type === "attendee";
+    const deadlineForUrgency = isAttendee ? attendeeEffectiveDeadline(invite) : invite.expires_at;
+    const daysToExpiry = daysUntil(deadlineForUrgency);
+    const reminderNumber = Number(invite.reminder_count ?? 0) + 1;
+    const fallbackSubject = inviteReminderSubject(event.name, reminderNumber, daysToExpiry);
+    const row = buildInviteEmailQueueRow({
+      event,
+      invite,
+      appBaseUrl,
+      source: isAttendee ? "invite_reminder" : "speaker_invite_reminder",
+      subject: fallbackSubject,
+      inviterName: formatInviterList(invitersByInviteId.get(invite.id) ?? []),
+      reminderCount: String(reminderNumber),
+      daysUntilExpiry: daysToExpiry !== null ? String(daysToExpiry) : "",
+      linkSecretFingerprint: await sha256Hex(invite.link_secret),
+    });
+    let subject = fallbackSubject;
+    if (isAttendee) {
+      try {
+        subject = renderSubject(attendeeSubjectTemplate, fallbackSubject, {
+          ...row.data,
+          _partials: attendeePartials,
+        });
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== "EMAIL_TEMPLATE_RENDER_LIMIT_EXCEEDED") throw error;
+        failedInviteIds.push(invite.id);
+        continue;
       }
-      row.subject = subject;
-      if (isAttendee) row.data.__resolvedSubject = subject;
-      const candidate: ReminderCandidatePreview = {
-        category: isAttendee ? "attendee_invite" : "speaker_invite",
-        templateKey: isAttendee ? "attendee_invite" : "speaker_invite",
-        eventName: event.name,
-        eventSlug: event.slug,
-        recipientEmail: invite.invitee_email,
-        recipientName: [invite.invitee_first_name, invite.invitee_last_name].filter(Boolean).join(" ") || null,
-        proposalTitle: null,
-        reminderNumber,
-        dueAt: deadlineForUrgency,
-        subject,
-      };
-      return { invite, row, candidate };
-    }),
-  ).then((invites) => invites.filter((invite): invite is NonNullable<typeof invite> => invite !== null));
+    }
+    row.subject = subject;
+    if (isAttendee) row.data.__resolvedSubject = subject;
+    const candidate: ReminderCandidatePreview = {
+      category: isAttendee ? "attendee_invite" : "speaker_invite",
+      templateKey: isAttendee ? "attendee_invite" : "speaker_invite",
+      eventName: event.name,
+      eventSlug: event.slug,
+      recipientEmail: invite.invitee_email,
+      recipientName: [invite.invitee_first_name, invite.invitee_last_name].filter(Boolean).join(" ") || null,
+      proposalTitle: null,
+      reminderNumber,
+      dueAt: deadlineForUrgency,
+      subject,
+    };
+    preparedInvites.push({ invite, row, candidate });
+    if (preparedInvites.length >= limit) break;
+  }
+  // A full failed scan must not keep the same bad invites at the front forever.
+  // Give operators time to correct the subject while the next run reaches later invites.
+  const scanExhausted = dueInvites.length === scanLimit && preparedInvites.length < limit;
+  if (!dryRun && scanExhausted && failedInviteIds.length > 0) {
+    await db
+      .prepare(
+        `UPDATE invites SET reminders_paused_until = ?
+         WHERE id IN (SELECT value FROM json_each(?)) AND status = 'sent'
+           AND (reminders_paused_until IS NULL OR reminders_paused_until <= ?)`,
+      )
+      .bind(addHours(now, 1), JSON.stringify(failedInviteIds), now)
+      .run();
+  }
+  if (failedInviteIds.length > 0) {
+    logError("ATTENDEE_INVITE_REMINDER_SUBJECT_INVALID", {
+      count: failedInviteIds.length,
+      paused: !dryRun && scanExhausted,
+    });
+  }
   const attendeeInvites = preparedInvites
     .filter(({ candidate }) => candidate.category === "attendee_invite")
     .map(({ candidate }) => candidate);

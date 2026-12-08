@@ -380,6 +380,81 @@ describe("runReminderCycle", () => {
     ).toEqual([invalidId, validId].sort().map((id) => ({ id, reminder_count: id === validId ? 1 : 0 })));
   });
 
+  it("reaches a later speaker invite when the first subject fails and the send limit is one", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{firstName}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    const invalidId = crypto.randomUUID();
+    const speakerId = crypto.randomUUID();
+    await insertAttendeeInvite(invalidId, eventId, "invalid-first@example.test");
+    await db
+      .prepare("UPDATE invites SET invitee_first_name=?,last_communication_at=datetime('now','-3 days') WHERE id=?")
+      .bind("X".repeat(8_193), invalidId)
+      .run();
+    await insertAttendeeInvite(speakerId, eventId, "speaker-later@example.test", {
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    await db.prepare("UPDATE invites SET invite_type='speaker' WHERE id=?").bind(speakerId).run();
+
+    const result = await runReminderCycle(db, { ...BASE_PAYLOAD, limit: 1 });
+    expect(result.inviteRemindersQueued).toBe(1);
+    expect(result.preview.speakerInvites.map((candidate) => candidate.recipientEmail)).toEqual([
+      "speaker-later@example.test",
+    ]);
+    expect(
+      await queryAll(db, "SELECT id,reminder_count FROM invites WHERE id IN (?,?) ORDER BY id", [invalidId, speakerId]),
+    ).toEqual([invalidId, speakerId].sort().map((id) => ({ id, reminder_count: id === speakerId ? 1 : 0 })));
+  });
+
+  it("temporarily defers a full failed scan so the next run reaches later invites", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{firstName}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    const invalidIds = Array.from({ length: 50 }, () => crypto.randomUUID());
+    await db
+      .prepare(`INSERT INTO invites
+      (id,event_id,invitee_email,invitee_first_name,invite_type,link_secret,status,reminder_count,
+       last_communication_at,source_type,max_uses,used_count,created_at)
+      SELECT value,?,value||'@example.test',?,'attendee','secret-'||value,'sent',0,
+        datetime('now','-3 days'),'direct',1,0,datetime('now','-3 days')
+      FROM json_each(?)`)
+      .bind(eventId, "X".repeat(8_193), JSON.stringify(invalidIds))
+      .run();
+    const speakerId = crypto.randomUUID();
+    await insertAttendeeInvite(speakerId, eventId, "speaker-after-failures@example.test", {
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    await db.prepare("UPDATE invites SET invite_type='speaker' WHERE id=?").bind(speakerId).run();
+
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, limit: 1 })).inviteRemindersQueued).toBe(0);
+    expect(await queryAll(db, "SELECT id FROM email_outbox")).toHaveLength(0);
+    expect(
+      await db
+        .prepare("SELECT SUM(reminder_count) AS total FROM invites WHERE id IN (SELECT value FROM json_each(?))")
+        .bind(JSON.stringify(invalidIds))
+        .first("total"),
+    ).toBe(0);
+    expect(
+      await db
+        .prepare("SELECT COUNT(*) AS count FROM invites WHERE reminders_paused_until > ?")
+        .bind(new Date().toISOString())
+        .first("count"),
+    ).toBe(50);
+    const next = await runReminderCycle(db, { ...BASE_PAYLOAD, limit: 1 });
+    expect(next.preview.speakerInvites.map((candidate) => candidate.recipientEmail)).toEqual([
+      "speaker-after-failures@example.test",
+    ]);
+    expect(next.inviteRemindersQueued).toBe(1);
+  });
+
   it("resolves attendee subject partials and recipient branches before queueing", async () => {
     const greeting = await createTemplateVersion(db, {
       templateKey: "partial_greeting",
