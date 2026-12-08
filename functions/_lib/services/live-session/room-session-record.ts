@@ -1,3 +1,4 @@
+import { isAppError } from "../../errors";
 import type { DatabaseLike } from "../../types";
 import { readLiveRoomSession, type LiveRoomSessionRecord } from "./room-session";
 
@@ -25,4 +26,24 @@ export function liveRoomSessionRecord(
   };
   entry.record.then(done, done);
   return entry.record;
+}
+
+/**
+ * The record for a join the Worker found the session for. A room that restarts keeps its stored D1 cursor,
+ * which may be older than the Worker's read: a session taken off the agenda and published again could then
+ * be missing in the room's read alone. Such a miss is read once more from the bookmark of the Worker's read.
+ */
+export async function liveRoomSessionRecordForJoin(
+  room: object,
+  db: DatabaseLike,
+  eventId: string,
+  occurrenceId: string,
+  found: (() => DatabaseLike) | null,
+): Promise<LiveRoomSessionRecord> {
+  try {
+    return await liveRoomSessionRecord(room, db, eventId, occurrenceId);
+  } catch (error) {
+    if (!found || !isAppError(error) || error.status !== 404) throw error;
+    return readLiveRoomSession(found(), eventId, occurrenceId, { people: true });
+  }
 }

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { LIVE_ROOM_PROTOCOL, liveRoomRefusalCloseCode } from "../assets/shared/schemas/live-session-room";
 import { assertLiveOccurrenceKnown } from "../functions/_lib/services/live-session/live-event-id";
+import { liveRoomSessionRecordForJoin } from "../functions/_lib/services/live-session/room-session-record";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 import { installLiveRoomD1Profile, liveRoomD1Profile } from "./helpers/live-room-d1-profile";
@@ -132,5 +133,20 @@ describe("a signed-in person joins through the room", () => {
     // A later request carries only its own, possibly older, bookmark: the room must still see the session.
     expect(await assertLiveOccurrenceKnown(reading("older"), f.eventId, f.occurrenceId)).toBe("found-here");
     expect(reads).toBe(after);
+  });
+
+  it("reads a session its lagging cursor misses once more from the bookmark of the Worker's read", async () => {
+    // A replica behind the agenda's last publication: it does not hold the session yet.
+    const lagging = {
+      prepare: (query: string) =>
+        env.DB.prepare(query.replace("WHERE state.event_id=?", "WHERE 0 AND state.event_id=?")),
+      batch: (statements: Parameters<typeof env.DB.batch>[0]) => env.DB.batch(statements),
+    };
+    const room = {};
+    await expect(liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, null)).rejects.toMatchObject({
+      code: "LIVE_SESSION_NOT_FOUND",
+    });
+    const record = await liveRoomSessionRecordForJoin(room, lagging, f.eventId, f.occurrenceId, () => env.DB);
+    expect(record.session.occurrenceId).toBe(f.occurrenceId);
   });
 });
