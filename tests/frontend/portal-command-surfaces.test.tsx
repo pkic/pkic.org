@@ -16,7 +16,6 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GroupVoteDetail } from "../../assets/shared/schemas/group-votes";
-import { ConfirmDialogHost } from "../../assets/ts/components/ConfirmDialog";
 import { IconInfoCircle, IconLinkedIn, IconXTwitter } from "../../assets/ts/components/icons";
 import { GroupVoteLifecycleActions } from "../../assets/ts/member-flows/portal/sections/management/GroupVoteLifecycleActions";
 import { OperationActions } from "../../assets/ts/member-flows/portal/sections/system-operations/OperationActions";
@@ -132,8 +131,6 @@ describe("system operation commands", () => {
   const permissions = {
     reminderLimit: 25,
     canManageEmail: false,
-    canRunRetention: false,
-    canAnonymizeUsers: false,
     canWriteMembership: false,
     canApproveMembership: false,
   };
@@ -165,16 +162,6 @@ describe("system operation commands", () => {
     expect(staff.textContent).not.toContain("Reminder preview is read-only.");
   });
 
-  it("offers retention redaction only when both permissions are held", () => {
-    const partial = mount(<OperationActions {...permissions} canRunRetention reload={vi.fn(async () => undefined)} />);
-    expect(buttonNames(partial)).not.toContain("Run retention redaction");
-
-    const full = mount(
-      <OperationActions {...permissions} canRunRetention canAnonymizeUsers reload={vi.fn(async () => undefined)} />,
-    );
-    expect(buttonNames(full)).toContain("Run retention redaction");
-  });
-
   it("says which command is busy rather than only greying the bar", async () => {
     let release: (() => void) | undefined;
     vi.stubGlobal(
@@ -199,29 +186,6 @@ describe("system operation commands", () => {
     release?.();
     await settle();
     expect([...page.querySelectorAll("button")][0].getAttribute("aria-busy")).toBeNull();
-  });
-
-  it("reports a refused retention run without redacting anything", async () => {
-    const fetchMock = vi.fn(async () => json({ error: { code: "FORBIDDEN", message: "Not permitted." } }, 403));
-    vi.stubGlobal("fetch", fetchMock);
-    const page = mount(
-      <>
-        <OperationActions {...permissions} canRunRetention canAnonymizeUsers reload={vi.fn(async () => undefined)} />
-        <ConfirmDialogHost />
-      </>,
-    );
-
-    void act(() => buttonNamed(page, "Run retention redaction").click());
-    await settle();
-
-    // The dialog demands the phrase typed back before it will confirm, so a
-    // stray click cannot start an irreversible run.
-    const dialog = document.querySelector("dialog")!;
-    const confirm = [...dialog.querySelectorAll("button")].find(
-      (button) => button.textContent === "Run retention redaction",
-    )!;
-    expect(confirm.disabled).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

@@ -11,8 +11,8 @@ export async function confirmEventContactClosure(
     title: "End registration contact access now?",
     consequences: [
       "Sponsors will immediately lose access to lead downloads, and organizers will lose attendee contact access.",
-      "The event's registrations and user data will be due for removal by the daily retention job.",
-      "Increasing the period afterward cannot reopen contact access or recover removed data.",
+      "Registrations and accounts are kept.",
+      "Increasing the period afterward cannot reopen contact access.",
     ],
     confirmLabel: "End contact access",
     typedConfirmation: event.name,

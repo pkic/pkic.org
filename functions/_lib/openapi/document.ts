@@ -112,7 +112,7 @@ export const OPENAPI_TAGS: readonly { name: string; description: string }[] = [
   { name: "Email campaigns", description: "Composed campaigns and their sends." },
   { name: "Reminders", description: "Reminder cycles that queue into the outbox." },
   { name: "Scheduler", description: "Recurring jobs, their schedule, and their outcomes." },
-  { name: "Retention", description: "Data retention policy and redaction." },
+  { name: "Retention", description: "Data retention periods and reviewed removal of event evidence." },
   {
     name: "Classifiers",
     description: "Classifiers: PKIC-wide settings per kind, event additions, and trial runs.",

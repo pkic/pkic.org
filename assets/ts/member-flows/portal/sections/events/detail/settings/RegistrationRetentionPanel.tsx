@@ -1,7 +1,7 @@
 /**
- * How many days after the event ends its registration data is kept: the window in
- * which sponsors can view and download their sponsor leads, after which the
- * registrations are due for removal.
+ * How many days after the event ends its sponsors can view and download their
+ * sponsor leads and its organizers can see contact details. Cleanup of the
+ * registrations themselves is on hold.
  */
 import { useState } from "preact/hooks";
 import { formatNumber } from "../../../../../../../shared/format-number";
@@ -78,10 +78,9 @@ export function RegistrationRetentionPanel({
         <PanelBody class="pk-stack">
           <p>
             Sponsors can download their sponsor leads, and organizers can see attendee contact details, until this many
-            days after the event ends. After that, the event&rsquo;s registrations are due for removal. A longer period
-            can&rsquo;t reopen access that has already ended. Without a period or an event end date, this policy does
-            not close contact access or remove registrations. The period applies once the event has an end date. Once
-            saved, the period can be changed but cannot be removed.
+            days after the event ends. Registrations and accounts are kept: automatic removal is on hold. A longer
+            period can&rsquo;t reopen access that has already ended. Without a period or an event end date, contact
+            access stays open. Once saved, the period can be changed but cannot be removed.
           </p>
           {editing && canEdit ? (
             <fieldset class="pk-fieldset" disabled={saving || saveLock?.busy}>
@@ -105,8 +104,8 @@ export function RegistrationRetentionPanel({
             <DescriptionList
               items={[
                 {
-                  term: "Registration data kept",
-                  value: saved ? retentionPeriod(saved) : "No period set; contact access stays open",
+                  term: "Contact access",
+                  value: saved ? retentionPeriod(saved) : "No period set; access stays open",
                 },
               ]}
             />

@@ -18,20 +18,18 @@ const DEFAULT_REMINDER_LIMIT = 120;
  */
 export function ScheduledWork({
   canManageEmail,
-  canRunRetention,
-  canAnonymizeUsers,
+  canReadRetention,
   canWriteMembership,
   canApproveMembership,
 }: {
   canManageEmail: boolean;
-  canRunRetention: boolean;
-  canAnonymizeUsers: boolean;
+  canReadRetention: boolean;
   canWriteMembership: boolean;
   canApproveMembership: boolean;
 }) {
   const [reminderLimit, setReminderLimit] = useState(DEFAULT_REMINDER_LIMIT);
   const retentionActionsRef = useRef<ApiTableActions | null>(null);
-  const canRunAnything = canManageEmail || canWriteMembership || canApproveMembership || canRunRetention;
+  const canRunAnything = canManageEmail || canWriteMembership || canApproveMembership;
 
   return (
     // Its own page under Settings, so it heads itself. Each region below is
@@ -64,14 +62,12 @@ export function ScheduledWork({
       <OperationActions
         reminderLimit={reminderLimit}
         canManageEmail={canManageEmail}
-        canRunRetention={canRunRetention}
-        canAnonymizeUsers={canAnonymizeUsers}
         canWriteMembership={canWriteMembership}
         canApproveMembership={canApproveMembership}
         reload={() => retentionActionsRef.current?.reload() ?? Promise.resolve()}
       />
 
-      {canRunRetention && <RetentionDueTable actionsRef={retentionActionsRef} />}
+      {canReadRetention && <RetentionDueTable actionsRef={retentionActionsRef} />}
 
       <p class="pk-small">
         Each command runs in the domain that owns the work, and is available only to staff holding that domain&apos;s

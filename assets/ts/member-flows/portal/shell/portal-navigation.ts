@@ -375,7 +375,7 @@ const PORTAL_SECTIONS: readonly PortalSectionDef[] = [
       {
         path: "/settings/scheduled-work",
         label: "Scheduled work",
-        description: "Retention and membership work that has fallen due.",
+        description: "Reminder runs, and events whose retention period has ended.",
         access: (session) => portalHasGlobalPermission(session, "retention:read"),
       },
       {

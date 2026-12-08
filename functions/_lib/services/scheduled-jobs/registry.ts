@@ -36,7 +36,6 @@ import { stagePendingSpeakerKitEmails } from "../event-email-campaign/speaker-ki
 import { getConfig } from "../../config";
 import { runGoogleGroupsSyncPass } from "../membership/scheduled-jobs";
 import { runOnHoldReminders } from "../membership/on-hold-reminders";
-import { runRetentionJob } from "../retention";
 import { processLiveSessionErasures } from "../live-session/room-erasure";
 import { runScheduledDueWork } from "../scheduled-due-work";
 import { runSponsorshipDueWork } from "../sponsorship-scheduled-jobs";
@@ -45,12 +44,7 @@ import { runWeeklyWgChairDigest } from "../wg-chair-digest";
 import { runAutomaticMeetingInvitations } from "../event-series/automatic-invitations";
 import { issueContributorProfileAddresses } from "../people/profile-addresses";
 import { resolveAppBaseUrl } from "../../config";
-import {
-  boundedNextRunAt,
-  earliestRetentionDue,
-  earliestSponsorshipRenewalDue,
-  earliestVoteTransitionDue,
-} from "./next-due";
+import { boundedNextRunAt, earliestSponsorshipRenewalDue, earliestVoteTransitionDue } from "./next-due";
 import type { ScheduledJobDefinition } from "./types";
 import { nowIso } from "../../utils/time";
 
@@ -73,7 +67,6 @@ const RECORDING_STEP_QUERY_HEADROOM = 64;
  * job may sleep when it has computed no nearer wake; the computed wake keeps
  * them timely, so the floor no longer trades latency for cost.
  */
-const RETENTION_INTERVAL_SECONDS = 86_400;
 const SPONSORSHIP_INTERVAL_SECONDS = 86_400;
 /**
  * Votes wake at their next real deadline, so this is only the reconciliation
@@ -359,10 +352,8 @@ export const SCHEDULED_JOB_DEFINITIONS: readonly ScheduledJobDefinition[] = [
     key: "retention",
     leaseSeconds: DEFAULT_LEASE_SECONDS,
     requiredPermissions: ["retention:run", "users:anonymize"],
-    run: async ({ env }) => {
-      await runRetentionJob(env.DB);
-      return { nextRunAt: boundedNextRunAt(await earliestRetentionDue(env.DB), RETENTION_INTERVAL_SECONDS) };
-    },
+    // On hold until the retention policy is redesigned: an event's period must not clear accounts or registrations.
+    run: async () => {},
   },
 
   {

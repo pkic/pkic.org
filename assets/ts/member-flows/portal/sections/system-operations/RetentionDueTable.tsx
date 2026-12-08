@@ -49,16 +49,13 @@ export function RetentionDueTable({ actionsRef }: { actionsRef?: MutableRef<ApiT
     // own edge; the panel header leads, and the explanatory sentence follows
     // it rather than sitting above an unheaded table.
     <Panel>
-      <PanelHeader title="Due for retention redaction" />
+      <PanelHeader title="Retention period ended" />
       <PanelBody class="pk-stack pk-stack--snug">
-        <p class="pk-small">
-          Events whose configured retention window has elapsed and whose identifying registration data has not yet been
-          redacted.
-        </p>
+        <p class="pk-small">Automatic cleanup is on hold. The registrations and accounts for these events are kept.</p>
       </PanelBody>
       <ApiDataTable
         urlState="retention-due"
-        caption="Events due for retention redaction"
+        caption="Events whose retention period has ended"
         endpoint="/api/v1/retention/due"
         responseSchema={retentionDueListResponseSchema}
         resolve={(data) => data.items}
@@ -70,7 +67,7 @@ export function RetentionDueTable({ actionsRef }: { actionsRef?: MutableRef<ApiT
         actionsRef={actionsRef}
         load={loadPortalCollection}
         columns={columns}
-        empty="Nothing is due for retention redaction."
+        empty="No event's retention period has ended."
       />
     </Panel>
   );

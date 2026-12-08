@@ -144,8 +144,7 @@ export function SettingsSection({
       ) : requested === "/settings/scheduled-work" ? (
         <ScheduledWork
           canManageEmail={portalHasGlobalPermission(session, "email:manage")}
-          canRunRetention={portalHasGlobalPermission(session, "retention:run")}
-          canAnonymizeUsers={portalHasGlobalPermission(session, "users:anonymize")}
+          canReadRetention={portalHasGlobalPermission(session, "retention:read")}
           canWriteMembership={portalHasGlobalPermission(session, "membership:write")}
           canApproveMembership={portalHasGlobalPermission(session, "membership:approve")}
         />

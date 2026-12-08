@@ -35,9 +35,7 @@ export interface ScheduledJobDefinition {
    * Grants a manual trigger must hold in addition to `scheduler:manage`.
    *
    * The scheduled path runs as the platform, but a human triggering a job
-   * must not gain through the scheduler what they could not do directly —
-   * running retention would otherwise redact user data without
-   * `users:anonymize`.
+   * must not gain through the scheduler what they could not do directly.
    */
   requiredPermissions?: readonly Permission[];
   /**

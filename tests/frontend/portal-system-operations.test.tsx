@@ -94,8 +94,7 @@ describe("portal Operations scheduled-work reads", () => {
       render(
         <ScheduledWork
           canManageEmail={false}
-          canRunRetention={true}
-          canAnonymizeUsers={false}
+          canReadRetention={true}
           canWriteMembership={false}
           canApproveMembership={false}
         />,
@@ -364,8 +363,7 @@ describe("portal Operations outbox reads", () => {
 describe("portal Operations command visibility", () => {
   async function renderScheduledWork(options: {
     canManageEmail: boolean;
-    canRunRetention: boolean;
-    canAnonymizeUsers: boolean;
+    canReadRetention: boolean;
     canWriteMembership: boolean;
     canApproveMembership: boolean;
   }): Promise<void> {
@@ -396,8 +394,7 @@ describe("portal Operations command visibility", () => {
 
     await renderScheduledWork({
       canManageEmail: false,
-      canRunRetention: true,
-      canAnonymizeUsers: false,
+      canReadRetention: true,
       canWriteMembership: false,
       canApproveMembership: false,
     });
@@ -406,12 +403,10 @@ describe("portal Operations command visibility", () => {
     expect(container.textContent).not.toContain("Queue chair digest");
     expect(container.textContent).not.toContain("Run consultation batch");
     expect(container.textContent).not.toContain("Run EC review batch");
-    expect(container.textContent).not.toContain("Run retention redaction");
 
     await renderScheduledWork({
       canManageEmail: true,
-      canRunRetention: true,
-      canAnonymizeUsers: false,
+      canReadRetention: true,
       canWriteMembership: false,
       canApproveMembership: false,
     });
@@ -421,12 +416,10 @@ describe("portal Operations command visibility", () => {
     expect(container.textContent).not.toContain("Queue chair digest");
     expect(container.textContent).not.toContain("Run consultation batch");
     expect(container.textContent).not.toContain("Run EC review batch");
-    expect(container.textContent).not.toContain("Run retention redaction");
 
     await renderScheduledWork({
       canManageEmail: true,
-      canRunRetention: true,
-      canAnonymizeUsers: true,
+      canReadRetention: true,
       canWriteMembership: true,
       canApproveMembership: true,
     });
@@ -434,7 +427,7 @@ describe("portal Operations command visibility", () => {
       "Membership workflows and chair digests run through Settings → Scheduled jobs.",
     );
     expect(container.textContent).not.toContain("Run EC review batch");
-    expect(container.textContent).toContain("Run retention redaction");
+    expect(container.textContent).not.toContain("Run retention");
   });
 
   it("posts reminder preview to the canonical read-only command route", async () => {
@@ -485,8 +478,7 @@ describe("portal Operations command visibility", () => {
       render(
         <ScheduledWork
           canManageEmail={false}
-          canRunRetention={true}
-          canAnonymizeUsers={false}
+          canReadRetention={true}
           canWriteMembership={false}
           canApproveMembership={false}
         />,
@@ -525,8 +517,7 @@ describe("portal Operations command visibility", () => {
       render(
         <ScheduledWork
           canManageEmail={false}
-          canRunRetention={false}
-          canAnonymizeUsers={false}
+          canReadRetention={false}
           canWriteMembership={false}
           canApproveMembership={false}
         />,
@@ -567,13 +558,7 @@ describe("portal Operations command visibility", () => {
     document.body.append(host);
     await act(async () => {
       render(
-        <ScheduledWork
-          canManageEmail
-          canRunRetention
-          canAnonymizeUsers={false}
-          canWriteMembership={false}
-          canApproveMembership={false}
-        />,
+        <ScheduledWork canManageEmail canReadRetention canWriteMembership={false} canApproveMembership={false} />,
         host,
       );
       await Promise.resolve();

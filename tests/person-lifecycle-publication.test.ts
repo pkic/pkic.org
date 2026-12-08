@@ -4,7 +4,6 @@ import { readSitePublicationSnapshot } from "../functions/_lib/services/site-pub
 import { publishedPersonPages } from "../functions/_lib/services/site-session-history";
 import { publishedPersonProfile } from "../functions/_lib/services/site-person-profile";
 import { issueContributorProfileAddresses } from "../functions/_lib/services/people/profile-addresses";
-import { runRetentionJob } from "../functions/_lib/services/retention";
 import { anonymizeUser } from "../functions/_lib/services/user-anonymization";
 import { nowIso } from "../functions/_lib/utils/time";
 import { callApi } from "./helpers/app";
@@ -67,30 +66,6 @@ function act(userId: string, operation: string) {
     headers: { authorization: `Bearer ${staff}`, "content-type": "application/json" },
     ...(operation === "anonymize" ? {} : { body: JSON.stringify({ active: false }) }),
   });
-}
-
-async function dueRegistration(userId: string, due = true) {
-  const at = nowIso();
-  const year = due ? "2020" : "2099";
-  await env.DB.batch([
-    env.DB.prepare("UPDATE events SET starts_at=?,ends_at=? WHERE id=?").bind(
-      `${year}-01-01T00:00:00.000Z`,
-      `${year}-01-02T00:00:00.000Z`,
-      setup.eventId,
-    ),
-    env.DB.prepare("INSERT INTO retention_policies(event_id,user_retention_days,updated_at) VALUES (?,30,?)").bind(
-      setup.eventId,
-      at,
-    ),
-    env.DB.prepare(`INSERT INTO registrations(id,event_id,user_id,status,source_type,source_ref,custom_answers_json,manage_link_secret,created_at,updated_at)
-      VALUES (?,?,?,'registered','direct','Sensitive source','{"sensitive":true}','synthetic-manage',?,?)`).bind(
-      crypto.randomUUID(),
-      setup.eventId,
-      userId,
-      at,
-      at,
-    ),
-  ]);
 }
 
 describe("publication after person account lifecycle changes", () => {
@@ -171,50 +146,5 @@ describe("publication after person account lifecycle changes", () => {
     ).toBeNull();
     expect(await requests()).toEqual(beforeRequests);
     expect(await queryAll(env.DB, "SELECT id FROM audit_log WHERE action='user_anonymized'")).toEqual([]);
-  });
-
-  it.each([
-    { state: "visible", due: true },
-    { state: "blank", due: true },
-    { state: "unaddressed", due: true },
-    { state: "active_member", due: true },
-    { state: "visible", due: false },
-  ])("captures retention withdrawal only for due public people: %j", async ({ state, due }) => {
-    const person = await target(state);
-    await dueRegistration(person.userId, due);
-    const before = await profile(person.userId);
-    const beforeRequests = await requests();
-    await runRetentionJob(env.DB);
-    const changed = due && state !== "unaddressed";
-    if (changed) expect(await profile(person.userId)).toBeUndefined();
-    else expect(await profile(person.userId)).toEqual(before);
-    expect(await requests()).toHaveLength(beforeRequests.length + (changed ? 1 : 0));
-    await runRetentionJob(env.DB);
-    expect(await requests()).toHaveLength(beforeRequests.length + (changed ? 1 : 0));
-  });
-
-  it("rolls back person retention and retries after request failure", async () => {
-    const person = await target("visible");
-    await dueRegistration(person.userId);
-    const before = await profile(person.userId);
-    const beforeRequests = await requests();
-    await env.DB.prepare(
-      "CREATE TRIGGER fail_person_retention BEFORE INSERT ON site_publication_requests BEGIN SELECT RAISE(ABORT,'SYNTHETIC_PERSON_RETENTION_FAILURE'); END",
-    ).run();
-    try {
-      await expect(runRetentionJob(env.DB)).rejects.toThrow("SYNTHETIC_PERSON_RETENTION_FAILURE");
-      expect(await profile(person.userId)).toEqual(before);
-      expect(await requests()).toEqual(beforeRequests);
-      expect(
-        await env.DB.prepare("SELECT source_ref FROM registrations WHERE user_id=?")
-          .bind(person.userId)
-          .first("source_ref"),
-      ).toBe("Sensitive source");
-    } finally {
-      await env.DB.prepare("DROP TRIGGER fail_person_retention").run();
-    }
-    await runRetentionJob(env.DB);
-    expect(await profile(person.userId)).toBeUndefined();
-    expect(await requests()).toHaveLength(beforeRequests.length + 1);
   });
 });
