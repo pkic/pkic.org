@@ -2,7 +2,7 @@ import { AppError } from "../../errors";
 import { LiveRoomEngagement } from "./room-engagement";
 import { forgetLiveParticipant } from "./room-forget";
 import { LiveRoomRating } from "./room-rating";
-import { LiveRatingStore, type LiveRatingFeedbackRow } from "./room-rating-store";
+import { LiveRatingStore, type LiveRoomRatings } from "./room-rating-store";
 import { LiveRoomAnswers } from "./room-answers";
 import { LiveRoomAnswerStore } from "./room-answer-store";
 import { LiveRoomModerationStore } from "./room-moderation-store";
@@ -317,12 +317,12 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
   async endProgramSources(roomId: string, next: string | null): Promise<void> {
     closeLiveRoomProgramSources(this.ctx, roomId);
     // The session ends first, so whoever follows the studio away already knows it did.
-    await this.rating.programLeft();
+    await this.rating.programLeft(roomId);
     for (const message of this.controls.programLeft(next)) await this.broadcast.all(message);
   }
 
-  async enterProgram(): Promise<void> {
-    await this.rating.programEntered();
+  async enterProgram(roomId: string): Promise<void> {
+    await this.rating.programEntered(roomId);
     for (const message of this.controls.programEntered()) await this.broadcast.all(message);
   }
 
@@ -523,9 +523,9 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     return readLiveRoomActivity(this.sql, this.store.session()?.session.occurrenceId ?? null);
   }
 
-  /** What attendees wrote with their rating, without who they are, for the event's ratings download. */
-  async ratingFeedback(): Promise<LiveRatingFeedbackRow[]> {
-    return this.sql.holdsData() ? this.rating.feedback(this.env.DB) : [];
+  /** The session's counts and what attendees wrote, without who they are, for the event's ratings download. */
+  async ratings(): Promise<LiveRoomRatings | null> {
+    return this.sql.holdsData() ? this.rating.download(this.env.DB) : null;
   }
 
   /** Erases both chat channels, keeping the counts; false while the room is still open. */

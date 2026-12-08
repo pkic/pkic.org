@@ -1,4 +1,4 @@
-/* A rating in stars: every star a full touch target, the chosen one and those before it filled. */
+/* A rating in stars: every star a full touch target, the chosen one and those before it filled, the rest outlined. */
 
 @layer components {
   .pk-stars {
@@ -24,7 +24,7 @@
     inline-size: 2.75rem;
     block-size: 2.75rem;
     border-radius: var(--pk-radius);
-    color: var(--pk-line-strong);
+    color: var(--pk-ink-muted);
     cursor: pointer;
   }
   .pk-stars[data-size="lg"] .pk-stars__star {
@@ -34,10 +34,14 @@
   .pk-stars__star svg {
     inline-size: var(--stars-size);
     block-size: var(--stars-size);
-    fill: currentcolor;
+    fill: none;
+    stroke: currentcolor;
   }
   .pk-stars__star[data-filled] {
     color: var(--pk-star-given);
+  }
+  .pk-stars__star[data-filled] svg {
+    fill: currentcolor;
   }
   .pk-stars__star:has(:focus-visible) {
     outline: 2px solid var(--pk-focus);
@@ -52,8 +56,14 @@
     .pk-stars:enabled .pk-stars__row:hover .pk-stars__star {
       color: var(--pk-star-given);
     }
+    .pk-stars:enabled .pk-stars__row:hover svg {
+      fill: currentcolor;
+    }
     .pk-stars:enabled .pk-stars__star:hover ~ .pk-stars__star {
-      color: var(--pk-line-strong);
+      color: var(--pk-ink-muted);
+    }
+    .pk-stars:enabled .pk-stars__star:hover ~ .pk-stars__star svg {
+      fill: none;
     }
   }
   .pk-stars__ends {

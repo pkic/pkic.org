@@ -22,6 +22,12 @@ export interface LiveRatingFeedbackRow {
   answers_json: string;
 }
 
+/** What the event's ratings download reads from a room. */
+export interface LiveRoomRatings {
+  scores: NonNullable<LiveRating["results"]>["scores"];
+  feedback: LiveRatingFeedbackRow[];
+}
+
 /**
  * A session's rating in its room: each person's stars, what they wrote, the count per number of stars, and what
  * decides when it is open. The counts alone are copied to D1.
@@ -40,7 +46,7 @@ export class LiveRatingStore {
     const leftAt = saved.get("rating:leftAt");
     return {
       mode: liveRatingModeSchema.catch("scheduled").parse(saved.get("rating:mode")),
-      onProgram: saved.get("rating:onProgram") === true,
+      onProgram: this.programRooms(saved.get("rating:programRooms")).length > 0,
       leftAt: typeof leftAt === "string" ? leftAt : null,
     };
   }
@@ -49,10 +55,20 @@ export class LiveRatingStore {
     this.save("rating:mode", mode);
   }
 
-  /** The studio loaded this session, or moved on from it at `leftAt`. */
-  saveStudio(studio: { onProgram: true } | { onProgram: false; leftAt: string }): void {
-    this.save("rating:onProgram", studio.onProgram);
-    this.save("rating:leftAt", studio.onProgram ? null : studio.leftAt);
+  /** The physical rooms whose studio has this session loaded: one held in several runs until the last moves on. */
+  private programRooms(saved: unknown): string[] {
+    return Array.isArray(saved) ? (saved as string[]) : [];
+  }
+
+  /** A room's studio loaded this session, or moved on from it, at `at`. */
+  saveStudio(roomId: string, loaded: boolean, at: string): void {
+    const [row] = this.sql.rows<{ value_json: string }>(
+      "SELECT value_json FROM room_controls WHERE name = 'rating:programRooms'",
+    );
+    const others = this.programRooms(row && JSON.parse(row.value_json)).filter((id) => id !== roomId);
+    const rooms = loaded ? [...others, roomId] : others;
+    this.save("rating:programRooms", rooms);
+    this.save("rating:leftAt", rooms.length ? null : at);
   }
 
   private save(name: string, value: unknown): void {
@@ -78,8 +94,9 @@ export class LiveRatingStore {
     return new Map(rows.map((row) => [row.user_id, { score: row.score, feedbackSent: row.feedback === 1 }]));
   }
 
-  /** One rating per person: the latest stars count. */
+  /** One rating per person: the latest stars count. The same stars again change nothing. */
   give(userId: string, score: LiveRatingScore, at: string): void {
+    if (this.given(userId)?.score === score) return;
     this.sql.atomically(() => {
       this.sql.exec(
         `INSERT INTO session_ratings(user_id, score, rated_at) VALUES (?, ?, ?)
@@ -132,10 +149,7 @@ export class LiveRatingStore {
   }
 
   results(): NonNullable<LiveRating["results"]> {
-    const [{ feedback }] = this.sql.rows<{ feedback: number }>(
-      "SELECT COUNT(*) AS feedback FROM session_rating_feedback",
-    );
-    return { scores: this.tallies(), feedback };
+    return { scores: this.tallies() };
   }
 
   /** Who wrote something, so an anonymized author's words leave the room as soon as it learns of it. */

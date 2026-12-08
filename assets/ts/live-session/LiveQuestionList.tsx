@@ -119,7 +119,7 @@ export function LiveQuestionList({
 }: {
   questions: readonly LiveQuestion[];
   /** What is listed before the questions as one of them, such as the session's poll and its rating. */
-  lead?: readonly ComponentChildren[];
+  lead?: readonly { id: string; content: ComponentChildren }[];
   /** The session's credits, which name the person a question is for. */
   credits?: readonly LiveCredit[];
   compact?: boolean;
@@ -134,9 +134,9 @@ export function LiveQuestionList({
   thread?: (question: LiveQuestion) => ComponentChildren;
 }) {
   const leading = lead.length
-    ? lead.map((entry, index) => (
-        <li key={`lead-${index}`} class="pk-live-question" data-lead>
-          {entry}
+    ? lead.map(({ id, content }) => (
+        <li key={`lead-${id}`} class="pk-live-question" data-lead>
+          {content}
         </li>
       ))
     : null;

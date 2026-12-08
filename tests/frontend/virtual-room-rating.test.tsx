@@ -45,7 +45,14 @@ it("asks for the keynote's rating as the studio moves on, over the panel that fo
   });
   await vi.waitFor(() => expect(roomOn()).toBe(KEYNOTE));
   await answer("scheduled");
-  const rating = { mode: "scheduled", leftAt: null, myScore: null, feedbackSent: false, results: null } as const;
+  const rating = {
+    mode: "scheduled",
+    asked: true,
+    leftAt: null,
+    myScore: null,
+    feedbackSent: false,
+    results: null,
+  } as const;
   const keynote = rooms().at(-1)!;
   await act(async () => keynote.deliver({ type: "rating.changed", rating: { ...rating, onProgram: true } }));
   expect(document.querySelector("dialog[open]")).toBeNull();

@@ -45,6 +45,7 @@ describe("session rating", () => {
     const other = await f.connect({ person: "secondAttendee" });
     expect((await attendee.next("room.snapshot")).rating).toEqual({
       mode: "scheduled",
+      asked: true,
       onProgram: false,
       leftAt: null,
       myScore: null,
@@ -103,10 +104,22 @@ describe("session rating", () => {
 
   it("does not ask the people credited on the session, nor take a blocked person's rating", async () => {
     await f.setup(ENDING);
+    await env.DB.prepare(
+      `UPDATE event_agenda_published_occurrences SET payload_json=json_insert(payload_json,'$.speakers[#]',
+         json_set(json_extract(payload_json,'$.speakers[0]'),'$.userId',?)) WHERE occurrence_id=?`,
+    )
+      .bind(f.users.operator, f.occurrenceId)
+      .run();
     const speaker = await f.connect({ person: "speaker" });
     expect((await speaker.next("room.snapshot")).rating).toBeNull();
     speaker.send({ type: "rating.give", score: 5 });
     expect(await speaker.next("room.refused")).toMatchObject({ code: "LIVE_RATING_OWN_SESSION" });
+
+    // Operating the session does not make someone credited on it part of its audience.
+    const operator = await f.connect({ person: "operator" });
+    expect((await operator.next("room.snapshot")).rating).toMatchObject({ asked: false, results: {} });
+    operator.send({ type: "rating.give", score: 5 });
+    await operator.next("room.refused", (message) => message.code === "LIVE_RATING_OWN_SESSION");
 
     const attendee = await f.connect({ person: "attendee" });
     await runInDurableObject(f.room(), (_room, state) => {
@@ -125,12 +138,12 @@ describe("session rating", () => {
   });
 
   it("ends when the studio moves on, and runs again when the studio comes back", async () => {
-    await f.setup();
+    // Twelve minutes left: too early for the schedule, near enough for the studio.
+    await f.setup({ startOffsetMinutes: -48, durationMinutes: 60 });
     const next = await f.addSession();
     const attendee = await f.connect({ person: "attendee" });
     expect((await load(f.occurrenceId, 0)).status).toBe(200);
     await attendee.next("rating.changed", (message) => message.rating.onProgram);
-    // Minutes into an hour's session, only the studio can have ended it.
     attendee.send({ type: "rating.give", score: 5 });
     await attendee.next("room.refused", (message) => message.code === "LIVE_RATING_NOT_OPEN");
 
@@ -145,6 +158,20 @@ describe("session rating", () => {
 
     expect((await load(f.occurrenceId, 2)).status).toBe(200);
     await attendee.next("rating.changed", (message) => message.rating.onProgram && message.rating.leftAt === null);
+  });
+
+  it("runs until the last of the rooms it is held in moves on", async () => {
+    await f.setup(ENDING);
+    const attendee = await f.connect({ person: "attendee" });
+    await f.room().enterProgram("main-hall");
+    await f.room().enterProgram("overflow");
+    await f.room().endProgramSources("overflow", null);
+    await f.room().endProgramSources("main-hall", null);
+    const { rating } = await attendee.next("rating.changed", (message) => message.rating.leftAt !== null);
+    expect(rating.onProgram).toBe(false);
+    expect(
+      attendee.received.flatMap((message) => (message.type === "rating.changed" ? message.rating.onProgram : [])),
+    ).toEqual([true, true, true, false]);
   });
 
   it("gives organizers the counts and unnamed comments, and withdraws an anonymized person's", async () => {
@@ -178,16 +205,21 @@ describe("session rating", () => {
       "Physical room,Comment,,,,,,,,2,,Larger slides",
     ]);
     for (const person of ["attendee", "secondAttendee"] as const) expect(csv).not.toContain(f.users[person]);
-    const participation = await (await download("participation")).text();
-    expect(participation.split(/\r?\n/)[0]).toMatch(/,Session rated$/);
-    expect(participation).toMatch(new RegExp(`${f.users.attendee}.*,1\\r?\\n`));
+    // Naming who rated beside the unnamed comments would name a lone commenter.
+    expect(await (await download("participation")).text()).not.toContain(f.users.attendee);
 
     const anonymized = await callApi(env, `/api/v1/users/${f.users.attendee}/anonymize`, {
       method: "POST",
       headers: headers(),
     });
     expect(anonymized.status).toBe(200);
-    expect(await (await download("ratings")).text()).not.toContain("The live demo");
+    const after = await (await download("ratings")).text();
+    expect(after).not.toContain("The live demo");
+    expect(after).toContain("Physical room,Session,1,2,0,0,0,1,0,,,");
+    // The durable counts follow by themselves, not at the room's next chore.
+    expect(await runInDurableObject(f.room(), (_room, state) => state.storage.getAlarm())).toBeLessThan(
+      Date.now() + 5 * 60_000,
+    );
     expect(
       await runInDurableObject(f.room(), (_room, state) =>
         state.storage.sql.exec("SELECT user_id FROM session_ratings").toArray(),

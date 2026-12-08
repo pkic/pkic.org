@@ -27,9 +27,9 @@ interface TallyRow {
 const SCORES = [...LIVE_RATING_SCORES].reverse();
 
 /**
- * How attendees rated each session, one CSV row per session, followed by a row per comment. The counts come from
- * the durable copy in D1 and stay; the comments are read from the session's room, which erases them with the
- * rest of its live session data. A comment carries its stars and never its author.
+ * How attendees rated each session, one CSV row per session, followed by a row per comment. Both are read from the
+ * session's room; once it erased its live session data, only the counts remain, in the durable copy in D1. A
+ * comment carries its stars and never its author.
  */
 export async function exportEventLiveRatings(
   db: DatabaseLike,
@@ -69,17 +69,20 @@ export async function exportEventLiveRatings(
   for (const [occurrenceId, tallies] of sessions) {
     const { session, start_at, room } = tallies[0];
     const place = [session, start_at ?? "", room ?? ""];
-    const { ratings, average } = liveRatingSummary(tallies.map((row) => ({ score: row.score, votes: row.vote_count })));
+    const held = await namespace.getByName(liveRoomName(eventId, occurrenceId)).ratings();
+    const scores = held?.scores ?? tallies.map((row) => ({ score: row.score, votes: row.vote_count }));
+    const { ratings, average } = liveRatingSummary(scores);
+    if (!ratings) continue;
     csv.push([
       ...place,
       "Session",
       String(ratings),
       String(average ?? ""),
-      ...SCORES.map((score) => String(tallies.find((row) => row.score === score)?.vote_count ?? 0)),
+      ...SCORES.map((score) => String(scores.find((entry) => entry.score === score)?.votes ?? 0)),
       "",
       ...LIVE_RATING_FEEDBACK_FIELDS.map(() => ""),
     ]);
-    for (const comment of await namespace.getByName(liveRoomName(eventId, occurrenceId)).ratingFeedback()) {
+    for (const comment of held?.feedback ?? []) {
       const answers = JSON.parse(comment.answers_json) as Record<string, string | undefined>;
       comments += 1;
       csv.push([

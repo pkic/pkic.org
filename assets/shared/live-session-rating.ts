@@ -20,10 +20,10 @@ export const LIVE_RATING_POLICY = {
   /** …until this long after the session really ended. */
   closesAfterEndHours: 24,
   /**
-   * A session still loaded in the studio runs over: it has not ended until the studio moves on, or until this
-   * long after its scheduled end when the studio was left on it.
+   * The studio moving on ends the session only this close to its scheduled end. Earlier, the operators may be
+   * lining up the next session or have picked the wrong one; later, the studio was left on it.
    */
-  studioOverrunMinutes: 15,
+  studioEndsWithinMinutes: 15,
   feedbackMaxLength: 1000,
 } as const;
 
@@ -57,10 +57,12 @@ export interface LiveRatingTiming {
 /** When the session really ended, or will as far as is known now, as epoch milliseconds. */
 export function liveRatingEndsAt(session: { startAt: string; endAt: string }, timing: LiveRatingTiming): number {
   const scheduled = Date.parse(session.endAt);
-  if (timing.onProgram) return scheduled + LIVE_RATING_POLICY.studioOverrunMinutes * MINUTE;
-  // A studio that left before the start was rehearsing.
+  const margin = LIVE_RATING_POLICY.studioEndsWithinMinutes * MINUTE;
+  if (timing.onProgram) return scheduled + margin;
   const left = timing.leftAt ? Date.parse(timing.leftAt) : -Infinity;
-  return left >= Date.parse(session.startAt) ? left : scheduled;
+  // A studio that left before the start was rehearsing.
+  if (left < Math.max(Date.parse(session.startAt), scheduled - margin)) return scheduled;
+  return Math.min(left, scheduled + margin);
 }
 
 /**
@@ -88,7 +90,8 @@ export function liveRatingPhase(
   if (timing.mode === "off") return "off";
   const { opensAt, endsAt, closesAt } = liveRatingTimes(session, timing);
   if (now > closesAt) return "closed";
-  if (now >= endsAt) return "ended";
+  // The studio's leaving is a fact, also for a page whose clock runs behind the room's.
+  if (Math.max(now, timing.leftAt ? Date.parse(timing.leftAt) : now) >= endsAt) return "ended";
   return timing.mode === "open" || now >= opensAt ? "open" : "waiting";
 }
 

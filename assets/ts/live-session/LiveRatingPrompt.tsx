@@ -1,7 +1,7 @@
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { liveRatingPhase } from "../../shared/live-session-rating";
 import type { LiveRating, LiveRatingScore } from "../../shared/schemas/live-session-rating";
+import { liveRatingTelling } from "./live-rating-telling";
 import { LiveRatingDialog } from "./LiveRatingDialog";
 import { useLiveParticipation } from "./LiveParticipationAlert";
 import { useLiveRatingPhase, type RatedSession } from "./useLiveRating";
@@ -31,19 +31,20 @@ interface Followed {
   attended: boolean;
 }
 
-/** Whether the page went on to another session because this one was over. */
-function over({ session, rating }: Followed): boolean {
-  if (!rating || rating.mode === "off") return false;
-  // The studio had it loaded: going on means the studio did, even if the page was offline when the room said so.
-  return rating.onProgram || liveRatingPhase(Date.now(), session, rating) === "ended";
+/** The studio has the next session: it moved on from this one, though the page may not have heard it say so. */
+function movedOn(before: Followed, next: LiveRating | null): Followed {
+  if (!before.rating?.onProgram || !next?.onProgram) return before;
+  return { ...before, rating: { ...before.rating, onProgram: false, leftAt: new Date().toISOString() } };
 }
 
 /**
- * The session to ask about: the one this page was on as it ended, when its viewer has not rated it. It holds on to
- * the last session it was on, since the page has usually moved to the next one by then.
+ * The session to ask about: one this page was on, once it ended, when its viewer has not rated it. The page has
+ * often gone on to the next session by then, or goes on while the studio still runs over, so the one it left is
+ * held until it ended too.
  */
 function useEndedSession(room: LiveRoomConnection, place: string) {
   const [followed, follow] = useState<Followed | null>(null);
+  const [left, leave] = useState<Followed | null>(null);
   const last = useRef(followed);
   last.current = followed;
   const [ended, end] = useState<RatedSession | null>(null);
@@ -52,7 +53,7 @@ function useEndedSession(room: LiveRoomConnection, place: string) {
   const session = state?.session;
   const rating = state?.rating ?? null;
   const ask = ({ session, rating, attended, blocked }: Followed) => {
-    if (!attended || blocked || rating?.myScore !== null || asked.has(session.id)) return;
+    if (!attended || blocked || !rating?.asked || rating.myScore !== null || asked.has(session.id)) return;
     asked.add(session.id);
     end(session);
   };
@@ -61,51 +62,82 @@ function useEndedSession(room: LiveRoomConnection, place: string) {
     const { occurrenceId: id, title, startAt, endAt } = session;
     const before = last.current;
     const same = before?.session.id === id;
-    // The next session can be here before this page's clock reaches the end of the last one.
-    if (before && !same && before.place === place && over(before)) ask(before);
+    leave((held) => {
+      const previous = before && !same ? before : held;
+      return previous && previous.place === place && previous.session.id !== id ? movedOn(previous, rating) : null;
+    });
     follow({
       session: { id, title, startAt, endAt },
-      place,
+      // The page names the place someone goes to before that place's session is here.
+      place: same ? before.place : place,
       rating,
       blocked,
       attended: same && before.attended,
     });
   }, [session, rating, blocked, place]);
   const phase = useLiveRatingPhase(followed?.session ?? null, followed?.rating ?? null);
+  const started = followed !== null && Date.now() >= Date.parse(followed.session.startAt);
   useEffect(() => {
     if (!followed || followed.place !== place) return;
     if (phase === "ended") ask(followed);
-    else if (
-      !followed.attended &&
-      (phase === "waiting" || phase === "open") &&
-      Date.now() >= Date.parse(followed.session.startAt)
-    )
+    else if (!followed.attended && started && (phase === "waiting" || phase === "open"))
       follow({ ...followed, attended: true });
-  }, [followed, phase, place]);
-  return { session: ended, done: () => end(null) };
+  }, [followed, phase, started, place]);
+  const leftPhase = useLiveRatingPhase(left?.session ?? null, left?.rating ?? null);
+  useEffect(() => {
+    if (!left || leftPhase !== "ended") return;
+    ask(left);
+    leave(null);
+  }, [left, leftPhase]);
+  return {
+    session: ended,
+    /** The studio came back to it: it has not ended after all. */
+    resumed: ended !== null && followed?.session.id === ended.id && (phase === "waiting" || phase === "open"),
+    done: () => end(null),
+    withdraw: () => {
+      if (ended) asked.delete(ended.id);
+      end(null);
+    },
+  };
 }
 
 /**
- * The pop-up itself. It joins the rated session's room only when the person gives their stars, so a session's end
- * does not bring everyone back to a room they just left, and it stays joined until the stars have arrived.
+ * The dialog over its own connection to the rated session's room. It joins only when there is something to send, so
+ * a session's end does not bring everyone back to a room they just left, and it keeps trying until the stars arrived.
  */
-function EndedSessionDialog({
+function SessionRatingDialog({
   slug,
   session,
+  given = null,
+  resumed = false,
   location,
   createSocket,
   onDone,
+  onWithdraw,
 }: {
   slug: string;
   session: RatedSession;
+  /** The stars the person already gave, when they opened this to say more. */
+  given?: LiveRatingScore | null;
+  resumed?: boolean;
   location?: string;
   createSocket?: LiveSocketFactory;
   onDone: () => void;
+  onWithdraw?: () => void;
 }) {
-  const [free, setFree] = useState(() => !busy());
+  const telling = given !== null;
+  const [free, setFree] = useState(() => telling || !busy());
   const [closed, setClosed] = useState(false);
-  const [score, setScore] = useState<LiveRatingScore | null>(null);
-  const room = useLiveRoom({ slug, occurrenceId: session.id, enabled: score !== null, createSocket });
+  const [score, setScore] = useState<LiveRatingScore | null>(given);
+  const [tapped, setTapped] = useState(false);
+  const [barred, setBarred] = useState(false);
+  const room = useLiveRoom({
+    slug,
+    occurrenceId: session.id,
+    enabled: (telling || tapped) && !barred,
+    createSocket,
+    persistent: { onRefusal: () => setBarred(true) },
+  });
   useEffect(() => {
     if (free) return;
     const timer = setInterval(() => setFree(!busy()), FREE_CHECK_MS);
@@ -114,14 +146,17 @@ function EndedSessionDialog({
   const { send } = room;
   const live = room.status === "live";
   useEffect(() => {
-    if (live && score !== null) send({ type: "rating.give", score });
-  }, [live, score, send]);
-  const arrived = score === null || room.state?.rating?.myScore === score;
-  const refused = room.admissionRefusal !== null || Boolean(room.state?.refusal);
+    if (live && tapped && score !== null) send({ type: "rating.give", score });
+  }, [live, tapped, score, send]);
+  const arrived = !tapped || room.state?.rating?.myScore === score;
+  const refused = barred || Boolean(room.state?.refusal);
   const settled = arrived || refused;
   useEffect(() => {
     if (closed && settled) onDone();
   }, [closed, settled, onDone]);
+  useEffect(() => {
+    if (resumed && !tapped) onWithdraw?.();
+  }, [resumed, tapped, onWithdraw]);
   if (!free || closed) return null;
   return createPortal(
     // Out of the page, which may be hidden, but still in the design system.
@@ -130,21 +165,50 @@ function EndedSessionDialog({
         title={session.title}
         location={location}
         score={score}
-        onScore={setScore}
+        onScore={(next) => {
+          setScore(next);
+          setTapped(true);
+        }}
         room={room}
+        telling={telling}
         status={
-          arrived
-            ? undefined
-            : refused
-              ? (room.state?.refusal?.message ?? "This session can’t be rated now.")
-              : room.status === "offline"
-                ? "We’re reconnecting. Your rating is sent as soon as you’re back online."
-                : undefined
+          refused && !(tapped && arrived)
+            ? (room.state?.refusal?.message ?? "This session can’t be rated now.")
+            : room.status !== "offline"
+              ? undefined
+              : arrived
+                ? "We’re reconnecting."
+                : "We’re reconnecting. Your rating is sent as soon as you’re back online."
         }
         onClose={() => setClosed(true)}
       />
     </div>,
     document.body,
+  );
+}
+
+/** Shows "Tell us more" for a rating card on the page, and keeps it when the card goes. */
+export function LiveRatingTellingHost({ slug, createSocket }: { slug: string; createSocket?: LiveSocketFactory }) {
+  const [host] = useState(() => Symbol("live-rating-telling-host"));
+  useEffect(
+    () => () => {
+      if (liveRatingTelling.value?.host === host) liveRatingTelling.value = null;
+    },
+    [host],
+  );
+  const telling = liveRatingTelling.value;
+  if (!telling) return null;
+  telling.host ??= host;
+  if (telling.host !== host) return null;
+  return (
+    <SessionRatingDialog
+      key={telling.session.id}
+      slug={slug}
+      session={telling.session}
+      given={telling.score}
+      createSocket={createSocket}
+      onDone={() => (liveRatingTelling.value = null)}
+    />
   );
 }
 
@@ -166,15 +230,22 @@ export function LiveRatingPrompt({
   location?: string;
   createSocket?: LiveSocketFactory;
 }) {
-  const { session, done } = useEndedSession(room, place);
-  return session ? (
-    <EndedSessionDialog
-      key={session.id}
-      slug={slug}
-      session={session}
-      location={location}
-      createSocket={createSocket}
-      onDone={done}
-    />
-  ) : null;
+  const { session, resumed, done, withdraw } = useEndedSession(room, place);
+  return (
+    <>
+      <LiveRatingTellingHost slug={slug} createSocket={createSocket} />
+      {session ? (
+        <SessionRatingDialog
+          key={session.id}
+          slug={slug}
+          session={session}
+          resumed={resumed}
+          location={location}
+          createSocket={createSocket}
+          onDone={done}
+          onWithdraw={withdraw}
+        />
+      ) : null}
+    </>
+  );
 }

@@ -27,6 +27,7 @@ import { LiveParticipationAlert, useLiveParticipation } from "./LiveParticipatio
 import { LiveAuthorProvider } from "./LiveAuthor";
 import { LivePollCard } from "./LivePollCard";
 import { LiveRatingCard, useLiveRatingAsked } from "./LiveRatingCard";
+import { liveRatingTelling } from "./live-rating-telling";
 import { LiveRatingPrompt } from "./LiveRatingPrompt";
 import { liveRoomOpenFailure } from "./live-room-copy";
 import { currentLivePoll, orderLiveQuestions } from "./live-room-state";
@@ -323,16 +324,21 @@ export function LiveAttendeeQuestions({
             // The operator's own question comes before the one every session asks.
             ...(poll
               ? [
-                  <LivePollCard
-                    poll={poll}
-                    disabled={!live || restriction !== null}
-                    refusal={state.refusal}
-                    onVote={(answer) => room.send({ type: "poll.vote", pollId: poll.id, answer })}
-                    prompt={!asking}
-                  />,
+                  {
+                    id: "poll",
+                    content: (
+                      <LivePollCard
+                        poll={poll}
+                        disabled={!live || restriction !== null}
+                        refusal={state.refusal}
+                        onVote={(answer) => room.send({ type: "poll.vote", pollId: poll.id, answer })}
+                        prompt={!asking && !liveRatingTelling.value}
+                      />
+                    ),
+                  },
                 ]
               : []),
-            ...(rating ? [<LiveRatingCard room={room} />] : []),
+            ...(rating ? [{ id: "rating", content: <LiveRatingCard room={room} /> }] : []),
           ]}
           photos
           credits={state.session.credits}

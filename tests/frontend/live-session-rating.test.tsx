@@ -40,6 +40,7 @@ function show(content: preact.ComponentChild) {
 function rating(overrides: Partial<LiveRating> = {}): LiveRating {
   return {
     mode: "scheduled",
+    asked: true,
     onProgram: false,
     leftAt: null,
     myScore: null,
@@ -59,6 +60,20 @@ const occurrence = (suffix: number) => `50000000-0000-4000-8000-${String(suffix)
 const star = (score: number) => document.querySelector<HTMLInputElement>(`.pk-stars input[value="${score}"]`)!;
 const tap = (score: number) => act(() => star(score).click());
 const prompt = () => document.querySelector("dialog[open]");
+/** Opens the follow-up, which joins the session's room on a connection of its own. */
+async function tellMore(live: ReturnType<typeof fakeLiveSockets>, snapshot: ReturnType<typeof snapshotOf>) {
+  await act(() => button(document.body, "Tell us more").click());
+  await act(() => {
+    live.latest().open();
+    live.latest().deliver(snapshot);
+  });
+}
+const write = (words: string) =>
+  act(() => {
+    const field = prompt()!.querySelector("textarea")!;
+    field.value = words;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 /** A page's clocks wake just after the instant they wait for. */
 const wait = (minutes: number) => act(() => void vi.advanceTimersByTime(minutes * MINUTE + 500));
 
@@ -86,14 +101,10 @@ describe("among the questions", () => {
   it("takes a few words in a dialog on the same page, and says why they were refused", async () => {
     const { live } = mount({ startOffsetMinutes: -10, durationMinutes: 12 });
     connect(live, snapshotOf(occurrence(2), 2, rating({ myScore: 5 })));
-    await act(() => button(document.body, "Tell us more").click());
+    await tellMore(live, snapshotOf(occurrence(2), 2, rating({ myScore: 5 })));
     await act(() => button(document.body, "Send feedback").click());
     expect(prompt()!.textContent).toContain("Write something before sending.");
-    const field = prompt()!.querySelector("textarea")!;
-    await act(() => {
-      field.value = "The live demo";
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await write("The live demo");
     await act(() => button(document.body, "Send feedback").click());
     const sent = live.latest().messages().at(-1) as Extract<LiveRoomClientMessage, { type: "rating.feedback" }>;
     expect(sent).toMatchObject({ type: "rating.feedback", answers: { worked_well: "The live demo" } });
@@ -111,6 +122,23 @@ describe("among the questions", () => {
       live.latest().deliver({ type: "rating.changed", rating: rating({ myScore: 5, feedbackSent: true }) }),
     );
     expect(prompt()!.textContent).toContain("Thanks for your feedback");
+  });
+});
+
+describe("saying more", () => {
+  it("keeps what is being written when a poll opens and when the card goes", async () => {
+    const { live } = mount({ startOffsetMinutes: -10, durationMinutes: 12 });
+    const snapshot = snapshotOf(occurrence(3), 2, rating({ myScore: 5 }));
+    connect(live, snapshot);
+    const page = live.latest();
+    await tellMore(live, snapshot);
+    expect(document.activeElement).toBe(prompt()!.querySelector("textarea"));
+    await write("The live demo");
+    await act(() => page.deliver({ ...snapshot, polls: [livePoll()] }));
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    await act(() => page.deliver({ type: "rating.changed", rating: rating({ mode: "off" }) }));
+    expect(document.querySelector("[data-lead] .pk-stars")).toBeNull();
+    expect(prompt()!.querySelector("textarea")!.value).toBe("The live demo");
   });
 });
 
@@ -173,7 +201,7 @@ describe("as the session ends", () => {
     await tap(5);
     expect(sockets.latest().url).toContain(id);
     // Closing before the stars arrived still delivers them.
-    await act(() => button(document.body, "Not now").click());
+    await act(() => button(document.body, "Done").click());
     expect(prompt()).toBeNull();
     const rated = sockets.latest();
     await answer(snapshotOf(id, 5, rating({ leftAt: at(10) })));
@@ -183,9 +211,9 @@ describe("as the session ends", () => {
   });
 
   it.each([
-    ["at its scheduled end, before this page's clock got there", rating(), 5],
-    ["while this page was offline", rating({ onProgram: true }), 7],
-  ])("asks when the next session arrived %s", async (_when, given, minutes) => {
+    ["at its scheduled end, before this page's clock got there", rating(), 5, rating()],
+    ["while this page was offline", rating({ onProgram: true }), 7, rating({ onProgram: true })],
+  ])("asks when the next session arrived %s", async (_when, given, minutes, following) => {
     const id = crypto.randomUUID();
     const next = crypto.randomUUID();
     const { answer, move } = follow(id);
@@ -193,8 +221,85 @@ describe("as the session ends", () => {
     expect(prompt()).toBeNull();
     vi.setSystemTime(NOW + minutes * MINUTE);
     await move(next);
-    await answer(snapshotOf(next, 60, rating()));
+    await answer(snapshotOf(next, 60, following));
     expect(prompt()!.textContent).toContain("How was this session?");
+  });
+
+  it.each([
+    ["the studio loads the next one", 0, rating({ onProgram: true })],
+    ["the studio was left on it for a quarter of an hour", 10, rating()],
+  ])(
+    "lets an overrun finish on a page that already went on by the agenda, until %s",
+    async (_when, later, following) => {
+      const id = crypto.randomUUID();
+      const next = crypto.randomUUID();
+      const { sockets, answer, move } = follow(id);
+      await answer(snapshotOf(id, 5, rating({ onProgram: true })));
+      await wait(5);
+      await move(next);
+      await answer(snapshotOf(next, 60, rating()));
+      await wait(5);
+      expect(prompt()).toBeNull();
+      await answer(snapshotOf(next, 60, rating()));
+      await wait(later);
+      await act(() => sockets.latest().deliver({ type: "rating.changed", rating: following }));
+      expect(prompt()!.textContent).toContain("How was this session?");
+    },
+  );
+
+  it("asks someone who joined before the start of a session that ended early", async () => {
+    const id = occurrence(40);
+    const { sockets, answer } = follow(id);
+    const snapshot = snapshotOf(id, 30, rating({ onProgram: true }));
+    await answer({ ...snapshot, session: { ...snapshot.session, startAt: at(5) } });
+    // The silent stand-in socket is given up after a while, which must not matter here.
+    vi.setSystemTime(NOW + 5 * MINUTE);
+    await act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    vi.setSystemTime(NOW + 20 * MINUTE);
+    await act(() => sockets.latest().deliver({ type: "rating.changed", rating: rating({ leftAt: at(20) }) }));
+    expect(prompt()!.textContent).toContain("How was this session?");
+  });
+
+  it("asks a page whose clock runs behind when the studio moves on", async () => {
+    const id = occurrence(41);
+    const { sockets, answer } = follow(id);
+    await answer(snapshotOf(id, 5, rating({ onProgram: true })));
+    await act(() => sockets.latest().deliver({ type: "rating.changed", rating: rating({ leftAt: at(1) }) }));
+    expect(prompt()).not.toBeNull();
+  });
+
+  it("stays away when the studio leaves mid-session, and withdraws when it comes back near the end", async () => {
+    const id = occurrence(42);
+    const { sockets, answer } = follow(id);
+    const deliver = (given: LiveRating) =>
+      act(() => sockets.latest().deliver({ type: "rating.changed", rating: given }));
+    await answer(snapshotOf(id, 40, rating({ onProgram: true })));
+    await deliver(rating({ leftAt: at(0) }));
+    expect(prompt()).toBeNull();
+    await deliver(rating({ onProgram: true }));
+    vi.setSystemTime(NOW + 30 * MINUTE);
+    await deliver(rating({ leftAt: at(30) }));
+    expect(prompt()).not.toBeNull();
+    await deliver(rating({ onProgram: true }));
+    expect(prompt()).toBeNull();
+    vi.setSystemTime(NOW + 41 * MINUTE);
+    await deliver(rating({ leftAt: at(41) }));
+    expect(prompt()).not.toBeNull();
+  });
+
+  it("keeps trying to deliver the stars of someone who is offline", async () => {
+    const id = occurrence(43);
+    const { sockets, answer } = follow(id);
+    await answer(snapshotOf(id, 1, rating()));
+    await wait(1);
+    await tap(4);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await act(() => sockets.latest().refuse(1006, ""));
+      await wait(1);
+    }
+    expect(prompt()!.textContent).toContain("sent as soon as you’re back online");
+    await answer(snapshotOf(id, 1, rating()));
+    expect(sockets.latest().messages()).toContainEqual({ type: "rating.give", score: 4 });
   });
 
   it("opens the follow-up without sending it", async () => {
@@ -216,6 +321,7 @@ describe("as the session ends", () => {
     ["rated it already", rating({ myScore: 3 })],
     ["is in a session whose rating is off", rating({ mode: "off" })],
     ["is not asked", null],
+    ["operates the session they speak in", rating({ asked: false })],
   ])("does not ask someone who %s", async (_who, given) => {
     const id = crypto.randomUUID();
     const { answer } = follow(id);
@@ -293,7 +399,7 @@ describe("in the studio", () => {
   const scores = [1, 2, 3, 4, 5].map((score) => ({ score: score as 1, votes: score === 4 ? 3 : score === 5 ? 1 : 0 }));
 
   it("says when the rating opens and how many answered, opens it early and turns it off", async () => {
-    const { host, send } = panel(rating({ results: { scores, feedback: 0 } }));
+    const { host, send } = panel(rating({ results: { scores } }));
     const row = host.querySelector(".pk-studio-row")!;
     expect(row.textContent).toContain("Opens at 10:45");
     expect(row.textContent).toContain("4 ratings · 4.3 of 5 stars");

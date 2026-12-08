@@ -74,13 +74,18 @@ export function LiveRatingDialog({
   onClose: () => void;
 }) {
   const rating = room.state?.rating ?? null;
-  const rated = score !== null && rating?.myScore === score;
+  // Someone who came to say more rated already, also before this connection says so.
+  const rated = score !== null && (rating ? rating.myScore === score : startsTelling);
   const sent = rating?.feedbackSent ?? false;
   const [telling, setTelling] = useState(startsTelling);
   const [pending, setPending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const live = room.status === "live";
   const asking = telling && !sent;
+  // Whoever asked to say more goes on writing. Here rather than in the form, since the dialog takes the focus as it opens.
+  useEffect(() => {
+    if (asking) document.querySelector<HTMLTextAreaElement>(`#${FEEDBACK_FORM} textarea`)?.focus();
+  }, [asking]);
   const result = room.questionResult;
   useEffect(() => {
     if (!pending || result?.type !== "room.refused" || result.operationId !== pending) return;
@@ -113,7 +118,7 @@ export function LiveRatingDialog({
       footerActions={
         <>
           <Button variant={sent ? "primary" : "ghost"} onClick={onClose}>
-            {rated ? "Done" : "Not now"}
+            {score === null ? "Not now" : asking ? "Cancel" : "Done"}
           </Button>
           {/* Keyed: the tap that opens the form must not land on the button that sends it. */}
           {asking ? (
@@ -144,7 +149,9 @@ export function LiveRatingDialog({
           ends={["Poor", "Excellent"]}
         />
         {asking ? <FeedbackForm disabled={pending !== null} onSend={send} /> : null}
-        <FieldStatus id="live-rating-status">{problem ?? status ?? ""}</FieldStatus>
+        <FieldStatus id="live-rating-status">
+          {problem ?? status ?? (sent ? "Your feedback is saved." : rated && !asking ? "Your rating is saved." : "")}
+        </FieldStatus>
       </div>
     </Dialog>
   );

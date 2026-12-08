@@ -22,13 +22,15 @@ export const liveRatingTalliesSchema = z
 export const liveRatingSchema = z
   .object({
     mode: liveRatingModeSchema,
+    /** Whether this viewer rates the session; an operator credited on it only follows the counts. */
+    asked: z.boolean(),
     /** With `leftAt`, when the session really ends; see live-session-rating. */
     onProgram: z.boolean(),
     leftAt: utcInstantSchema.nullable(),
     myScore: liveRatingScoreSchema.nullable(),
     feedbackSent: z.boolean(),
     /** Operators only. */
-    results: z.object({ scores: liveRatingTalliesSchema, feedback: countSchema }).strict().nullable(),
+    results: z.object({ scores: liveRatingTalliesSchema }).strict().nullable(),
   })
   .strict();
 export type LiveRating = z.infer<typeof liveRatingSchema>;

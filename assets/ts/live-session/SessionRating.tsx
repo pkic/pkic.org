@@ -1,5 +1,6 @@
 import { LIVE_RATING_POLICY } from "../../shared/live-session-rating";
 import { LiveRatingAlone } from "./LiveRatingCard";
+import { LiveRatingTellingHost } from "./LiveRatingPrompt";
 import { useLiveRoom } from "./useLiveRoom";
 import { useLiveWindow, useMinuteClock } from "./useLiveWindow";
 import type { SessionInteractionProps } from "./SessionInteractionWindow";
@@ -7,7 +8,12 @@ import type { SessionInteractionProps } from "./SessionInteractionWindow";
 type Props = Pick<SessionInteractionProps, "slug" | "occurrenceId" | "startAt" | "endAt" | "createSocket">;
 
 function SessionRatingRoom({ slug, occurrenceId, createSocket }: Props) {
-  return <LiveRatingAlone room={useLiveRoom({ slug, occurrenceId, createSocket })} />;
+  return (
+    <>
+      <LiveRatingAlone room={useLiveRoom({ slug, occurrenceId, createSocket })} />
+      <LiveRatingTellingHost slug={slug} createSocket={createSocket} />
+    </>
+  );
 }
 
 /**

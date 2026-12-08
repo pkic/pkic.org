@@ -9,6 +9,7 @@ import { STUDIO_QUESTIONS_ROOM } from "./sections-studio-questions";
 
 const RATING: LiveRating = {
   mode: "open",
+  asked: true,
   onProgram: false,
   leftAt: null,
   myScore: null,
@@ -80,7 +81,6 @@ const OPERATOR = {
         { score: 4 as const, votes: 21 },
         { score: 5 as const, votes: 34 },
       ],
-      feedback: 9,
     },
   },
 };

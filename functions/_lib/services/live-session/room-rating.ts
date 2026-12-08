@@ -16,7 +16,7 @@ import type { LiveRoomParticipant } from "./room-admission";
 import type { LiveRoomBroadcast } from "./room-broadcast";
 import type { LiveRefusal } from "./room-controls";
 import { anonymizedLiveParticipantIds } from "./room-erasure";
-import type { LiveRatingFeedbackRow, LiveRatingGiven, LiveRatingStore } from "./room-rating-store";
+import type { LiveRatingGiven, LiveRatingStore, LiveRoomRatings } from "./room-rating-store";
 import type { LiveRoomStore } from "./room-store";
 
 type Handled = LiveRefusal | void;
@@ -30,17 +30,20 @@ const REFUSALS = {
   operatorOnly: { code: "LIVE_ROOM_OPERATOR_REQUIRED", message: "Only the session's operators can do that." },
 } satisfies Record<string, LiveRefusal>;
 
-/** The rating as one viewer may see it; null for whoever is not asked. */
+/** The people credited on a session do not rate it, also when they operate it. */
+const ownSession = (viewer: LiveRoomParticipant) => viewer.role === "speaker" || viewer.credited === true;
+
+/** The rating as one viewer may see it; null for whoever has no part in it. */
 export function projectLiveRating(
   store: LiveRatingStore,
   viewer: LiveRoomParticipant,
   given: LiveRatingGiven | null,
   results: LiveRating["results"],
 ): LiveRating | null {
-  // The people credited on a session do not rate it.
   if (viewer.role === "overlay" || viewer.role === "speaker") return null;
   return {
     ...store.timing(),
+    asked: !ownSession(viewer),
     myScore: given?.score ?? null,
     feedbackSent: given?.feedbackSent ?? false,
     results: viewer.role === "operator" ? results : null,
@@ -74,7 +77,7 @@ export class LiveRoomRating {
   ): Promise<Handled> {
     if (message.type === "rating.mode")
       return viewer.role === "operator" ? this.setMode(actor, message.mode) : REFUSALS.operatorOnly;
-    if (viewer.role === "speaker") return REFUSALS.ownSession;
+    if (ownSession(viewer)) return REFUSALS.ownSession;
     if (!liveRatingTakesScores(liveRatingPhase(Date.now(), session, this.store.timing()))) return REFUSALS.notOpen;
     return message.type === "rating.give"
       ? this.give(actor.userId, message.score, socket)
@@ -128,15 +131,15 @@ export class LiveRoomRating {
     await this.changed();
   }
 
-  /** The studio loaded this session: it runs until the studio moves on. */
-  async programEntered(): Promise<void> {
-    this.store.saveStudio({ onProgram: true });
+  /** A room's studio loaded this session: it runs until the studio moves on. */
+  async programEntered(roomId: string): Promise<void> {
+    this.store.saveStudio(roomId, true, nowIso());
     await this.send();
   }
 
-  /** The studio moved on from this session, which ends it. */
-  async programLeft(): Promise<void> {
-    this.store.saveStudio({ onProgram: false, leftAt: nowIso() });
+  /** A room's studio moved on from this session, which ends it near its scheduled end. */
+  async programLeft(roomId: string): Promise<void> {
+    this.store.saveStudio(roomId, false, nowIso());
     await this.send();
   }
 
@@ -146,11 +149,15 @@ export class LiveRoomRating {
     if (this.store.forget(userId)) await this.send(this.ctx.getWebSockets("operator"));
   }
 
-  /** What attendees wrote, for the event's ratings download; anonymized people's words leave the room first. */
-  async feedback(db: DatabaseLike): Promise<LiveRatingFeedbackRow[]> {
-    for (const userId of await anonymizedLiveParticipantIds(db, this.store.feedbackAuthors()))
-      await this.forget(userId);
-    return this.store.feedback();
+  /**
+   * The counts and what attendees wrote, for the event's ratings download. Anonymized people's words and stars
+   * leave the room first, and the durable counts after it.
+   */
+  async download(db: DatabaseLike): Promise<LiveRoomRatings> {
+    const erased = await anonymizedLiveParticipantIds(db, this.store.feedbackAuthors());
+    for (const userId of erased) await this.forget(userId);
+    if (erased.length) await this.changed();
+    return { scores: this.store.results().scores, feedback: this.store.feedback() };
   }
 
   /** Each viewer receives the rating as they may see it; people who gave the same share one payload. */
@@ -163,7 +170,7 @@ export class LiveRoomRating {
         const rating = projectLiveRating(this.store, viewer, of(viewer), results);
         return rating ? { type: "rating.changed", rating } : null;
       },
-      (viewer) => `${viewer.role}:${JSON.stringify(of(viewer))}`,
+      (viewer) => `${viewer.role}:${ownSession(viewer)}:${JSON.stringify(of(viewer))}`,
       only,
     );
   }
