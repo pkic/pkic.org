@@ -17,6 +17,13 @@ Each entry is the full anatomy of a control. The gallery id renders it (`pnpm ga
 - Feedback: none on an ordinary press; the reaction floats on the outputs an operator turned reactions on for. At the room's allowance the bar stops sending and says so in a quiet status line beside it, never an alert or toast, until the window passes. Shown only while the session's room takes reactions.
 - Keyboard: one tab stop; Left/Right wrap, Home/End; Enter/Space send.
 
+## Star rating (`session-rating`)
+
+- Use: `assets/ts/ui/StarRating.tsx`. A session's rating is `LiveRatingCard` among its questions and `LiveRatingDialog` as it ends (`assets/ts/live-session`).
+- Shape: five stars in a row, filled up to the chosen one, as one radio group with a 44px target per star. `large` with the ends named ("Poor", "Excellent") where it is the only thing asked. Reference: app stores, Google Maps, Airbnb.
+- Feedback: a tap is the whole answer and sends at once; the stars stay to be changed. A follow-up question is optional, in the same place, after the stars.
+- Keyboard: one tab stop; arrow keys choose.
+
 ## Layout picker (`content-layout`)
 
 - Use: `ContentLayoutPicker` in the Markdown editor, with `LayoutSizeGrid` for card/grid/table dimensions. Reference: the insertion palettes in Word and Google Docs.

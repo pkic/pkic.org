@@ -14,7 +14,14 @@ import { liveLocationChatName, liveRoomName } from "./room-admission";
 import type { LiveRoomActivityRow } from "./room-participant-activity";
 
 type Counts = Omit<LiveRoomActivityRow, "occurrence_id" | "user_id">;
-const COUNTS: (keyof Counts)[] = ["chat_messages", "chat_reactions", "questions", "question_votes", "poll_answers"];
+const COUNTS: (keyof Counts)[] = [
+  "chat_messages",
+  "chat_reactions",
+  "questions",
+  "question_votes",
+  "poll_answers",
+  "session_ratings",
+];
 
 interface Person {
   id: string;
@@ -179,6 +186,7 @@ export async function exportEventLiveParticipation(
     "Questions",
     "Question votes",
     "Poll answers",
+    "Session rated",
   ]);
   for (const { day, room, session, start, person, registration, row } of rows)
     csv.push([

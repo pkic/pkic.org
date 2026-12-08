@@ -1,0 +1,29 @@
+/* A session's rating: its card among the questions, and the dialog that asks for it. */
+
+@layer components {
+  .pk-live-rating__mark {
+    color: var(--pk-star-given);
+    cursor: default;
+  }
+  .pk-live-rating__mark svg {
+    fill: currentcolor;
+  }
+  .pk-live-rating__answer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--pk-1) var(--pk-3);
+  }
+  /* The stars start under the words, so their touch targets do not push the card apart. */
+  .pk-live-rating__stars {
+    margin-inline-start: calc(-1 * var(--pk-2));
+  }
+  .pk-live-rating-dialog {
+    display: grid;
+    gap: var(--pk-3);
+  }
+  .pk-live-rating-dialog > .pk-stars {
+    justify-self: center;
+  }
+}

@@ -10,6 +10,8 @@ export interface LiveRoomActivityRow {
   questions: number;
   question_votes: number;
   poll_answers: number;
+  /** 1 when they rated the session, whatever stars they gave. */
+  session_ratings: number;
 }
 
 /**
@@ -19,9 +21,9 @@ export interface LiveRoomActivityRow {
  * room checks it still holds data first, so a read never recreates its tables.
  */
 export function readLiveRoomActivity(sql: LiveRoomSql, occurrenceId: string | null): LiveRoomActivityRow[] {
-  return sql.rows<LiveRoomActivityRow>(
+  const activity = sql.rows<LiveRoomActivityRow>(
     `SELECT occurrence_id, user_id, SUM(chat) AS chat_messages, SUM(reaction) AS chat_reactions,
-       SUM(question) AS questions, SUM(vote) AS question_votes, SUM(ballot) AS poll_answers
+       SUM(question) AS questions, SUM(vote) AS question_votes, SUM(ballot) AS poll_answers, 0 AS session_ratings
      FROM (
        SELECT COALESCE(s.occurrence_id, ?) AS occurrence_id, c.author_user_id AS user_id, 1 AS chat, 0 AS reaction, 0 AS question, 0 AS vote, 0 AS ballot
          FROM room_chat c LEFT JOIN room_chat_sessions s ON s.message_id = c.id
@@ -34,6 +36,14 @@ export function readLiveRoomActivity(sql: LiveRoomSql, occurrenceId: string | nu
      GROUP BY occurrence_id, user_id`,
     ...Array<string | null>(5).fill(occurrenceId),
   );
+  // Read apart: the room's SQLite refuses a longer UNION.
+  const ratings = sql.rows<LiveRoomActivityRow>(
+    `SELECT ? AS occurrence_id, user_id, 0 AS chat_messages, 0 AS chat_reactions, 0 AS questions, 0 AS question_votes,
+       0 AS poll_answers, 1 AS session_ratings
+     FROM session_ratings`,
+    occurrenceId,
+  );
+  return [...activity, ...ratings];
 }
 
 /** Every place a person leaves something that forgetting them removes, their photo, limits and blocks included. */
@@ -53,6 +63,8 @@ const PEOPLE = [
   ["question_answers", "author_user_id"],
   ["question_answer_votes", "user_id"],
   ["session_poll_ballots", "user_id"],
+  ["session_ratings", "user_id"],
+  ["session_rating_feedback", "user_id"],
   ["room_participation_blocks", "user_id"],
   ["room_event_blocks", "user_id"],
 ] as const;

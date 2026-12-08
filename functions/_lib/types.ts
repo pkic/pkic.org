@@ -61,6 +61,8 @@ export interface LiveSessionRoomRpc extends Rpc.DurableObjectBranded {
   chatArchive(): Promise<LiveChatArchiveRow[]>;
   /** Who took part in the room, per session and person, as counts, for the event's participation download. */
   participantActivity(): Promise<import("./services/live-session/room-participant-activity").LiveRoomActivityRow[]>;
+  /** What attendees wrote with their rating, without who they are, for the event's ratings download. */
+  ratingFeedback(): Promise<import("./services/live-session/room-rating-store").LiveRatingFeedbackRow[]>;
   /** Erases the room's chat once its session has closed; false while it is still open. */
   eraseChat(): Promise<boolean>;
   /** The studio loaded another session in the physical room, or none: attendees follow it there. */

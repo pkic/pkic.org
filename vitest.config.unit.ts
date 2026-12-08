@@ -57,6 +57,7 @@ export const NODE_UNIT_TEST_FILES = [
   "tests/live-scenes-changed.test.ts",
   "tests/live-session-poll-field.test.ts",
   "tests/live-session-prepared-question-policy.test.ts",
+  "tests/live-session-rating-policy.test.ts",
   "tests/form-submission-window.test.ts",
   "tests/gravatar-download.test.ts",
   "tests/image-upload.test.ts",

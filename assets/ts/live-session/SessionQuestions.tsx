@@ -26,6 +26,8 @@ import { LiveQuestionList, LiveQuestionTransitions } from "./LiveQuestionList";
 import { LiveParticipationAlert, useLiveParticipation } from "./LiveParticipationAlert";
 import { LiveAuthorProvider } from "./LiveAuthor";
 import { LivePollCard } from "./LivePollCard";
+import { LiveRatingCard, useLiveRatingAsked } from "./LiveRatingCard";
+import { LiveRatingPrompt } from "./LiveRatingPrompt";
 import { liveRoomOpenFailure } from "./live-room-copy";
 import { currentLivePoll, orderLiveQuestions } from "./live-room-state";
 import { useLiveQuestionThread } from "./useLiveQuestionThread";
@@ -209,7 +211,12 @@ function SessionQuestionsRoom({
   createSocket?: LiveSocketFactory;
 }) {
   const room = useLiveRoom({ slug, occurrenceId, createSocket });
-  return <LiveAttendeeQuestions room={room} occurrenceId={occurrenceId} />;
+  return (
+    <>
+      <LiveAttendeeQuestions room={room} occurrenceId={occurrenceId} />
+      <LiveRatingPrompt slug={slug} room={room} createSocket={createSocket} />
+    </>
+  );
 }
 
 /**
@@ -246,6 +253,7 @@ export function LiveAttendeeQuestions({
   const state = room.state;
   const live = room.status === "live";
   const restriction = useLiveParticipation(state?.viewer.participation);
+  const rating = useLiveRatingAsked(room);
   if (!state)
     return (
       <div class="pk-stack pk-stack--snug">
@@ -311,17 +319,21 @@ export function LiveAttendeeQuestions({
       </p>
       <LiveAuthorProvider authors={state.authors} send={room.send}>
         <LiveQuestionList
-          lead={
-            poll ? (
-              <LivePollCard
-                poll={poll}
-                disabled={!live || restriction !== null}
-                refusal={state.refusal}
-                onVote={(answer) => room.send({ type: "poll.vote", pollId: poll.id, answer })}
-                prompt={!asking}
-              />
-            ) : undefined
-          }
+          lead={[
+            // The operator's own question comes before the one every session asks.
+            ...(poll
+              ? [
+                  <LivePollCard
+                    poll={poll}
+                    disabled={!live || restriction !== null}
+                    refusal={state.refusal}
+                    onVote={(answer) => room.send({ type: "poll.vote", pollId: poll.id, answer })}
+                    prompt={!asking}
+                  />,
+                ]
+              : []),
+            ...(rating ? [<LiveRatingCard room={room} />] : []),
+          ]}
           photos
           credits={state.session.credits}
           questions={orderLiveQuestions(state.questions, order)}

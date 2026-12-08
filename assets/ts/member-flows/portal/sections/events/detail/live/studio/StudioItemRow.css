@@ -30,9 +30,11 @@
     color: var(--pk-ink);
     font: inherit;
     text-align: start;
+  }
+  button.pk-studio-row__open {
     cursor: pointer;
   }
-  .pk-studio-row__open:hover {
+  button.pk-studio-row__open:hover {
     background: var(--pk-surface-sunk);
   }
   .pk-studio-row__text {

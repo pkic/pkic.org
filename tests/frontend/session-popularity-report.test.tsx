@@ -37,6 +37,8 @@ const payload = sessionPopularityReportResponseSchema.parse({
       questions: 4,
       questionVotes: 31,
       pollAnswers: 87,
+      ratings: 62,
+      averageRating: 4.4,
     },
   ],
   page: { limit: 50, offset: 0, total: 1, hasMore: false },
@@ -81,6 +83,8 @@ it("shows each session's interactions from the server, most reactions first, and
   expect(cell("Questions")).toContain("4");
   expect(cell("Question votes")).toContain("31");
   expect(cell("Poll answers")).toContain("87");
+  expect(cell("Rating")).toContain("4.4 of 5");
+  expect(cell("Rating")).toContain("from 62 ratings");
   expect(cell("Session")).toContain("Scheduled:");
   const heads = [...host.querySelectorAll("thead th")].map((cell) => cell.textContent);
   expect(heads.join(" ")).not.toContain("Applause");
@@ -114,6 +118,8 @@ it("explains when no session has any interaction yet", async () => {
   });
   await vi.waitFor(async () => {
     await settle();
-    expect(host?.textContent).toContain("No session has reactions, chat messages, questions, or poll answers yet.");
+    expect(host?.textContent).toContain(
+      "No session has reactions, ratings, chat messages, questions, or poll answers yet.",
+    );
   });
 });

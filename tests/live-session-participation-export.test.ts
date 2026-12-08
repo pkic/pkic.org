@@ -79,6 +79,7 @@ describe("summing live room activity", () => {
     questions: 0,
     question_votes: 0,
     poll_answers: 0,
+    session_ratings: 0,
   });
 
   it("keeps one person's chat between sessions apart per day, and sums a session across rooms", () => {
