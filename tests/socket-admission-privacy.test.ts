@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SCREEN_MONITOR_PROTOCOL } from "../assets/shared/schemas/event-screen-monitor";
 import { LIVE_PROGRAM_PROTOCOL } from "../assets/shared/schemas/live-room-program";
 import { LIVE_ROOM_PROTOCOL } from "../assets/shared/schemas/live-session-room";
-import { SOCKET_ADMISSION_TICKET_HEADER, type SocketAdmissionRpc } from "../functions/_lib/socket-admission";
+import { SOCKET_ADMISSION_TICKET_HEADER } from "../functions/_lib/socket-admission";
 import { signScreenSessionToken } from "../functions/_lib/auth/screen-session";
-import type { Env } from "../functions/_lib/types";
+import type { Env, SocketAdmissionRpc } from "../functions/_lib/types";
 import { callApi } from "./helpers/app";
 import { createLiveRoomFixture } from "./helpers/live-session-room";
 
@@ -117,5 +117,16 @@ describe("what Workers Logs can record of a socket's admission", () => {
     await expect(
       f.room().fetch(new Request("https://live-session-room/connect", { headers: { upgrade: "websocket" } })),
     ).rejects.toThrow("no current admission");
+  });
+
+  it("refuses a ticket after 30 seconds", async () => {
+    const ticket = await f.room().holdSocketAdmission("{}");
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 30_000);
+    onTestFinished(() => clock.mockRestore());
+    const headers = { upgrade: "websocket", [SOCKET_ADMISSION_TICKET_HEADER]: ticket };
+    await expect(f.room().fetch(new Request("https://live-session-room/connect", { headers }))).rejects.toThrow(
+      "no current admission",
+    );
   });
 });

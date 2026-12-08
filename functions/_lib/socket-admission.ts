@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import type { Env } from "./types";
+import type { Env, SocketAdmissionRpc } from "./types";
 
 /**
  * Hands an admitted socket from the Worker to a Durable Object. Workers Logs
@@ -7,18 +7,15 @@ import type { Env } from "./types";
  * method name of an RPC call. The admission names a person, so it travels
  * over RPC, and the upgrade request carries only a random ticket for it.
  */
+
+/** Keep "token" in the name: Cloudflare redacts the values of such headers in its tail events. */
 export const SOCKET_ADMISSION_TICKET_HEADER = "x-pkic-admission-token";
 /** The upgrade follows the admission at once; a ticket the Worker never used is dropped after this. */
 const TICKET_LIFETIME_MS = 30_000;
 
-export interface SocketAdmissionRpc extends Rpc.DurableObjectBranded {
-  /** Holds the serialized admission of one socket and returns the single-use ticket that opens it. */
-  holdSocketAdmission(admission: string): Promise<string>;
-}
-
 /** An object that accepts sockets the Worker admitted. Only its binding reaches it, so only the Worker can admit. */
 export abstract class SocketAdmissionObject extends DurableObject<Env> implements SocketAdmissionRpc {
-  /** In memory only: an object that restarts before the upgrade refuses it, and the page connects again. */
+  /** In memory only: an object that restarts before the upgrade refuses it, and the client retries as after any fault. */
   readonly #held = new Map<string, { admission: string; expiresAt: number }>();
 
   async holdSocketAdmission(admission: string): Promise<string> {

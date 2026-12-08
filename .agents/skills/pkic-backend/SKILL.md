@@ -40,6 +40,8 @@ Connected chat, questions, polls, reactions, and studio controls should use Dura
 
 Reuse [the canonical room access lease](../../../functions/_lib/services/live-session/room-access-lease.ts) and its policy, including background refresh, hard expiry, credential expiry, erasure, and admission checks. Its cached-authority window is additional to replica lag. Do not invent another cache or extend its lifetime to meet a latency budget. Verify that stalled D1 refreshes cannot stall an otherwise authorized live interaction and that expired leases refuse access.
 
+Open every Durable Object socket with [openAdmittedSocket](../../../functions/_lib/socket-admission.ts). Workers Logs records request URLs and headers, so never put admission data or other personal data in them.
+
 ## Prove the budget and the behavior
 
 - For a new or converted D1-backed HTTP read, use the mounted router through [callApi](../../../tests/helpers/app.ts) with `{ maxRoundTrips: 1 }`. Zero-D1 gateways and connected live operations need zero-call coverage. For mutations, test the whole request too; a service preflight-only test is useful but must be labeled and reported as such.

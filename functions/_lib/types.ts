@@ -9,7 +9,6 @@ import type {
   LiveChatQuestion,
 } from "./services/live-session/location-chat-on-air";
 import type { RateLimitBinding } from "./rate-limit";
-import type { SocketAdmissionRpc } from "./socket-admission";
 
 import type { DatabaseLike } from "./db/types";
 export type { D1StatementResult, StatementLike, DatabaseLike } from "./db/types";
@@ -41,6 +40,12 @@ export interface StaticAssetsBinding {
 }
 
 export type R2BucketLike = R2Bucket;
+
+/** How the Worker hands an admitted socket to an object; `SocketAdmissionObject` implements it. */
+export interface SocketAdmissionRpc extends Rpc.DurableObjectBranded {
+  /** Holds the serialized admission of one socket and returns the single-use ticket that opens it. */
+  holdSocketAdmission(admission: string): Promise<string>;
+}
 
 /** What the Worker may ask of a live session room over RPC; `LiveSessionRoom` implements it. */
 export interface LiveSessionRoomRpc extends SocketAdmissionRpc {
