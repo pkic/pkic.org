@@ -141,6 +141,7 @@ export class LiveRoomAccessLease {
       viewers,
       viewers,
       candidates,
+      { joining: true },
     );
     if (checkedAt + LIVE_ROOM_ACCESS_POLICY.leaseMilliseconds <= Date.now())
       throw new AppError(503, "LIVE_ROOM_ACCESS_EXPIRED", "Room access could not refresh in time.");

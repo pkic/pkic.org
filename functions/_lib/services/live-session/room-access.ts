@@ -6,7 +6,7 @@ import {
   type LiveRoomAccessScope,
 } from "./room-command-read-scope";
 import { prepareLiveLocationChatRead, type LiveLocationChatRow } from "./location-chat-read";
-import { connectedSessionClaims } from "../../auth/user-session-activity";
+import { connectedSessionClaims, connectedSessionExpiresAt } from "../../auth/user-session-activity";
 import { prepareUserSessionClaimsBatch } from "../../auth/user-session-live-data";
 import type { LiveRoomRole } from "../../../../assets/shared/live-session-policy";
 import { liveRoomOutputs } from "../../../../assets/shared/live-room-outputs";
@@ -215,18 +215,23 @@ export async function revalidateLiveRoomParticipant(
   return current.participant;
 }
 
-/** Prepare one bounded recipient chunk for composition with a command's other live reads. */
+/**
+ * Prepare one bounded recipient chunk for composition with a command's other live reads. People who are
+ * `joining` are checked with the sign-in as they presented it, inactivity limits included: staying connected
+ * counts as activity only for a socket that was admitted.
+ */
 export function prepareLiveRoomParticipants(
   db: DatabaseLike,
   slice: readonly LiveRoomParticipant[],
   scope: LiveRoomAccessScope,
   rooms?: Env["LIVE_SESSION_ROOMS"],
+  options: { joining?: boolean } = {},
 ) {
   const { eventId } = scope;
   // A session's overlays follow the studio's selection; a location's chat has none.
   const occurrenceId = "session" in scope ? scope.session.occurrenceId : null;
   const valid = slice.filter((p) => p.role !== "overlay" && p.sessionClaims && p.sessionClaims.sub === p.userId);
-  const claims = valid.map((p) => connectedSessionClaims(p.sessionClaims!));
+  const claims = valid.map((p) => (options.joining ? p.sessionClaims! : connectedSessionClaims(p.sessionClaims!)));
   const roomRead = prepareLiveRoomAccessRead(db, scope);
   const sessionRead = prepareUserSessionClaimsBatch(db, claims);
   const statements = [
@@ -312,12 +317,14 @@ export function prepareLiveRoomParticipants(
         try {
           results.push({
             ok: true,
-            expiresAt: Math.min(
-              participant.sessionClaims.exp * 1000,
-              Date.parse(session.session.expiresAt),
-              Date.parse(session.session.idleExpiresAt),
-              session.session.staffIdleExpiresAt ? Date.parse(session.session.staffIdleExpiresAt) : Infinity,
-            ),
+            expiresAt: options.joining
+              ? connectedSessionExpiresAt(participant.sessionClaims, session.session)
+              : Math.min(
+                  participant.sessionClaims.exp * 1000,
+                  Date.parse(session.session.expiresAt),
+                  Date.parse(session.session.idleExpiresAt),
+                  session.session.staffIdleExpiresAt ? Date.parse(session.session.staffIdleExpiresAt) : Infinity,
+                ),
             participant: await participantFromSession(
               db,
               session.session,

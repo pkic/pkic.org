@@ -58,7 +58,7 @@ async function decideLiveOccurrenceJoin(
   parts: LiveOccurrenceConnection,
 ): Promise<DecidedAdmission | Response> {
   const join = liveRoomJoinSchema.parse(JSON.parse(asked));
-  parts.databaseSession.seedBookmark(join.sessionClaims.state);
+  parts.databaseSession.seedBookmark(join.readBookmark ?? join.sessionClaims.state);
   try {
     const record = await liveRoomSessionRecord(parts.store, parts.databaseSession, join.eventId, join.occurrenceId);
     const decision = await parts.access.join(

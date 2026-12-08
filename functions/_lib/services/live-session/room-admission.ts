@@ -90,6 +90,8 @@ export const liveRoomJoinSchema = z
     occurrenceId: databaseIdSchema,
     /** Verified nonsecret claims, accepted only from the Worker through its private binding. */
     sessionClaims: z.custom<UserSessionTokenClaims>((value) => typeof value === "object" && value !== null),
+    /** How current the Worker's own reads were, so the room does not read an older agenda than the Worker saw. */
+    readBookmark: z.string().min(1).max(1024).optional(),
   })
   .strict();
 

@@ -34,6 +34,24 @@ describe("a live room over a long day", () => {
     expect(ended()).toBeNull();
   });
 
+  it("refuses a first join with a sign-in that sat idle past that hour", async () => {
+    vi.setSystemTime(Date.now() + STAFF_SESSION_IDLE_TTL_HOURS * HOUR_MS + 60_000);
+    // Staying connected counts as activity; arriving with an idle sign-in does not.
+    expect((await f.refusal({ person: "operator" })).code).toBe(4401);
+  });
+
+  it("keeps an operator who joined late in that hour, once the hour is over", async () => {
+    vi.setSystemTime(Date.now() + STAFF_SESSION_IDLE_TTL_HOURS * HOUR_MS - 5 * 60_000);
+    const operator = await f.connect({ person: "operator" });
+    const ended = ending(operator.socket);
+    // Ten minutes on, the sign-in as presented would have sat idle too long; the connection is the activity.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    const attendee = await f.connect({ person: "attendee" });
+    attendee.send({ type: "question.ask", text: "Is the operator still here?", anonymous: false });
+    expect((await operator.next("question.changed")).question.status).toBe("pending");
+    expect(ended()).toBeNull();
+  });
+
   it("ends an operator's connection when the elevation itself runs out", async () => {
     const operator = await f.connect({ person: "operator" });
     const ended = ending(operator.socket);

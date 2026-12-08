@@ -110,7 +110,12 @@ async function joinLiveRoom(
           headers: {
             upgrade: "websocket",
             [LIVE_ROOM_JOIN_HEADER]: JSON.stringify(
-              liveRoomJoinSchema.parse({ eventId, occurrenceId: params.occurrenceId, sessionClaims }),
+              liveRoomJoinSchema.parse({
+                eventId,
+                occurrenceId: params.occurrenceId,
+                sessionClaims,
+                readBookmark: env.DB.getBookmark?.() ?? sessionClaims.state,
+              }),
             ),
           },
         }),
