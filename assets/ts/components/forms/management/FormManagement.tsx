@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useId, useState } from "preact/hooks";
 import { useHashQueryParam } from "../../../hooks/useHashQueryParam";
 import {
@@ -11,6 +12,7 @@ import {
   formSubmissionsResponseSchema,
   formUpdateResponseSchema,
   type FormDetailResponse,
+  type FormSubmissionStatsResponse,
   type FormSummary,
 } from "../../../../shared/schemas/form-management";
 import {
@@ -27,6 +29,7 @@ import {
   eventRegistrationStatusLabel,
 } from "../../../../shared/schemas/event-registrations";
 import { deleteJson, getJson, patchJson, postJson } from "../../../shared/api-client";
+import { formatNumber } from "../../../../shared/format-number";
 import { formatDateTime } from "../../../shared/ui";
 import { ApiDataTable } from "../../ApiDataTable";
 import { confirmAction } from "../../ConfirmDialog";
@@ -41,15 +44,14 @@ import { Menu, type MenuItem } from "../../../ui/Menu";
 import { Panel, PanelBody, PanelHeader } from "../../../ui/Panel";
 import { Toolbar } from "../../../ui/Toolbar";
 import { FormDefinitionEditor, type EditableFormDetail } from "../FormDefinitionEditor";
-import { FormResponseStats, type ServerFieldStat } from "../FormResponseStats";
+import { FormResponseStats } from "../FormResponseStats";
+import { FormResultsWithoutNames } from "../FormResultsWithoutNames";
 import { FormSubmissionRecord, FormSubmissionsTable } from "../FormResponseViews";
 // `pk-mono` lives in the design system's Content.css, which ships in a lazy
 // chunk: a surface that writes the class name has to import the stylesheet
 // itself, or the identifier renders in the body face once Bootstrap is gone.
 import "../../../ui/Content.css";
 import { friendlyErrorMessage } from "../../../shared/error-copy";
-
-type FormTab = "responses" | "statistics" | "edit";
 
 function formScopeLabel(form: FormSummary): string {
   if (form.scope_type === "event") return form.event_name ?? form.scope_ref ?? "Event";
@@ -158,6 +160,8 @@ export function FormManagementDetail({
   exportEndpoint,
   showBack = true,
   responseTabLabel = "Responses",
+  actions,
+  sections = [],
 }: {
   formKey: string;
   canWrite: boolean;
@@ -171,10 +175,13 @@ export function FormManagementDetail({
   exportEndpoint?: string;
   showBack?: boolean;
   responseTabLabel?: string;
+  /** Commands of the place the form is used, beside its own. */
+  actions?: ComponentChildren;
+  /** Further tabs of the place the form is used. */
+  sections?: ReadonlyArray<{ key: string; label: string; content: ComponentChildren }>;
 }) {
   const [rawTab, setTab] = useHashQueryParam("formTab", "statistics");
   const [responseId, setResponseId] = useHashQueryParam("response", "");
-  const tab: FormTab = rawTab === "responses" || rawTab === "edit" ? rawTab : "statistics";
   // The tab strip is the WAI-ARIA pattern, so each tab has to point at the
   // panel it controls and each panel back at its tab. The ids are generated
   // rather than derived from the form key, which can repeat across mounts.
@@ -183,8 +190,7 @@ export function FormManagementDetail({
   const responsesPanelId = `${tabPrefix}-responses-panel`;
   const editPanelId = `${tabPrefix}-edit-panel`;
   const [detail, setDetail] = useState<FormDetailResponse | null>(null);
-  const [stats, setStats] = useState<ServerFieldStat[]>([]);
-  const [totalResponses, setTotalResponses] = useState(0);
+  const [results, setResults] = useState<FormSubmissionStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const encodedKey = encodeURIComponent(formKey);
@@ -201,8 +207,7 @@ export function FormManagementDetail({
         getJson(statsEndpoint, formSubmissionStatsResponseSchema),
       ]);
       setDetail(nextDetail);
-      setStats(nextStats.stats);
-      setTotalResponses(nextStats.total);
+      setResults(nextStats);
     } catch (cause) {
       setError(friendlyErrorMessage(cause));
     } finally {
@@ -265,9 +270,19 @@ export function FormManagementDetail({
         <ErrorAlert error={error} />
       </div>
     );
-  if (!detail) return null;
+  if (!detail || !results) return null;
   const canManageForm = canWrite && detail.form.scope_type !== "community";
-  const effectiveTab: FormTab = responseId ? "responses" : tab === "edit" && !canManageForm ? "statistics" : tab;
+  const named = results.withoutNames === undefined;
+  const final = results.withoutNames?.published === true && results.total >= results.withoutNames.minimum;
+  const canEdit = canManageForm && !final;
+  const tabs = [
+    { key: "statistics", label: `Analytics (${formatNumber(results.total)})`, panelId: statisticsPanelId },
+    ...(named ? [{ key: "responses", label: responseTabLabel, panelId: responsesPanelId }] : []),
+    ...(canEdit ? [{ key: "edit", label: "Edit", panelId: editPanelId }] : []),
+    ...sections.map(({ key, label }) => ({ key, label, panelId: `${tabPrefix}-${key}-panel` })),
+  ];
+  const requestedTab = responseId ? "responses" : rawTab;
+  const effectiveTab = tabs.some((item) => item.key === requestedTab) ? requestedTab : "statistics";
   const formActions: MenuItem[] = canManageForm
     ? [
         ...(detail.form.status !== "archived"
@@ -294,6 +309,7 @@ export function FormManagementDetail({
           }
         >
           <Button onClick={() => void load()}>Refresh</Button>
+          {actions}
         </PanelHeader>
         {/* The body's `gap` is the only spacing between the identity line, the
             tab strip and the active panel — no child carries a margin. */}
@@ -304,18 +320,22 @@ export function FormManagementDetail({
           </p>
           <Tabs
             label={`${detail.form.title} sections`}
-            items={[
-              { key: "statistics", label: `Analytics (${totalResponses})`, panelId: statisticsPanelId },
-              { key: "responses", label: responseTabLabel, panelId: responsesPanelId },
-              ...(canManageForm ? [{ key: "edit", label: "Edit", panelId: editPanelId }] : []),
-            ]}
+            items={tabs}
             active={effectiveTab}
             onChange={(key) => setTab(key)}
             idPrefix={tabPrefix}
           />
           {effectiveTab === "statistics" && (
             <div id={statisticsPanelId} role="tabpanel" aria-labelledby={`${tabPrefix}-statistics`}>
-              <FormResponseStats fields={detail.fields} stats={stats} total={totalResponses} />
+              {results.withoutNames ? (
+                <FormResultsWithoutNames
+                  fields={detail.fields}
+                  results={{ ...results, withoutNames: results.withoutNames }}
+                  endpoint={`${base}/submissions`}
+                />
+              ) : (
+                <FormResponseStats fields={detail.fields} stats={results.stats} total={results.total} />
+              )}
             </div>
           )}
           {effectiveTab === "responses" && (
@@ -341,7 +361,7 @@ export function FormManagementDetail({
               )}
             </div>
           )}
-          {effectiveTab === "edit" && canManageForm && (
+          {effectiveTab === "edit" && canEdit && (
             <div id={editPanelId} role="tabpanel" aria-labelledby={`${tabPrefix}-edit`}>
               <FormDefinitionManagementEditor
                 mode="edit"
@@ -357,6 +377,18 @@ export function FormManagementDetail({
               />
             </div>
           )}
+          {sections
+            .filter((section) => section.key === effectiveTab)
+            .map((section) => (
+              <div
+                key={section.key}
+                id={`${tabPrefix}-${section.key}-panel`}
+                role="tabpanel"
+                aria-labelledby={`${tabPrefix}-${section.key}`}
+              >
+                {section.content}
+              </div>
+            ))}
         </PanelBody>
       </Panel>
     </div>

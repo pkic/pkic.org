@@ -23,6 +23,8 @@ import {
   registrationManagePageUrl,
   registrationPageUrl,
 } from "../frontend-links";
+import { requireSurveyForInvitation } from "../event-surveys/invitation";
+import { surveyPageUrl } from "../event-surveys/link";
 import { countSpeakerKitEmails, queueSpeakerKitTest } from "./speaker-kit";
 import { assertPromotionMaterialsBelongToPerson, hasPromotionMaterials } from "./promotion-materials";
 import { assertCampaignBroadcastSafety } from "./broadcast-safety";
@@ -53,6 +55,7 @@ export async function previewEventEmailCampaign(
   options: EventEmailCampaignOperationOptions,
 ): Promise<EventEmailCampaignPreviewResponse> {
   if (hasPromotionMaterials(input)) await assertPromotionMaterialsBelongToPerson(db, event, input);
+  if (input.survey) await requireSurveyForInvitation(db, event.id, input.survey.placementId);
   const campaign = await createCampaignSnapshot(db, event, input, options);
   const { template, recipients, token } = campaign;
   const recipientCount =
@@ -92,6 +95,8 @@ export async function previewEventEmailCampaign(
     recipientCount,
     audience: input.filter.audience,
     ...routeVariables,
+    // Each recipient's own link replaces this one, which opens nothing.
+    ...(input.survey ? { surveyUrl: surveyPageUrl(options.appBaseUrl, event, "preview-token") } : {}),
     // The sample recipient's first session stands in for the session each speaker gets.
     ...(input.kit
       ? {
@@ -129,6 +134,11 @@ export async function previewEventEmailCampaign(
     partials,
   });
   assertCampaignAuthoredReferences(input, known, templateReferences);
+  if (input.survey && !templateReferences[0]?.references.some((reference) => reference.name === "surveyUrl")) {
+    throw new AppError(422, "CAMPAIGN_SURVEY_LINK_MISSING", "Add {{surveyUrl}} to the message.", {
+      fieldErrors: { bodyContent: ["Add {{surveyUrl}}, so each person gets their link to the survey."] },
+    });
+  }
   const sampleData = buildPersonalCampaignTemplateData(sample, canonicalData, known);
   if (input.filter.audience === "attendees") {
     sampleData.manageUrl = registrationManagePageUrl(options.appBaseUrl, event, {
@@ -176,6 +186,7 @@ export async function createEventEmailCampaign(
   options: EventEmailCampaignOperationOptions,
 ): Promise<EventEmailCampaignResponse> {
   const snapshot = await verifyCampaignPreview(db, event, input, options);
+  if (input.survey) await requireSurveyForInvitation(db, event.id, input.survey.placementId);
   // Counted before acceptance: the accepted send reserves these kits.
   const emails = input.kit ? await countSpeakerKitEmails(db, event, input) : 0;
   if (input.kit && emails === 0) {

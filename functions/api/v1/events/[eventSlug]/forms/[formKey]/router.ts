@@ -6,6 +6,8 @@ import { EventFormSubmissionStatsGet } from "./submission-stats";
 import { EventFormSubmissionsGet } from "./submissions";
 
 import { EventFormResponsesExportGet } from "./exports";
+import { EventFormCommentsGet } from "./comments";
+import { EventFormWindowGet, EventFormWindowPatch } from "./window";
 
 const app = new Hono<RequestDbContext>();
 export const openapi = fromHono(app);
@@ -15,4 +17,7 @@ openapi.delete("/", EventFormDelete);
 openapi.get("/submissions/exports", EventFormResponsesExportGet);
 openapi.get("/submissions", EventFormSubmissionsGet);
 openapi.get("/submissions/stats", EventFormSubmissionStatsGet);
+openapi.get("/submissions/comments", EventFormCommentsGet);
+openapi.get("/window", EventFormWindowGet);
+openapi.patch("/window", EventFormWindowPatch);
 export default openapi;

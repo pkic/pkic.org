@@ -49,7 +49,9 @@ export function FormBlockStats({ heading, rows }: { heading: string; rows: reado
         align: "end",
         width: "fit",
         cell: ({ stat }) =>
-          stat ? `${formatNumber(stat.entries.find((entry) => entry.label === choice.label)?.percent ?? 0)}%` : "—",
+          stat?.entries.length
+            ? `${formatNumber(stat.entries.find((entry) => entry.label === choice.label)?.percent ?? 0)}%`
+            : "—",
       }));
   return (
     <Panel aria-label={heading}>
@@ -67,7 +69,7 @@ export function FormBlockStats({ heading, rows }: { heading: string; rows: reado
               header: "Answers",
               align: "end",
               width: "fit",
-              cell: ({ stat }) => formatNumber(stat?.totalAnswers ?? 0),
+              cell: ({ stat }) => (stat ? formatNumber(stat.totalAnswers) : "—"),
             },
           ]}
         />

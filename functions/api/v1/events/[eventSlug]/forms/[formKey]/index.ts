@@ -62,6 +62,9 @@ export const EventFormPatch = openApiRoute(eventFormPatchRouteSchema, async (c: 
       authorizationGuards: [prepareEventOwnedFormGuard(guardedDb, event.id, aggregate.form.id)],
       auditScope: { type: "event", id: event.id },
       auditAction: "event_form_updated",
+      ...(aggregate.form.purpose === "survey" || aggregate.form.purpose === "feedback"
+        ? { reactivateEventPlacement: event.id }
+        : {}),
     });
   } catch (error) {
     if (isAuthorizationGuardFailure(error)) {

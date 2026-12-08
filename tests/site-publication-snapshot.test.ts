@@ -186,7 +186,7 @@ it("publishes authored legacy event forms while excluding private portal events 
   expect((await readSitePublicationSnapshot(env.DB, [], ["pqc-2026"])).eventFlows).toEqual([]);
   await env.DB.prepare("UPDATE events SET visibility = 'public' WHERE id = ?").bind(eventId).run();
   const published = await readSitePublicationSnapshot(env.DB, []);
-  expect(published.eventFlows).toHaveLength(8);
+  expect(published.eventFlows).toHaveLength(9);
   expect(published.eventFlows).toContainEqual({
     eventName: "PQC Conference 2026",
     flow: "registration",

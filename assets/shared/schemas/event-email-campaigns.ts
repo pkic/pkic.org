@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { databaseIdSchema } from "./identifiers";
 import { emailMessageTypeSchema, successResponseSchema, utcInstantSchema } from "./api-common";
 import { eventRegistrationStatusFilterSchema } from "./event-registrations";
 import { personalPromotionImageFormatSchema } from "../personal-promotion-image";
@@ -59,7 +60,7 @@ export const eventEmailCampaignFilterSchema = z.object({
   speakerStatus: eventEmailCampaignSpeakerStatusFilterSchema.optional(),
   invitationStatus: eventEmailCampaignInvitationStatusFilterSchema.optional(),
   /** The people picked by hand; the other filters still apply to them. */
-  userIds: z.array(z.string().trim().min(1).max(64)).min(1).max(500).optional(),
+  userIds: z.array(z.string().trim().min(1).max(64)).min(1, "Choose a person").max(500).optional(),
 });
 export type EventEmailCampaignFilter = z.infer<typeof eventEmailCampaignFilterSchema>;
 
@@ -101,6 +102,9 @@ export const eventEmailCampaignMaterialsSchema = z.strictObject({
 });
 export type EventEmailCampaignMaterials = z.infer<typeof eventEmailCampaignMaterialsSchema>;
 
+/** The survey each recipient gets a personal link to, as `{{surveyUrl}}`. */
+export const eventEmailCampaignSurveySchema = z.strictObject({ placementId: databaseIdSchema });
+
 const eventEmailCampaignContentSchema = z.object({
   templateKey: z.string().trim().min(1).max(200).optional(),
   subjectOverride: z.string().trim().min(1).max(500).optional(),
@@ -112,7 +116,17 @@ const eventEmailCampaignContentSchema = z.object({
   filter: eventEmailCampaignFilterSchema,
   kit: eventEmailCampaignKitSchema.optional(),
   materials: eventEmailCampaignMaterialsSchema.optional(),
+  survey: eventEmailCampaignSurveySchema.optional(),
 });
+
+/** A survey link belongs to one registration, so only registered attendees can each be sent theirs. */
+function refineCampaignSurvey(input: z.infer<typeof eventEmailCampaignContentSchema>, context: z.RefinementCtx) {
+  const refuse = (path: string[], message: string) => context.addIssue({ code: "custom", path, message });
+  if (input.kit || input.materials) refuse(["survey"], "Send the survey without attached promotion files.");
+  if (input.sendMode !== "personal") refuse(["sendMode"], "Survey links must be sent as personal emails.");
+  if (input.filter.audience !== "attendees" || (input.filter.attendeeStatus ?? "registered") !== "registered")
+    refuse(["filter", "audience"], "Only registered attendees can answer the survey.");
+}
 
 /** Attached files are personal: a kit exists only for a scheduled speaker, materials only for one picked person. */
 function refineCampaignKit(input: z.infer<typeof eventEmailCampaignContentSchema>, context: z.RefinementCtx) {
@@ -139,6 +153,7 @@ function refineCampaignKit(input: z.infer<typeof eventEmailCampaignContentSchema
       message: "Promotion kits must be sent as personal emails.",
     });
   }
+  if (input.survey) refineCampaignSurvey(input, context);
   if (!input.kit) return;
   if (input.filter.audience !== "speakers" || input.filter.speakerStatus !== "scheduled") {
     context.addIssue({

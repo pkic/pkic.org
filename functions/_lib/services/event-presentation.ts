@@ -92,6 +92,7 @@ export interface EventFrontendRoutes {
   speakerManagePath: string;
   speakerPresentationPath: string;
   inviteDeclinePath: string;
+  surveyPath: string;
   usedFallback: boolean;
   fallbackKeys: string[];
 }
@@ -109,6 +110,7 @@ function defaultFrontendPaths(
     speakerManagePath: buildEventFlowPath(base, "speakerManage"),
     speakerPresentationPath: buildEventFlowPath(base, "speakerPresentation"),
     inviteDeclinePath: buildEventFlowPath(base, "inviteDecline"),
+    surveyPath: buildEventFlowPath(base, "survey"),
   };
 }
 
@@ -187,6 +189,7 @@ export function resolveEventFrontendRoutes(
     speakerManagePath: configured.speakerManage ?? defaults.speakerManagePath,
     speakerPresentationPath: configured.speakerPresentation ?? defaults.speakerPresentationPath,
     inviteDeclinePath: configured.inviteDecline ?? defaults.inviteDeclinePath,
+    surveyPath: defaults.surveyPath,
     usedFallback: fallbackKeys.length > 0,
     fallbackKeys,
   };

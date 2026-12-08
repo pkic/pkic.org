@@ -24,6 +24,7 @@ export type CapabilityPurpose =
   | "application_status"
   | "registration_manage"
   | "registration_confirm"
+  | "registration_survey"
   | "invite"
   | "proposal_manage"
   | "speaker_manage"
@@ -58,6 +59,7 @@ const purposeCodes: Record<CapabilityPurpose, string> = {
   application_status: "mas",
   registration_manage: "rm",
   registration_confirm: "rc",
+  registration_survey: "rsv",
   invite: "iv",
   proposal_manage: "pm",
   speaker_manage: "sm",

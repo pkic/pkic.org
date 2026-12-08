@@ -5,6 +5,7 @@ import { DIRECT_EMAIL_TEMPLATE_KEY, directEmailBodyPayload } from "../email/dire
 import type { DatabaseLike, StatementLike } from "../types";
 import { type EventRecord } from "./events";
 import { proposalPageUrl, registrationPageUrl } from "./frontend-links";
+import { queuedSurveyUrl } from "./event-surveys/link";
 import { registrationManageCapability } from "./registrations/capability-urls";
 import { campaignAuthoredTemplates } from "./event-email-campaign/template-content";
 import { templateVariableNames } from "../email/template-references";
@@ -65,6 +66,18 @@ export async function prepareEventEmailCampaignPage(
               })
             ).manageUrl
           : undefined;
+      const surveyUrl =
+        input.survey && recipient.registrationId && recipient.manageLinkSecret
+          ? await queuedSurveyUrl(
+              appBaseUrl,
+              event,
+              { id: recipient.registrationId, manageLinkSecret: recipient.manageLinkSecret },
+              input.survey.placementId,
+            )
+          : undefined;
+      // An invitation without its link is no use to the person who gets it.
+      if (input.survey && !surveyUrl) continue;
+      const personalLinks = { ...(manageUrl ? { manageUrl } : {}), ...(surveyUrl ? { surveyUrl } : {}) };
       rows.push({
         ...(await campaignOutboxIdentity(campaignId, recipient)),
         eventId: event.id,
@@ -74,10 +87,10 @@ export async function prepareEventEmailCampaignPage(
         messageType,
         subject: input.subjectOverride ?? `Update: ${event.name}`,
         attachments: recipient.attachments,
-        capabilityLinkValues: manageUrl ? [manageUrl] : [],
+        capabilityLinkValues: Object.values(personalLinks),
         data: {
           ...buildPersonalCampaignTemplateData(recipient, { ...sharedEventVars, ...routeVars }, defaultVariableNames),
-          ...(manageUrl ? { manageUrl } : {}),
+          ...personalLinks,
           __eventCampaignCustomText: input.customText ?? null,
           ...directEmailBodyPayload(input.bodyContent),
           __campaignAudience: input.filter.audience,

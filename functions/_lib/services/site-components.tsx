@@ -13,6 +13,7 @@ import { InvitationDeclineForm } from "../../../assets/ts/site/InvitationDecline
 import { EventProposalForm } from "../../../assets/ts/site/EventProposalForm";
 import { EventProposalManagement } from "../../../assets/ts/site/EventProposalManagement";
 import { EventSpeakerManagement } from "../../../assets/ts/site/EventSpeakerManagement";
+import { EventSurvey } from "../../../assets/ts/site/EventSurvey";
 import { EventSpeakerPresentation } from "../../../assets/ts/site/EventSpeakerPresentation";
 import { renderContentAgenda } from "./site-agenda";
 import { buttonVariant, renderContentCards } from "./site-content-cards";
@@ -344,6 +345,7 @@ const renderers: Readonly<Record<string, ContentRenderer>> = {
   "event-speaker-presentation": async () => component(await render(<EventSpeakerPresentation />)),
   "event-sponsor-checkout": async (call) =>
     component(await render(<EventSponsorCheckoutForm slug={call.props.slug ?? ""} />)),
+  "event-survey": async () => component(await render(<EventSurvey />)),
   "events-cards": (call, context) => collection("events", call, context),
   // The published shortcode only stashes its YAML for the events layout to
   // read; it draws nothing itself, and `eventsIndex()` reads the same block.

@@ -1,5 +1,5 @@
 const eventPrivateEndpoint =
-  /^\/events\/[^/]+\/[^/]+\/(register\/(?:confirm|manage)|propose\/(?:manage|speaker|presentation)|invite\/decline|virtual)\/$/;
+  /^\/events\/[^/]+\/[^/]+\/(register\/(?:confirm|manage)|propose\/(?:manage|speaker|presentation)|invite\/decline|survey|virtual)\/$/;
 
 function htmlRoutes(file) {
   if (!file.endsWith(".html")) return [];

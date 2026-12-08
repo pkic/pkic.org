@@ -1,3 +1,8 @@
+import {
+  eventFormWindowReadResponseSchema,
+  eventFormWindowResponseSchema,
+  eventFormWindowUpdateSchema,
+} from "./event-surveys";
 import { z } from "zod";
 import {
   formCreateResponseSchema,
@@ -5,6 +10,8 @@ import {
   formsListQuerySchema,
   formsListResponseSchema,
   formSubmissionsQuerySchema,
+  formCommentsQuerySchema,
+  formCommentsResponseSchema,
   formSubmissionsExportQuerySchema,
   formSubmissionsResponseSchema,
   formSubmissionStatsQuerySchema,
@@ -299,4 +306,50 @@ export const eventFormSubmissionsExportRouteSchema = {
     "413": { description: "The export exceeds configured limits." },
   },
   "x-pkic-auth": { required: true, scopes: ["events:read"] },
+};
+
+export const eventFormCommentsRouteSchema = {
+  tags: ["Forms"],
+  summary: "List what people wrote for one question of a survey answered without names",
+  request: { params: eventFormKeyParamsSchema, query: formCommentsQuerySchema },
+  responses: {
+    "200": {
+      description: "The comments in alphabetical order, each with how many people wrote it.",
+      content: { "application/json": { schema: formCommentsResponseSchema } },
+    },
+    "404": { description: "Form not found." },
+  },
+  "x-pkic-auth": { required: true, scopes: ["events:read"] },
+};
+
+export const eventFormWindowGetRouteSchema = {
+  tags: ["Forms"],
+  summary: "Read when an event-owned form accepts responses",
+  request: { params: eventFormKeyParamsSchema },
+  responses: {
+    "200": {
+      description: "The form's placement on the event.",
+      content: { "application/json": { schema: eventFormWindowReadResponseSchema } },
+    },
+    "404": { description: "Form not found." },
+  },
+  "x-pkic-auth": { required: true, scopes: ["events:read"] },
+};
+
+export const eventFormWindowPatchRouteSchema = {
+  tags: ["Forms"],
+  summary: "Set when an event-owned form accepts responses",
+  request: {
+    params: eventFormKeyParamsSchema,
+    body: { content: { "application/json": { schema: eventFormWindowUpdateSchema } }, required: true },
+  },
+  responses: {
+    "200": {
+      description: "Updated placement.",
+      content: { "application/json": { schema: eventFormWindowResponseSchema } },
+    },
+    "404": { description: "Form not found." },
+    "409": { description: "The form placement changed." },
+  },
+  "x-pkic-auth": { required: true, scopes: ["events:write"] },
 };

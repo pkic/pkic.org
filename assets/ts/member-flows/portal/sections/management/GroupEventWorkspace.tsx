@@ -41,6 +41,9 @@ const GroupEventTickets = lazy(() =>
 const GroupEventCommunications = lazy(() =>
   import("./GroupEventCommunications").then((module) => ({ default: module.GroupEventCommunications })),
 );
+const GroupEventSurvey = lazy(() =>
+  import("./GroupEventSurvey").then((module) => ({ default: module.GroupEventSurvey })),
+);
 const GroupEventInvitations = lazy(() =>
   import("./GroupEventInvitations").then((module) => ({ default: module.GroupEventInvitations })),
 );
@@ -84,7 +87,7 @@ const EventScreens = lazy(() =>
 );
 const EventStats = lazy(() => import("../events/detail/EventStats").then((module) => ({ default: module.EventStats })));
 
-import { groupEventProposalPath, CALL_SEGMENT, NEW_CAMPAIGN_SEGMENT } from "./group-event-paths";
+import { groupEventProposalPath, CALL_SEGMENT, NEW_CAMPAIGN_SEGMENT, SURVEY_SEGMENT } from "./group-event-paths";
 import { splitHash, writeUrlQuery } from "../../../../ui/url-query";
 
 // `pk-datalist-aligned` and `pk-mono` ship in Content.css, a lazy chunk
@@ -394,7 +397,15 @@ export function GroupEventWorkspace({
                 </>
               )}
 
-              {activeTab === "communications" && (
+              {activeTab === "communications" && detailId === SURVEY_SEGMENT && (
+                <GroupEventSurvey
+                  event={event}
+                  surveyPath={`${tabPath("communications")}/${SURVEY_SEGMENT}`}
+                  invitePath={`${tabPath("communications")}/${NEW_CAMPAIGN_SEGMENT}`}
+                  creating={detailTab === "new"}
+                />
+              )}
+              {activeTab === "communications" && detailId !== SURVEY_SEGMENT && (
                 <GroupEventCommunications
                   groupId={groupId}
                   eventId={event.id}

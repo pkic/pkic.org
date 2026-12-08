@@ -82,7 +82,7 @@ describe("reusable live-editable form placements", () => {
       method: "POST",
       body: JSON.stringify({
         key: "shared-survey",
-        purpose: "survey",
+        purpose: "application",
         title: "Shared survey",
         fields: [
           {
@@ -123,8 +123,8 @@ describe("reusable live-editable form placements", () => {
     secondPlacement = formPlacementCreateResponseSchema.parse(await placementPatch.json()).placement;
     expect(secondPlacement.audience).toBe("reviewer");
 
-    const firstDefinition = await getActiveEventFormByPurpose(env.DB, firstEventId, "survey");
-    const secondDefinition = await getActiveEventFormByPurpose(env.DB, secondEventId, "survey");
+    const firstDefinition = await getActiveEventFormByPurpose(env.DB, firstEventId, "application");
+    const secondDefinition = await getActiveEventFormByPurpose(env.DB, secondEventId, "application");
     expect(firstDefinition?.id).toBe(created.formId);
     expect(secondDefinition?.id).toBe(created.formId);
     expect(firstDefinition?.placement?.id).toBe(firstPlacement.id);
@@ -225,8 +225,8 @@ describe("reusable live-editable form placements", () => {
       ]);
     }
 
-    const firstAfterEdit = await getActiveEventFormByPurpose(env.DB, firstEventId, "survey");
-    const secondAfterEdit = await getActiveEventFormByPurpose(env.DB, secondEventId, "survey");
+    const firstAfterEdit = await getActiveEventFormByPurpose(env.DB, firstEventId, "application");
+    const secondAfterEdit = await getActiveEventFormByPurpose(env.DB, secondEventId, "application");
     expect(firstAfterEdit?.fields.map((field) => field.key)).toEqual(["follow_up", "subject"]);
     expect(secondAfterEdit?.fields).toEqual(firstAfterEdit?.fields);
 

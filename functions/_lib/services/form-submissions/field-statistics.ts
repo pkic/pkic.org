@@ -13,6 +13,8 @@ import {
   selectFromSubmissionPopulation,
 } from "./population-query";
 
+import { readResultsWithoutNames, refuseNarrowedResults } from "./results-without-names";
+
 const MAX_STATS_ENTRIES_PER_FIELD = 50;
 
 interface AggregatedStatRow {
@@ -106,7 +108,19 @@ export async function getFormSubmissionStats(
   db: DatabaseLike,
   params: GetFormSubmissionStatsParams,
 ): Promise<GetFormSubmissionStatsResult> {
-  const population = await resolveFormSubmissionPopulation(db, params);
+  const population = await resolveFormSubmissionPopulation(db, params, { totalsOnly: true });
+  const form = {
+    id: population.form.id,
+    key: population.form.key,
+    title: population.form.title,
+    purpose: population.form.purpose,
+    placement: population.placement,
+  };
+  if (population.withoutNames) {
+    refuseNarrowedResults(params);
+    const { total, stats, withoutNames } = await readResultsWithoutNames(db, population);
+    return formSubmissionStatsResponseSchema.parse({ form, total, stats, withoutNames });
+  }
   const countQuery = countSubmissionPopulation(population);
   const statisticsQuery = selectFromSubmissionPopulation(population, `, ${AGGREGATED_STATISTICS_SELECT}`, [
     MAX_STATS_ENTRIES_PER_FIELD,
@@ -130,13 +144,7 @@ export async function getFormSubmissionStats(
   const catalogs = await resolveFormFieldOptionCatalogs(db, fields, { includeInactive: true });
 
   return formSubmissionStatsResponseSchema.parse({
-    form: {
-      id: population.form.id,
-      key: population.form.key,
-      title: population.form.title,
-      purpose: population.form.purpose,
-      placement: population.placement,
-    },
+    form,
     total: Number(batchFirst<{ total: number }>(countResult)?.total ?? 0),
     stats: buildFieldStatistics(fields, batchRows<AggregatedStatRow>(statisticsResult), catalogs),
   });

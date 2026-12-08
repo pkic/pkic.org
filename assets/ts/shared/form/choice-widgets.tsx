@@ -115,6 +115,7 @@ export function ChipInput({
       value={value}
       onChange={setValue}
       first={first}
+      showAllLabel={rules.showAllLabel}
       max={rules.maxItems}
     />
   );

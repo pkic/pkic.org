@@ -7,6 +7,7 @@ import { formatCustomAnswerValue } from "../../utils/custom-answer-display";
 import { writeAuditLog } from "../audit";
 import { type ManagedFormWithFields, mapManagedFormFields, resolveFormFieldOptionCatalogs } from "../forms/read";
 import { countSubmissionPopulation, resolveFormSubmissionPopulation } from "./population-query";
+import { exportResultsWithoutNames, refuseNarrowedResults } from "./results-without-names";
 import { readFormSubmissionSnapshot } from "./submission-page";
 
 function exportRowLimitError(maxRows: number) {
@@ -24,6 +25,20 @@ export async function exportEventFormResponses(
   limits: { maxRows: number; maxBytes: number },
 ): Promise<string> {
   const { definition } = params;
+  const audit = (recordCount: number) =>
+    writeAuditLog(db, "admin", params.actorUserId, "event_form_responses_export", "event", params.eventId, {
+      formKey: definition.form.key,
+      recordCount,
+    });
+  const readParams = { ...params, formKey: definition.form.key };
+  const population = await resolveFormSubmissionPopulation(db, readParams, { totalsOnly: true });
+  if (population.withoutNames) {
+    refuseNarrowedResults(readParams);
+    const rows = await exportResultsWithoutNames(db, population, limits.maxRows);
+    const totals = encodeBoundedCsv(rows, limits.maxBytes);
+    await audit(rows.length - 1);
+    return totals;
+  }
   const selectedFields = definition.fields.filter((field) => !params.field || field.key === params.field);
   if (params.field && !selectedFields.length)
     throw new AppError(400, "UNKNOWN_EXPORT_FIELD", "The selected answer field does not exist");
@@ -38,8 +53,6 @@ export async function exportEventFormResponses(
     const answer = parseAnswerSort(column);
     return answer ? [answer.key] : [];
   });
-  const readParams = { ...params, formKey: definition.form.key };
-  const population = await resolveFormSubmissionPopulation(db, readParams);
   const count = countSubmissionPopulation(population);
   const total = await db
     .prepare(count.sql)
@@ -86,9 +99,6 @@ export async function exportEventFormResponses(
     ],
     limits.maxBytes,
   );
-  await writeAuditLog(db, "admin", params.actorUserId, "event_form_responses_export", "event", params.eventId, {
-    formKey: definition.form.key,
-    recordCount: submissions.length,
-  });
+  await audit(submissions.length);
   return csv;
 }

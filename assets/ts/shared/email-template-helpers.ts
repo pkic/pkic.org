@@ -78,6 +78,7 @@ export const PREVIEW_DEFAULTS: Record<string, unknown> = {
   // Speaker / proposal
   proposalTitle: "Post-Quantum PKI in Practice",
   sessionTitle: "Post-Quantum PKI in Practice",
+  surveyUrl: "https://pkic.org/events/2026/conference/survey/?token=sample",
   promotionKitUrl: "https://example.org/portal/#/events/sample/promotion",
   proposalAbstract: "An exploration of PQC migration strategies for enterprise PKI.",
   speakerStatus: "accepted",
@@ -130,6 +131,7 @@ export const TEMPLATE_HELPERS: TemplateHelperItem[] = [
   // Speaker / proposal
   { category: "Variables", label: "proposalTitle", snippet: "{{proposalTitle}}" },
   { category: "Variables", label: "sessionTitle", snippet: "{{sessionTitle}}" },
+  { category: "Variables", label: "surveyUrl", snippet: "{{surveyUrl}}" },
   { category: "Variables", label: "promotionKitUrl", snippet: "{{promotionKitUrl}}" },
   { category: "Variables", label: "proposalAbstract", snippet: "{{proposalAbstract}}" },
   { category: "Variables", label: "speakerStatus", snippet: "{{speakerStatus}}" },

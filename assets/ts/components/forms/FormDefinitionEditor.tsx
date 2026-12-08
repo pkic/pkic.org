@@ -80,13 +80,15 @@ function detailToDraft(detail: EditableFormDetail | null, purposes: readonly For
     };
   }
 
+  // A removed question or choice is kept for its answers; saving it again would ask it again.
+  const asked = detail.fields.filter((field) => !field.archivedAt);
   return {
     key: detail.form.key,
     purpose: detail.form.purpose,
     title: detail.form.title,
     description: detail.form.description ?? "",
     status: detail.form.status,
-    fields: detail.fields.length ? detail.fields.map(fieldToDraft) : [emptyFieldDraft(0)],
+    fields: asked.length ? asked.map(fieldToDraft) : [emptyFieldDraft(0)],
   };
 }
 

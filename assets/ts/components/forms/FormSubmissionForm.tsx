@@ -17,8 +17,17 @@ import { friendlyErrorMessage } from "../../shared/error-copy";
 export function FormSubmissionForm({
   fields,
   onSubmit,
+  initialValues,
+  firstOptions,
+  submitLabel = "Submit response",
+  savingLabel = "Submitting…",
 }: {
   fields: FormFieldDefinition[];
+  /** Answers to open with: what the respondent sent before, or what is already known. */
+  initialValues?: Record<string, unknown>;
+  firstOptions?: Record<string, readonly string[]>;
+  submitLabel?: string;
+  savingLabel?: string;
   onSubmit: (answers: Record<string, unknown>) => Promise<void>;
 }) {
   const answers = useFormAnswers(fields);
@@ -64,11 +73,13 @@ export function FormSubmissionForm({
         key={formVersion}
         fields={fields as FormField[]}
         context={{ dayAttendance: [] }}
+        initialValues={initialValues}
+        firstOptions={firstOptions}
         presentationOf={answers.presentationOf}
       />
       <div class="pk-cluster">
         <Button type="submit" variant="primary" loading={saving} disabled={saving}>
-          {saving ? "Submitting…" : "Submit response"}
+          {saving ? savingLabel : submitLabel}
         </Button>
       </div>
       {/* The outcome is announced as well as shown: `Alert` carries

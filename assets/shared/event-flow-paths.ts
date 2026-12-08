@@ -9,6 +9,7 @@ export const EVENT_FLOW_SUFFIXES = {
   speakerManage: "propose/speaker",
   speakerPresentation: "propose/presentation",
   inviteDecline: "invite/decline",
+  survey: "survey",
 } as const;
 
 export type EventFlowKind = keyof typeof EVENT_FLOW_SUFFIXES;
@@ -89,4 +90,5 @@ export const EVENT_FLOW_SHELL_PATHS: Readonly<Record<EventFlowKind, string>> = {
   speakerManage: "/_event-flow-shells/speaker-manage/",
   speakerPresentation: "/_event-flow-shells/speaker-presentation/",
   inviteDecline: "/_event-flow-shells/invite-decline/",
+  survey: "/_event-flow-shells/survey/",
 };

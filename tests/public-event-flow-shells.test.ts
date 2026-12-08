@@ -25,6 +25,7 @@ const FLOW_PATHS = [
   ["speakerManage", `${EVENT_BASE_PATH}propose/speaker/`],
   ["speakerPresentation", `${EVENT_BASE_PATH}propose/presentation/`],
   ["inviteDecline", `${EVENT_BASE_PATH}invite/decline/`],
+  ["survey", `${EVENT_BASE_PATH}survey/`],
 ] as const;
 
 it.each(FLOW_PATHS)("classifies the %s page consistently for static publication", (flow, path) => {
@@ -194,6 +195,7 @@ describe("portal event public flow shells", () => {
       "/_event-flow-shells/speaker-manage/",
       "/_event-flow-shells/speaker-presentation/",
       "/_event-flow-shells/invite-decline/",
+      "/_event-flow-shells/survey/",
     ]);
   });
 

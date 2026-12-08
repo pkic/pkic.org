@@ -1,0 +1,12 @@
+/* One survey on the page: a card in the middle, wide enough for a 0 to 10 scale on one line. */
+
+@layer components {
+  .pk-survey {
+    inline-size: 100%;
+    max-inline-size: 46rem;
+    margin-inline: auto;
+  }
+  .pk-survey .pk-panel__body {
+    padding: clamp(var(--pk-4), 5vw, var(--pk-6));
+  }
+}

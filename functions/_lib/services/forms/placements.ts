@@ -5,7 +5,7 @@ import type {
   FormPlacementUpdateInput,
 } from "../../../../assets/shared/schemas/forms";
 import { formPlacementCreateSchema } from "../../../../assets/shared/schemas/forms";
-import { prepareAuthorizationGuard } from "../../db/authorization-guard";
+import { isStateGuardFailure, prepareAuthorizationGuard, prepareStateGuard } from "../../db/authorization-guard";
 import { queryPage } from "../../db/pagination";
 import { buildD1TextSearchFilter } from "../../db/search";
 import { resolveMappedOrderBy } from "../../db/sort";
@@ -15,6 +15,12 @@ import type { DatabaseLike, StatementLike } from "../../types";
 import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareAuditLog, prepareAuditLogAfterOneChange, type AuditScope } from "../audit";
+import {
+  answeredWithoutNames,
+  prepareUnpublishedResultsGuard,
+  publishedResultsError,
+  resultsPublished,
+} from "./without-names";
 import { formSubmissionWindowOpenSql } from "./submission-window";
 
 export interface FormPlacementRow {
@@ -230,9 +236,22 @@ export async function updateManagedFormPlacement(
     closesAt: input.closesAt === undefined ? current.closesAt : input.closesAt,
   });
   const now = nowIso();
+  const reopens = resultsPublished(current) && !resultsPublished({ closesAt: next.closesAt ?? null });
   try {
     await db.batch([
       ...authorizationGuards,
+      ...(reopens ? [prepareUnpublishedResultsGuard(db, formId)] : []),
+      ...(answeredWithoutNames("survey", current) === answeredWithoutNames("survey", next)
+        ? []
+        : [
+            // Answers given without names stay without names, and named ones are not mixed with them.
+            prepareStateGuard(db, {
+              sql: `SELECT 1 WHERE NOT EXISTS (
+                SELECT 1 FROM form_submissions response JOIN forms form ON form.id = response.form_id
+                 WHERE response.placement_id = ? AND form.purpose IN ('survey', 'feedback'))`,
+              bindings: [placementId],
+            }),
+          ]),
       ...nextAuthorizationGuards({
         ...next,
         opensAt: next.opensAt ?? null,
@@ -277,6 +296,14 @@ export async function updateManagedFormPlacement(
   } catch (error) {
     if (isAuditChangeGuardFailure(error)) {
       throw new AppError(409, "FORM_PLACEMENT_CHANGED", "The form placement changed; reload and retry");
+    }
+    if (isStateGuardFailure(error)) {
+      if (reopens) throw publishedResultsError();
+      throw new AppError(
+        409,
+        "FORM_PLACEMENT_ANSWERED",
+        "This survey already has responses, so it cannot move between named answers and answers without names.",
+      );
     }
     const message = error instanceof Error ? error.message : "";
     if (message.includes("uq_form_placements_context") || message.includes("UNIQUE constraint failed")) {

@@ -346,7 +346,10 @@ export function fieldToDraft(
     optionsText: field.optionSource
       ? ""
       : Array.isArray(field.options)
-        ? field.options.map((entry) => (typeof entry === "string" ? entry : String(entry.value ?? ""))).join("\n")
+        ? field.options
+            .filter((entry) => typeof entry === "string" || entry.active !== false)
+            .map((entry) => (typeof entry === "string" ? entry : String(entry.value ?? "")))
+            .join("\n")
         : "",
     adminVisualization: visualizationConfig(validation.adminVisualization ?? validation.visualization),
     placeholder: sv(validation, "placeholder"),

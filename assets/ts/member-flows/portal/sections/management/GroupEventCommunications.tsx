@@ -11,7 +11,8 @@ import { Panel, PanelBody, PanelHeader } from "../../../../ui/Panel";
 import { usePortalHashLocation } from "../../hash-location";
 import { toast } from "../../ui";
 
-import { NEW_CAMPAIGN_SEGMENT } from "./group-event-paths";
+import { NEW_CAMPAIGN_SEGMENT, SURVEY_SEGMENT } from "./group-event-paths";
+import { hasEventAgendaPermission } from "../events/event-agenda-access";
 import { promotionMaterialFile } from "../events/detail/agenda/promotion-file-keys";
 
 const PromotionMaterialsDialog = lazy(() =>
@@ -19,6 +20,18 @@ const PromotionMaterialsDialog = lazy(() =>
     default: module.PromotionMaterialsDialog,
   })),
 );
+
+const SURVEY_INVITATION = `Hi {{firstName}},
+
+Thank you for joining {{eventName}}. How was it, and what would you like to see next time?
+
+:::button
+[Answer the survey →]({{surveyUrl}})
+:::
+
+It takes about three minutes. Organizers see totals and comments, not who gave which answer.
+
+This link is yours alone, so please do not forward it. You can use it to change your answers while the survey is open.`;
 
 export function GroupEventCommunications({
   groupId,
@@ -38,6 +51,8 @@ export function GroupEventCommunications({
   const kits = preset === "speaker-kits";
   const [materialsUserId] = useHashQueryParam("materialsUserId", "");
   const [materialsFiles, setMaterialsFiles] = useHashQueryParam("materialsFiles", "");
+  const [surveyPlacementId] = useHashQueryParam("surveyPlacement", "");
+  const inviting = preset === "survey" && surveyPlacementId !== "";
   const [reviewing, setReviewing] = useState(false);
   const pickedKeys = materialsFiles.split(",").filter((key) => promotionMaterialFile(key));
   const pickedFiles = pickedKeys.flatMap((key) => promotionMaterialFile(key) ?? []);
@@ -76,23 +91,32 @@ export function GroupEventCommunications({
               initialAudience={kits ? "speakers" : "attendees"}
               initialAttachKits={kits}
               materials={materials}
+              survey={
+                inviting
+                  ? { placementId: surveyPlacementId, registrationsPath: `${eventPath}/registrations` }
+                  : undefined
+              }
               initialSubject={
-                planning
-                  ? "Plan your sessions"
-                  : kits
-                    ? "Your promotion kit for {{sessionTitle}}"
-                    : materials
-                      ? "Your promotion materials for {{eventName}}"
-                      : undefined
+                inviting
+                  ? "Your feedback on {{eventName}}"
+                  : planning
+                    ? "Plan your sessions"
+                    : kits
+                      ? "Your promotion kit for {{sessionTitle}}"
+                      : materials
+                        ? "Your promotion materials for {{eventName}}"
+                        : undefined
               }
               initialBody={
-                materials
-                  ? `Hi {{firstName}},\n\nWe attached promotion files for {{eventName}} you can share with your network. They carry your personal registration link.\n\nWant another format or different wording? [Open your promotion materials]({{promotionKitUrl}}).`
-                  : kits
-                    ? `Hi {{firstName}},\n\nYour session {{sessionTitle}} is on the agenda for {{eventName}}. We attached promotion images you can share with your network. They carry your personal registration link.\n\nWant another format or different wording? [Open your promotion kit]({{promotionKitUrl}}).`
-                    : planning
-                      ? `Please plan the sessions you would like to attend.\n\nSave favorites to show your interest. A favorite does not register you or reserve a place. Register or request approval where the session indicates it; optional registration and invitation-only access remain separate.\n\n[Open My agenda](${agendaUrl})`
-                      : undefined
+                inviting
+                  ? SURVEY_INVITATION
+                  : materials
+                    ? `Hi {{firstName}},\n\nWe attached promotion files for {{eventName}} you can share with your network. They carry your personal registration link.\n\nWant another format or different wording? [Open your promotion materials]({{promotionKitUrl}}).`
+                    : kits
+                      ? `Hi {{firstName}},\n\nYour session {{sessionTitle}} is on the agenda for {{eventName}}. We attached promotion images you can share with your network. They carry your personal registration link.\n\nWant another format or different wording? [Open your promotion kit]({{promotionKitUrl}}).`
+                      : planning
+                        ? `Please plan the sessions you would like to attend.\n\nSave favorites to show your interest. A favorite does not register you or reserve a place. Register or request approval where the session indicates it; optional registration and invitation-only access remain separate.\n\n[Open My agenda](${agendaUrl})`
+                        : undefined
               }
               notify={toast}
               cancelHref={usePortalHashLocation.hrefs(listPath)}
@@ -135,6 +159,9 @@ export function GroupEventCommunications({
         >
           Email speakers their kits
         </ButtonLink>
+        {hasEventAgendaPermission(eventId, "events:write") ? (
+          <ButtonLink href={usePortalHashLocation.hrefs(`${listPath}/${SURVEY_SEGMENT}`)}>Attendee survey</ButtonLink>
+        ) : null}
       </PanelHeader>
       <PanelBody>
         <EmptyState
