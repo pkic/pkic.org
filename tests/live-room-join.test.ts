@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { LIVE_ROOM_PROTOCOL, liveRoomRefusalCloseCode } from "../assets/shared/schemas/live-session-room";
 import { assertLiveOccurrenceKnown } from "../functions/_lib/services/live-session/live-event-id";
@@ -133,6 +133,16 @@ describe("a signed-in person joins through the room", () => {
     // A later request carries only its own, possibly older, bookmark: the room must still see the session.
     expect(await assertLiveOccurrenceKnown(reading("older"), f.eventId, f.occurrenceId)).toBe("found-here");
     expect(reads).toBe(after);
+    // After the minute, the sockets that arrive together read once between them, not once each.
+    vi.setSystemTime(Date.now() + 61_000);
+    try {
+      await Promise.all(
+        [1, 2, 3, 4].map(() => assertLiveOccurrenceKnown(reading("renewed"), f.eventId, f.occurrenceId)),
+      );
+      expect(reads).toBe(after + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads a session its lagging cursor misses once more from the bookmark of the Worker's read", async () => {

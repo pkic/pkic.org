@@ -19,6 +19,8 @@ export async function liveEventId(
 ): Promise<{ id: string; kept: boolean }> {
   const known = kept.get(slug);
   if (!options.fresh && known && Date.now() - known.at < KEPT_MILLISECONDS) return { id: known.id, kept: true };
+  // The sockets arriving while this one reads again keep the answer they have: one read a minute, not one each.
+  if (known) known.at = Date.now();
   const row = await db.prepare("SELECT id FROM events WHERE slug = ?").bind(slug).first<{ id: string }>();
   if (!row) {
     kept.delete(slug);
@@ -47,8 +49,15 @@ export async function assertLiveOccurrenceKnown(
   const key = `${eventId}:${occurrenceId}`;
   const found = known.get(key);
   if (found && Date.now() - found.at < KEPT_MILLISECONDS) return found.bookmark;
-  known.delete(key);
-  await readLiveRoomSession(db, eventId, occurrenceId);
+  // The sockets arriving while this one reads again keep the answer they have: one read a minute, not one
+  // each. A Worker request cannot wait on another request's read, so the kept answer stands in for it.
+  if (found) found.at = Date.now();
+  try {
+    await readLiveRoomSession(db, eventId, occurrenceId);
+  } catch (error) {
+    known.delete(key);
+    throw error;
+  }
   const bookmark = db.getBookmark?.() ?? null;
   if (known.size >= KNOWN_MAX) known.clear();
   known.set(key, { bookmark, at: Date.now() });
