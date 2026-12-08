@@ -65,7 +65,8 @@ async function admissionCaller(request: Request, env: Env): Promise<string | nul
  * all callers together. The shared count is what protects D1 when a room restarts or a venue's network
  * returns and every page opens its sockets again in the same second: the pages over the count are asked
  * to come back a few seconds later, and nothing is held open for them meanwhile. A caller over its own
- * limit does not use up the shared count.
+ * limit does not use up the shared count. The count's size is set with the binding, from what one
+ * admission costs D1.
  */
 export async function limitLiveSocketAdmissions(request: Request, env: Env, kind: string): Promise<void> {
   const caller = await admissionCaller(request, env);

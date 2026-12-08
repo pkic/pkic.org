@@ -110,11 +110,14 @@
           },
         },
         // Every live socket admission that reads D1, across all callers: the rest are asked to come back.
+        // A D1 replica runs one query at a time, so it has 10 seconds of SQL per 10 seconds. One admission
+        // measured about 12 ms of SQL in production (December 2026), so 200 admissions use about a quarter
+        // of one replica. The count is per Cloudflare location. Recalculate when the admission gets cheaper.
         {
           "name": "LIVE_ADMISSION_RATE_LIMITER",
           "namespace_id": "910003",
           "simple": {
-            "limit": 1000,
+            "limit": 200,
             "period": 10,
           },
         },
@@ -242,11 +245,14 @@
             },
           },
           // Every live socket admission that reads D1, across all callers: the rest are asked to come back.
+          // A D1 replica runs one query at a time, so it has 10 seconds of SQL per 10 seconds. One admission
+          // measured about 12 ms of SQL in production (December 2026), so 200 admissions use about a quarter
+          // of one replica. The count is per Cloudflare location. Recalculate when the admission gets cheaper.
           {
             "name": "LIVE_ADMISSION_RATE_LIMITER",
             "namespace_id": "910103",
             "simple": {
-              "limit": 1000,
+              "limit": 200,
               "period": 10,
             },
           },
@@ -369,11 +375,14 @@
           },
         },
         // Every live socket admission that reads D1, across all callers: the rest are asked to come back.
+        // A D1 replica runs one query at a time, so it has 10 seconds of SQL per 10 seconds. One admission
+        // measured about 12 ms of SQL in production (December 2026), so 200 admissions use about a quarter
+        // of one replica. The count is per Cloudflare location. Recalculate when the admission gets cheaper.
         {
           "name": "LIVE_ADMISSION_RATE_LIMITER",
           "namespace_id": "910203",
           "simple": {
-            "limit": 1000,
+            "limit": 200,
             "period": 10,
           },
         },
