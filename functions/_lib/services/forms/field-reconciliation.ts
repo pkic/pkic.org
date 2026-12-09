@@ -5,6 +5,7 @@ import {
   parseFormFieldRules,
   type FormFieldOption,
 } from "../../../../assets/shared/schemas/form-field-rules";
+import { prepareStateGuard } from "../../db/authorization-guard";
 import { AppError } from "../../errors";
 import { all } from "../../db/queries";
 import type { DatabaseLike, StatementLike } from "../../types";
@@ -97,17 +98,34 @@ function fieldWriteStatement(
     );
 }
 
-/** Results are split by these answers, so the ones already given must keep their meaning. */
-function requireSameAttendanceAnswers(existing: ExistingField, field: FieldInput | undefined): void {
+export function attendanceAnsweredError(): AppError {
+  return new AppError(
+    409,
+    "FORM_ATTENDANCE_ANSWERED",
+    "People already answered how they attended, so that question and its choices cannot be renamed or removed.",
+  );
+}
+
+/**
+ * Results are split by these answers, so the ones already given must keep their meaning. A change to a question
+ * nobody had answered when it was read is checked again as it is written, in case someone answered meanwhile.
+ */
+function sameAttendanceAnswers(
+  db: DatabaseLike,
+  existing: ExistingField,
+  field: FieldInput | undefined,
+): StatementLike[] {
   const before = parseFormFieldRules(parseJsonSafe<unknown>(existing.validation_json, null)).attendanceAnswers;
-  if (!existing.has_answers || !before) return;
+  if (!before) return [];
   const after = field?.validation?.attendanceAnswers;
-  if (ATTENDANCE_ANSWER_MODES.some((mode) => before[mode] !== after?.[mode]))
-    throw new AppError(
-      409,
-      "FORM_ATTENDANCE_ANSWERED",
-      "People already answered how they attended, so that question and its choices cannot be renamed or removed.",
-    );
+  if (ATTENDANCE_ANSWER_MODES.every((mode) => before[mode] === after?.[mode])) return [];
+  if (existing.has_answers) throw attendanceAnsweredError();
+  return [
+    prepareStateGuard(db, {
+      sql: "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM form_submission_answers WHERE field_id = ?)",
+      bindings: [existing.id],
+    }),
+  ];
 }
 
 export async function prepareFieldReconciliation(
@@ -146,14 +164,14 @@ export async function prepareFieldReconciliation(
     }
     if (current) {
       retained.add(current.id);
-      requireSameAttendanceAnswers(current, field);
+      statements.push(...sameAttendanceAnswers(db, current, field));
     }
     statements.push(fieldWriteStatement(db, formId, field, current, now));
   }
 
   for (const current of existing) {
     if (retained.has(current.id)) continue;
-    requireSameAttendanceAnswers(current, undefined);
+    statements.push(...sameAttendanceAnswers(db, current, undefined));
     statements.push(
       current.has_answers
         ? db.prepare("UPDATE form_fields SET archived_at = ?, updated_at = ? WHERE id = ?").bind(now, now, current.id)

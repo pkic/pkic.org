@@ -19,6 +19,7 @@ import type { z } from "zod";
 import { batchFirst, batchRows, queryPage } from "../../db/pagination";
 import { AppError } from "../../errors";
 import { resultsPublished } from "../forms/without-names";
+import { nowIso } from "../../utils/time";
 import type { D1StatementResult, DatabaseLike } from "../../types";
 import { mapManagedFormFields, prepareFormOptionCatalogs, type FormFieldRow } from "../forms/read";
 import { nativeAnswerJson } from "./answer-query";
@@ -50,6 +51,9 @@ const RESPONSES = `responses AS (
  * The two sides results are split by. Every response is on one of them, so a few
  * people who attended both ways or watched recordings do not hide a side.
  */
+/** The most answers of one question counted per side, as the statistics of a form answered by name. */
+const MAX_ENTRIES_PER_FIELD = 50;
+
 const SIDES = [
   { label: "In person or both", modes: ["inPerson", "both"] },
   { label: "Virtual, recordings or not stated", modes: null },
@@ -127,6 +131,8 @@ export async function readResultsWithoutNames(
 ): Promise<ResultsWithoutNames> {
   const formId = population.form.id;
   const placementId = population.placement?.id ?? null;
+  // Decided before reading: a response accepted while the read ran is in a later look only once the survey has closed.
+  const published = resultsPublished(population.placement, nowIso());
   const catalogs = prepareFormOptionCatalogs(db, "?", [formId], { includeArchived: true, includeInactive: true });
   // Only counted questions are expanded; the others contribute how many people answered, never a word.
   const answers = `WITH ${RESPONSES},
@@ -165,20 +171,25 @@ export async function readResultsWithoutNames(
       .bind(...bindings),
     db
       .prepare(
-        `${answers} SELECT part, field_key,
+        `${answers}, counted AS (
+           SELECT part, field_key,
              CASE value.type WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' ELSE CAST(value.value AS TEXT) END AS label,
              COUNT(DISTINCT answers.id) AS count
            FROM answers CROSS JOIN json_each(
              CASE WHEN json_type(data_json) = 'array' THEN data_json ELSE json_array(json(data_json)) END) value
           WHERE field_type IN ('select', 'multi_select', 'boolean', 'number') AND value.type <> 'null'
-          GROUP BY part, field_key, 3`,
+          GROUP BY part, field_key, 3
+         )
+         SELECT part, field_key, label, count FROM (
+           SELECT counted.*, ROW_NUMBER() OVER (PARTITION BY part, field_key ORDER BY count DESC, label) AS rank
+             FROM counted)
+          WHERE rank <= ?`,
       )
-      .bind(...bindings),
+      .bind(...bindings, MAX_ENTRIES_PER_FIELD),
     ...catalogs.statements,
   ]);
   const fields = mapManagedFormFields(batchRows<FormFieldRow>(results[0]), catalogs.decode(results.slice(4)));
   const total = Number(batchFirst<{ total: number }>(results[1])?.total ?? 0);
-  const published = resultsPublished(population.placement);
   const attendance = fields.find((field) => parseFormFieldRules(field.validation).attendanceAnswers);
   const ways = attendance ? (parseFormFieldRules(attendance.validation).attendanceAnswers ?? {}) : {};
   const onSite = new Set(SIDES[0].modes.map((mode) => ways[mode]));
@@ -193,9 +204,10 @@ export async function readResultsWithoutNames(
     for (const row of answered)
       if (row.field_key === field.key) perPart.set(row.part, (perPart.get(row.part) ?? 0) + Number(row.count));
     const totalAnswers = sum(perPart.values());
-    if (totalAnswers === 0) continue;
+    // Even how many answered a question is left out below the minimum; the screen shows a dash.
+    if (totalAnswers < MINIMUM_RESULT_GROUP) continue;
     const rows = counted.filter((row) => row.field_key === field.key);
-    const shown = isCounted(field) && totalAnswers >= MINIMUM_RESULT_GROUP;
+    const shown = isCounted(field);
     stats.push(fieldStat(field, totalAnswers, rows, shown));
     if (!shown || field.key === attendance?.key) continue;
     const disclosable = disclosableParts(perPart);
@@ -222,7 +234,10 @@ export async function readResultsWithoutNames(
   };
 }
 
-/** The words people wrote for one question, in alphabetical order so two questions cannot be matched up. */
+/**
+ * The words people wrote for one question, in alphabetical order so two questions cannot be matched up.
+ * Nothing is listed until at least the minimum number of people wrote something for this question.
+ */
 async function listFormComments(
   db: DatabaseLike,
   population: AnsweredForm,
@@ -239,17 +254,21 @@ async function listFormComments(
   // Grouped, so a short remark several people made is one line.
   const withSql = `WITH ${RESPONSES},
     words AS (
-      SELECT TRIM(CAST(value.value AS TEXT)) AS text
+      SELECT r.id, TRIM(CAST(value.value AS TEXT)) AS text
       FROM responses r
       JOIN form_submission_answers a ON a.submission_id = r.id
       JOIN form_fields ff ON ff.id = a.field_id AND ff.form_id = ? AND ff.key = ?
       CROSS JOIN json_each(CASE WHEN json_type(${nativeAnswerJson("a.data_json")}) = 'array'
         THEN ${nativeAnswerJson("a.data_json")} ELSE json_array(json(${nativeAnswerJson("a.data_json")})) END) value
-      WHERE value.type = 'text' AND (SELECT COUNT(*) FROM responses) >= ?
+      WHERE value.type = 'text'
         AND (ff.field_type NOT IN ('select', 'multi_select', 'boolean', 'number')
              OR json_extract(ff.validation_json, '$.allowCustom') = 1)
     ),
-    comments AS (SELECT text, COUNT(*) AS count FROM words WHERE text <> '' GROUP BY text)`;
+    written AS (SELECT id, text FROM words WHERE text <> ''),
+    comments AS (
+      SELECT text, COUNT(*) AS count FROM written
+       WHERE (SELECT COUNT(DISTINCT id) FROM written) >= ?
+       GROUP BY text)`;
   const { rows, total } = await queryPage<FormComment>(db, {
     source: { withSql, selectSql: "SELECT text, count", fromSql: "FROM comments", bindings },
     orderBy: "ORDER BY text COLLATE NOCASE ASC, text ASC",

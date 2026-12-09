@@ -9,6 +9,8 @@ import { Panel, PanelBody, PanelHeader } from "../../ui/Panel";
 import { Toolbar } from "../../ui/Toolbar";
 import { ApiDataTable } from "../ApiDataTable";
 import { FilterSelect } from "../FilterSelect";
+import { formQuestionBlocks } from "../../../shared/form-question-visibility";
+import { comparableBlock } from "./FormBlockStats";
 import { FormResponseStats } from "./FormResponseStats";
 
 type Results = Pick<FormSubmissionStatsResponse, "total" | "stats"> & {
@@ -57,14 +59,18 @@ export function FormResultsWithoutNames({
     );
 
   const stats = group?.stats ?? results.stats;
-  const counted = fields.filter((field) => {
-    if (isOpenQuestion(field)) return false;
-    // A row of a block keeps its place and says "—"; a chart of its own needs something to draw.
-    return (
-      parseFormFieldRules(field.validation).block !== undefined ||
-      stats.some((stat) => stat.fieldKey === field.key && stat.entries.length > 0)
-    );
-  });
+  const shown = (field: FormFieldDefinition) =>
+    stats.some((stat) => stat.fieldKey === field.key && stat.entries.length > 0);
+  const candidates = fields.filter(
+    (field) => !isOpenQuestion(field) && (parseFormFieldRules(field.validation).block !== undefined || shown(field)),
+  );
+  // A row of a compared block keeps its place and says "—"; a chart of its own needs something to draw.
+  const tabled = new Set(
+    formQuestionBlocks(candidates)
+      .filter((block) => block.heading !== null && block.fields.length > 1 && comparableBlock(block.fields))
+      .flatMap((block) => block.fields.map((field) => field.key)),
+  );
+  const counted = candidates.filter((field) => shown(field) || tabled.has(field.key));
   const commented = group
     ? []
     : fields.filter((field) => isOpenQuestion(field) && results.stats.some((stat) => stat.fieldKey === field.key));

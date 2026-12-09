@@ -62,7 +62,10 @@ export const EventFormPatch = openApiRoute(eventFormPatchRouteSchema, async (c: 
       authorizationGuards: [prepareEventOwnedFormGuard(guardedDb, event.id, aggregate.form.id)],
       auditScope: { type: "event", id: event.id },
       auditAction: "event_form_updated",
-      ...(aggregate.form.purpose === "survey" || aggregate.form.purpose === "feedback"
+      // Only turning the survey back on turns its placement on; an ordinary edit keeps it as the window left it.
+      ...((aggregate.form.purpose === "survey" || aggregate.form.purpose === "feedback") &&
+      aggregate.form.status !== "active" &&
+      data.body.status === "active"
         ? { reactivateEventPlacement: event.id }
         : {}),
     });

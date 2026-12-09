@@ -5,8 +5,8 @@ import { nowIso } from "../../utils/time";
 import { uuid } from "../../utils/ids";
 import type { DatabaseLike, StatementLike } from "../../types";
 import type { FormDefinitionCreateInput, FormDefinitionUpdateInput } from "../../../../assets/shared/schemas/forms";
-import { prepareFieldReconciliation } from "./field-reconciliation";
-import { prepareUnpublishedResultsGuard, publishedResultsError } from "./without-names";
+import { attendanceAnsweredError, prepareFieldReconciliation } from "./field-reconciliation";
+import { hasPublishedResults, prepareUnpublishedResultsGuard, publishedResultsError } from "./without-names";
 import {
   formChangedError,
   isFormDeletionEvidenceConflict,
@@ -240,7 +240,8 @@ export async function updateManagedForm(
   try {
     await db.batch(statements);
   } catch (error) {
-    if (isStateGuardFailure(error)) throw publishedResultsError();
+    if (isStateGuardFailure(error))
+      throw (await hasPublishedResults(db, form.id)) ? publishedResultsError() : attendanceAnsweredError();
     if (isFormMutationConflict(error)) throw formChangedError();
     throw error;
   }

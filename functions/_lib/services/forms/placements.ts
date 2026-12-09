@@ -4,6 +4,7 @@ import type {
   FormPlacementsListQuery,
   FormPlacementUpdateInput,
 } from "../../../../assets/shared/schemas/forms";
+import { z } from "zod";
 import { formPlacementCreateSchema } from "../../../../assets/shared/schemas/forms";
 import { isStateGuardFailure, prepareAuthorizationGuard, prepareStateGuard } from "../../db/authorization-guard";
 import { queryPage } from "../../db/pagination";
@@ -17,9 +18,9 @@ import { nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareAuditLog, prepareAuditLogAfterOneChange, type AuditScope } from "../audit";
 import {
   answeredWithoutNames,
+  hasPublishedResults,
   prepareUnpublishedResultsGuard,
   publishedResultsError,
-  resultsPublished,
 } from "./without-names";
 import { formSubmissionWindowOpenSql } from "./submission-window";
 
@@ -226,7 +227,7 @@ export async function updateManagedFormPlacement(
   if (Object.keys(input).length === 0) return mapFormPlacement(currentRow);
 
   const current = mapFormPlacement(currentRow);
-  const next = formPlacementCreateSchema.parse({
+  const merged = formPlacementCreateSchema.safeParse({
     ownerGroupId: input.ownerGroupId === undefined ? current.ownerGroupId : input.ownerGroupId,
     contextType: input.contextType ?? current.contextType,
     contextRef: input.contextRef === undefined ? current.contextRef : input.contextRef,
@@ -235,12 +236,24 @@ export async function updateManagedFormPlacement(
     opensAt: input.opensAt === undefined ? current.opensAt : input.opensAt,
     closesAt: input.closesAt === undefined ? current.closesAt : input.closesAt,
   });
+  // A change that is valid on its own can still leave the whole placement invalid, such as an opening after its close.
+  if (!merged.success)
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "The placement is not valid after this change",
+      z.flattenError(merged.error),
+    );
+  const next = merged.data;
   const now = nowIso();
-  const reopens = resultsPublished(current) && !resultsPublished({ closesAt: next.closesAt ?? null });
+  // Whether the results are published is decided when the write commits, not from the placement read above.
+  const instant = (value: string | null | undefined) => (value ? Date.parse(value) : null);
+  const windowChanges =
+    instant(next.opensAt) !== instant(current.opensAt) || instant(next.closesAt) !== instant(current.closesAt);
   try {
     await db.batch([
       ...authorizationGuards,
-      ...(reopens ? [prepareUnpublishedResultsGuard(db, formId)] : []),
+      ...(windowChanges ? [prepareUnpublishedResultsGuard(db, formId)] : []),
       ...(answeredWithoutNames("survey", current) === answeredWithoutNames("survey", next)
         ? []
         : [
@@ -298,7 +311,7 @@ export async function updateManagedFormPlacement(
       throw new AppError(409, "FORM_PLACEMENT_CHANGED", "The form placement changed; reload and retry");
     }
     if (isStateGuardFailure(error)) {
-      if (reopens) throw publishedResultsError();
+      if (windowChanges && (await hasPublishedResults(db, formId))) throw publishedResultsError();
       throw new AppError(
         409,
         "FORM_PLACEMENT_ANSWERED",
