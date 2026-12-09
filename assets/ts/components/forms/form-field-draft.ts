@@ -5,7 +5,11 @@
  * JSON view is the same rules as text. Pure functions; the editor renders.
  */
 import type { FormFieldDefinition, FormFieldOptionSource } from "../../../shared/schemas/forms";
-import { type FormFieldRules, type Visualization } from "../../../shared/schemas/form-field-rules";
+import {
+  type FORM_FIELD_WIDGETS,
+  type FormFieldRules,
+  type Visualization,
+} from "../../../shared/schemas/form-field-rules";
 
 export type FieldType = FormFieldDefinition["fieldType"];
 /** An alias, not a second list: the presentations are the contract's. */
@@ -50,6 +54,25 @@ export interface FieldDraft {
   rawMode: boolean;
   /** Full validation JSON used when rawMode is true. */
   rawValidationText: string;
+}
+
+/** The ways each answer type can be asked; the others would fall back to the default. */
+export const WIDGETS_BY_TYPE: Partial<Record<FieldType, ReadonlyArray<(typeof FORM_FIELD_WIDGETS)[number]>>> = {
+  select: ["radios", "segments"],
+  multi_select: ["tags", "checkboxes", "chips"],
+  number: ["rating_stars", "nps"],
+};
+
+/**
+ * A change to a question's draft. A new answer type drops a way of asking it
+ * does not offer, which its editor no longer shows and so could not clear:
+ * Stars on what became a written answer.
+ */
+export function patchFieldDraft(field: FieldDraft, patch: Partial<FieldDraft>): FieldDraft {
+  const next = { ...field, ...patch };
+  const offered: readonly string[] = WIDGETS_BY_TYPE[next.fieldType] ?? [];
+  if (patch.fieldType !== undefined && next.uiWidget && !offered.includes(next.uiWidget)) next.uiWidget = "";
+  return next;
 }
 
 const KNOWN_KEYS = new Set([

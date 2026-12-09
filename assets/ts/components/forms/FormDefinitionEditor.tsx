@@ -12,7 +12,14 @@ import {
   type FormPurpose,
   type FormStatus,
 } from "../../../shared/schemas/forms";
-import { emptyFieldDraft, fieldDraftToInput, fieldToDraft, type FieldDraft, type FieldType } from "./form-field-draft";
+import {
+  emptyFieldDraft,
+  fieldDraftToInput,
+  fieldToDraft,
+  patchFieldDraft,
+  type FieldDraft,
+  type FieldType,
+} from "./form-field-draft";
 import { ClosedQuestion, OpenQuestion } from "./FormQuestionCard";
 import { FormQuestionPalette } from "./FormQuestionPalette";
 import { FormRespondentPreview } from "./FormRespondentPreview";
@@ -162,7 +169,7 @@ export function FormDefinitionEditor({
   function updateField(index: number, patch: Partial<FieldDraft>) {
     setDraft((current) => ({
       ...current,
-      fields: current.fields.map((field, i) => (i === index ? { ...field, ...patch } : field)),
+      fields: current.fields.map((field, i) => (i === index ? patchFieldDraft(field, patch) : field)),
     }));
   }
 
