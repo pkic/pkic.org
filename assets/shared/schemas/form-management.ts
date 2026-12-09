@@ -71,6 +71,8 @@ export const formsListQuerySchema = listQuerySchema(FORMS_SORT_COLUMNS, { limit:
 export type FormsListQuery = z.infer<typeof formsListQuerySchema>;
 export const eventFormsListQuerySchema = formsListQuerySchema.extend({
   linkedOnly: booleanQueryFlagSchema.optional(),
+  /** Only the event's own forms, which its organizers manage in full; not forms placed on it from elsewhere. */
+  ownedOnly: booleanQueryFlagSchema.optional(),
 });
 export type EventFormsListQuery = z.infer<typeof eventFormsListQuerySchema>;
 
@@ -221,10 +223,31 @@ export const formSubmissionsResponseSchema = paginatedResponseSchema("submission
 });
 export type FormSubmissionsResponse = z.infer<typeof formSubmissionsResponseSchema>;
 
+/** A total about fewer people than this is not shown when a survey is answered without names. */
+export const MINIMUM_RESULT_GROUP = 5;
+
 export const formSubmissionStatsResponseSchema = z.object({
   form: formReferenceSchema,
   total: z.number().int().nonnegative(),
   stats: z.array(formSubmissionStatSchema),
+  /** Present when respondents were promised totals and comments without names. */
+  withoutNames: z
+    .object({
+      minimum: z.number().int().positive(),
+      /** Whether the survey has closed; before that only the number of responses is shown. */
+      published: z.boolean(),
+      /** The same totals for who came and who did not, where enough people answered. */
+      groups: z.array(z.object({ label: z.string(), stats: z.array(formSubmissionStatSchema) })),
+    })
+    .optional(),
 });
+export type FormSubmissionStatsResponse = z.infer<typeof formSubmissionStatsResponseSchema>;
+
+export const formCommentSchema = z.object({ text: z.string(), count: z.number().int().positive() });
+export type FormComment = z.infer<typeof formCommentSchema>;
+export const formCommentsQuerySchema = listQuerySchema(["text"] as const, { limit: 100 })
+  .pick({ limit: true, offset: true })
+  .extend({ field: formAnswerKeySchema });
+export const formCommentsResponseSchema = paginatedResponseSchema("comments", formCommentSchema);
 
 export type FormSubmission = z.infer<typeof formSubmissionSchema>;

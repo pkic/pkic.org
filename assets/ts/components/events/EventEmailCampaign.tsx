@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "preact/hooks";
 import type { z } from "zod";
 import type { promotionFormatSchema } from "../../../shared/schemas/event-promotion-kit";
 import { RECOMMENDED_KIT_FORMATS, SpeakerKitAttachments } from "./SpeakerKitAttachments";
+import { SurveyRecipientFields, type SurveyRecipients } from "./SurveyRecipientFields";
 import { PromotionMaterialAttachments } from "./PromotionMaterialAttachments";
 import { useContractForm } from "../../hooks/useContractForm";
 import { useHashQueryParam } from "../../hooks/useHashQueryParam";
@@ -59,6 +60,7 @@ export function EventEmailCampaign({
   initialBody = "",
   initialAttachKits = false,
   materials,
+  survey,
   notify = () => {},
   cancelHref,
   onSent,
@@ -71,6 +73,8 @@ export function EventEmailCampaign({
   initialAttachKits?: boolean;
   /** Files picked from one person's promotion materials: the message goes to that person only. */
   materials?: { userId: string; files: PromotionMaterialFile[]; onReview?: () => void };
+  /** A survey of the event: each recipient gets a personal link to it. */
+  survey?: { placementId: string; registrationsPath: string };
   notify?: (message: string, type: "success" | "error") => void;
   /** The way back, when the composer is a page of its own. */
   cancelHref?: string;
@@ -85,9 +89,18 @@ export function EventEmailCampaign({
   const [body, setBody] = useState(initialBody);
   const selection = useCampaignAudience(daysPath, initialAudience, initialAttachKits ? "scheduled" : "confirmed");
   const { audience, speakerStatus } = selection;
-  const filter: CampaignPayload["filter"] = materials
-    ? { audience: "attendees", attendeeStatus: "all", userIds: [materials.userId] }
-    : selection.filter;
+  // A survey goes to one person first; inviting everyone is a choice of its own.
+  const [surveyRecipients, setSurveyRecipients] = useState<SurveyRecipients>({ everyone: false, person: null });
+  const surveyTest = Boolean(survey) && !surveyRecipients.everyone;
+  const filter: CampaignPayload["filter"] = survey
+    ? {
+        audience: "attendees",
+        attendeeStatus: "registered",
+        ...(surveyTest ? { userIds: surveyRecipients.person ? [surveyRecipients.person.userId] : [] } : {}),
+      }
+    : materials
+      ? { audience: "attendees", attendeeStatus: "all", userIds: [materials.userId] }
+      : selection.filter;
   const filterKey = JSON.stringify(filter);
   const materialsKey = JSON.stringify(materials?.files ?? null);
 
@@ -98,6 +111,8 @@ export function EventEmailCampaign({
   const kitsAvailable = audience === "speakers" && speakerStatus === "scheduled";
   const sendsKits = !materials && kitsAvailable && attachKits;
   const sendsFiles = sendsKits || Boolean(materials);
+  /** Kits, files and survey links each belong to one person, which rules out a shared BCC send. */
+  const personalOnly = sendsFiles || Boolean(survey);
 
   // preview state
   const [preview, setPreview] = useState<EventEmailCampaignPreviewResponse | null>(null);
@@ -117,6 +132,7 @@ export function EventEmailCampaign({
   const availableHelperLabels = availableHelperLabelsForAudience(filter.audience, {
     kits: sendsKits,
     materials: Boolean(materials),
+    survey: Boolean(survey),
   });
   const availablePartials = availablePartialsForAudience(filter.audience);
 
@@ -187,12 +203,13 @@ export function EventEmailCampaign({
       subjectOverride: subject,
       bodyContent: body,
       messageType,
-      sendMode: sendsFiles ? "personal" : mode,
+      sendMode: personalOnly ? "personal" : mode,
       batchSize,
       filter,
     };
     if (sendsKits) base.kit = { formats: kitFormats, resend: kitResend };
     if (materials) base.materials = { files: materials.files };
+    if (survey) base.survey = { placementId: survey.placementId };
     if (templateKey) base.templateKey = templateKey;
     if (withToken) base.previewToken = withToken;
     return base;
@@ -241,6 +258,14 @@ export function EventEmailCampaign({
         body: JSON.stringify(buildPayload(preview.previewToken)),
       });
       const count = res.queuedRecipients;
+      if (surveyTest) {
+        // The message stays, so what was tested is what everyone gets.
+        notify(`Test on its way to ${surveyRecipients.person?.label ?? "one person"}`, "success");
+        setStatus("Test on its way. When it looks right, choose all registered attendees and preview again.");
+        setPreview(null);
+        setPreviewConfirmed(false);
+        return;
+      }
       notify(
         sendsKits
           ? `Preparing ${formatNumber(count)} speaker kit email${count !== 1 ? "s" : ""}`
@@ -287,8 +312,7 @@ export function EventEmailCampaign({
     }
   }
 
-  // Each kit is personal, so an attached kit rules out a shared BCC send.
-  const personal = sendsFiles || mode === "personal";
+  const personal = personalOnly || mode === "personal";
 
   function isHelperAvailable(item: TemplateHelperItem): boolean {
     return availableHelperLabels.has(item.label);
@@ -307,7 +331,14 @@ export function EventEmailCampaign({
 
   return (
     <div class="pk pk-stack" {...form.handlers}>
-      {materials ? (
+      {survey ? (
+        <SurveyRecipientFields
+          registrationsPath={survey.registrationsPath}
+          value={surveyRecipients}
+          onChange={setSurveyRecipients}
+          personField={form.of("filter.userIds")}
+        />
+      ) : materials ? (
         <Field label="Recipient" help="Only the person whose promotion materials you picked.">
           {() => <p class="pk-small">{preview?.sampleRecipients[0] ?? "Shown in the preview"}</p>}
         </Field>
@@ -339,7 +370,7 @@ export function EventEmailCampaign({
             <Select
               {...control}
               value={personal ? "personal" : mode}
-              disabled={sendsFiles}
+              disabled={personalOnly}
               onChange={(e) => setMode(eventEmailCampaignSendModeSchema.parse((e.target as HTMLSelectElement).value))}
             >
               {eventEmailCampaignSendModeSchema.options.map((sendMode) => (
@@ -481,7 +512,7 @@ export function EventEmailCampaign({
             disabled={sending || !previewConfirmed || preview?.recipientCount === 0}
             loading={sending}
           >
-            Send Email
+            {surveyTest ? "Send test" : survey ? "Send invitations" : "Send Email"}
           </Button>
           {cancelHref && (
             <ButtonLink variant="ghost" href={cancelHref}>

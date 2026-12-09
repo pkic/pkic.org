@@ -53,6 +53,8 @@ export function useFormAnswers(fields: readonly ContractFormField[], context: Fo
       // A tag picker changes its value from a button, without an input event.
       onClick: sync,
     },
+    /** What the controls hold, before the contract normalizes it. */
+    raw: answers,
     presentationOf: contract.of,
     /** Re-reads the controls, after a caller rewrote them (a reset, a prefilled answer). */
     sync,

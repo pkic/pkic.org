@@ -72,7 +72,7 @@ describe("questions that ask for a score", () => {
     expect(rows).toEqual([
       ["QuestionSessions", "Average4.5", "Answers2"],
       ["QuestionVenue", "Average3", "Answers4"],
-      ["QuestionFood", "Average—", "Answers0"],
+      ["QuestionFood", "Average—", "Answers—"],
     ]);
     expect(root.querySelector(".pk-chart__bar-label")).toBeNull();
   });

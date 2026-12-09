@@ -4,8 +4,9 @@ import type {
   FormPlacementsListQuery,
   FormPlacementUpdateInput,
 } from "../../../../assets/shared/schemas/forms";
+import { z } from "zod";
 import { formPlacementCreateSchema } from "../../../../assets/shared/schemas/forms";
-import { prepareAuthorizationGuard } from "../../db/authorization-guard";
+import { isStateGuardFailure, prepareAuthorizationGuard, prepareStateGuard } from "../../db/authorization-guard";
 import { queryPage } from "../../db/pagination";
 import { buildD1TextSearchFilter } from "../../db/search";
 import { resolveMappedOrderBy } from "../../db/sort";
@@ -15,6 +16,12 @@ import type { DatabaseLike, StatementLike } from "../../types";
 import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareAuditLog, prepareAuditLogAfterOneChange, type AuditScope } from "../audit";
+import {
+  answeredWithoutNames,
+  hasPublishedResults,
+  prepareUnpublishedResultsGuard,
+  publishedResultsError,
+} from "./without-names";
 import { formSubmissionWindowOpenSql } from "./submission-window";
 
 export interface FormPlacementRow {
@@ -220,7 +227,7 @@ export async function updateManagedFormPlacement(
   if (Object.keys(input).length === 0) return mapFormPlacement(currentRow);
 
   const current = mapFormPlacement(currentRow);
-  const next = formPlacementCreateSchema.parse({
+  const merged = formPlacementCreateSchema.safeParse({
     ownerGroupId: input.ownerGroupId === undefined ? current.ownerGroupId : input.ownerGroupId,
     contextType: input.contextType ?? current.contextType,
     contextRef: input.contextRef === undefined ? current.contextRef : input.contextRef,
@@ -229,10 +236,35 @@ export async function updateManagedFormPlacement(
     opensAt: input.opensAt === undefined ? current.opensAt : input.opensAt,
     closesAt: input.closesAt === undefined ? current.closesAt : input.closesAt,
   });
+  // A change that is valid on its own can still leave the whole placement invalid, such as an opening after its close.
+  if (!merged.success)
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "The placement is not valid after this change",
+      z.flattenError(merged.error),
+    );
+  const next = merged.data;
   const now = nowIso();
+  // Whether the results are published is decided when the write commits, not from the placement read above.
+  const instant = (value: string | null | undefined) => (value ? Date.parse(value) : null);
+  const windowChanges =
+    instant(next.opensAt) !== instant(current.opensAt) || instant(next.closesAt) !== instant(current.closesAt);
   try {
     await db.batch([
       ...authorizationGuards,
+      ...(windowChanges ? [prepareUnpublishedResultsGuard(db, formId)] : []),
+      ...(answeredWithoutNames("survey", current) === answeredWithoutNames("survey", next)
+        ? []
+        : [
+            // Answers given without names stay without names, and named ones are not mixed with them.
+            prepareStateGuard(db, {
+              sql: `SELECT 1 WHERE NOT EXISTS (
+                SELECT 1 FROM form_submissions response JOIN forms form ON form.id = response.form_id
+                 WHERE response.placement_id = ? AND form.purpose IN ('survey', 'feedback'))`,
+              bindings: [placementId],
+            }),
+          ]),
       ...nextAuthorizationGuards({
         ...next,
         opensAt: next.opensAt ?? null,
@@ -277,6 +309,14 @@ export async function updateManagedFormPlacement(
   } catch (error) {
     if (isAuditChangeGuardFailure(error)) {
       throw new AppError(409, "FORM_PLACEMENT_CHANGED", "The form placement changed; reload and retry");
+    }
+    if (isStateGuardFailure(error)) {
+      if (windowChanges && (await hasPublishedResults(db, formId))) throw publishedResultsError();
+      throw new AppError(
+        409,
+        "FORM_PLACEMENT_ANSWERED",
+        "This survey already has responses, so it cannot move between named answers and answers without names.",
+      );
     }
     const message = error instanceof Error ? error.message : "";
     if (message.includes("uq_form_placements_context") || message.includes("UNIQUE constraint failed")) {

@@ -12,6 +12,7 @@ export async function computeCampaignDigest(payload: {
   batchSize: number;
   filter: CampaignAudienceFilter;
   kit?: { formats: readonly string[]; resend: boolean };
+  survey?: { placementId: string };
   recipients?: CampaignRecipient[];
   snapshotId?: string;
 }): Promise<string> {
@@ -25,6 +26,7 @@ export async function computeCampaignDigest(payload: {
     batchSize: payload.batchSize,
     filter: payload.filter,
     kit: payload.kit,
+    survey: payload.survey,
     recipients: payload.recipients?.map((recipient) => recipient.email),
     snapshotId: payload.snapshotId,
   };

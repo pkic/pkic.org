@@ -23,6 +23,8 @@ import {
   registrationManagePageUrl,
   registrationPageUrl,
 } from "../frontend-links";
+import { requireSurveyForInvitation } from "../event-surveys/invitation";
+import { surveyPageUrl } from "../event-surveys/link";
 import { countSpeakerKitEmails, queueSpeakerKitTest } from "./speaker-kit";
 import { assertPromotionMaterialsBelongToPerson, hasPromotionMaterials } from "./promotion-materials";
 import { assertCampaignBroadcastSafety } from "./broadcast-safety";
@@ -53,6 +55,7 @@ export async function previewEventEmailCampaign(
   options: EventEmailCampaignOperationOptions,
 ): Promise<EventEmailCampaignPreviewResponse> {
   if (hasPromotionMaterials(input)) await assertPromotionMaterialsBelongToPerson(db, event, input);
+  if (input.survey) await requireSurveyForInvitation(db, event.id, input.survey.placementId);
   const campaign = await createCampaignSnapshot(db, event, input, options);
   const { template, recipients, token } = campaign;
   const recipientCount =
@@ -92,6 +95,8 @@ export async function previewEventEmailCampaign(
     recipientCount,
     audience: input.filter.audience,
     ...routeVariables,
+    // Each recipient's own link replaces this one, which opens nothing.
+    ...(input.survey ? { surveyUrl: surveyPageUrl(options.appBaseUrl, event, "preview-token") } : {}),
     // The sample recipient's first session stands in for the session each speaker gets.
     ...(input.kit
       ? {
@@ -129,6 +134,15 @@ export async function previewEventEmailCampaign(
     partials,
   });
   assertCampaignAuthoredReferences(input, known, templateReferences);
+  if (input.survey && !showsToEveryone(authored[0] ?? "", "surveyUrl")) {
+    throw new AppError(422, "CAMPAIGN_SURVEY_LINK_MISSING", "Add {{surveyUrl}} to the message.", {
+      fieldErrors: {
+        bodyContent: [
+          "Add {{surveyUrl}} outside any {{#if}} or {{#each}}, so each person gets their link to the survey.",
+        ],
+      },
+    });
+  }
   const sampleData = buildPersonalCampaignTemplateData(sample, canonicalData, known);
   if (input.filter.audience === "attendees") {
     sampleData.manageUrl = registrationManagePageUrl(options.appBaseUrl, event, {
@@ -169,6 +183,21 @@ export async function previewEventEmailCampaign(
   });
 }
 
+/**
+ * Whether a message prints a value for every recipient: written as `{{name}}` itself, outside any
+ * `{{#if}}`, `{{#unless}}` or `{{#each}}`, whose content depends on who receives it.
+ */
+export function showsToEveryone(template: string, name: string): boolean {
+  let depth = 0;
+  for (const match of template.matchAll(/\{\{([^{}]+)\}\}/g)) {
+    const expression = match[1]!.trim();
+    if (/^#(if|unless|each)\s/.test(expression)) depth += 1;
+    else if (/^\/(if|unless|each)$/.test(expression)) depth = Math.max(0, depth - 1);
+    else if (depth === 0 && expression === name) return true;
+  }
+  return false;
+}
+
 export async function createEventEmailCampaign(
   db: DatabaseLike,
   event: EventRecord,
@@ -176,6 +205,7 @@ export async function createEventEmailCampaign(
   options: EventEmailCampaignOperationOptions,
 ): Promise<EventEmailCampaignResponse> {
   const snapshot = await verifyCampaignPreview(db, event, input, options);
+  if (input.survey) await requireSurveyForInvitation(db, event.id, input.survey.placementId);
   // Counted before acceptance: the accepted send reserves these kits.
   const emails = input.kit ? await countSpeakerKitEmails(db, event, input) : 0;
   if (input.kit && emails === 0) {

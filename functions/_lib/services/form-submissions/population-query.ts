@@ -14,6 +14,7 @@ import { findFormPlacement } from "../forms/placements";
 import type { DatabaseLike } from "../../types";
 import type { FormRow, FormSubmissionFilters } from "./types";
 import type { FormPlacement } from "../../../../assets/shared/schemas/forms";
+import { answeredWithoutNames, responsesWithoutNamesError } from "../forms/without-names";
 import { getFormByKey } from "./form-definition";
 import { affiliationOrganizationNameSql } from "../identities/affiliation-projection";
 
@@ -41,6 +42,8 @@ export interface MergedSubmissionRow {
 export interface FormSubmissionPopulation {
   form: FormRow;
   placement: FormPlacement | null;
+  /** Respondents were promised totals and comments without names. */
+  withoutNames: boolean;
   cte: string;
   bindings: unknown[];
 }
@@ -378,6 +381,7 @@ function buildMergedSubmissionsQuery(params: {
 export async function resolveFormSubmissionPopulation(
   db: DatabaseLike,
   params: FormSubmissionFilters,
+  options: { totalsOnly?: boolean } = {},
 ): Promise<FormSubmissionPopulation> {
   const form = await getFormByKey(db, params.formKey);
   if (params.unownedOnly) {
@@ -410,6 +414,9 @@ export async function resolveFormSubmissionPopulation(
   ) {
     throw new AppError(400, "FORM_EVENT_SCOPE_MISMATCH", "The form does not belong to the requested event");
   }
+  // Refused by default, so a reader that shows single responses cannot show these by omission.
+  const withoutNames = answeredWithoutNames(form.purpose, placement);
+  if (withoutNames && !options.totalsOnly) throw responsesWithoutNamesError();
   const eventId =
     params.unownedOnly || params.installationOnly
       ? null
@@ -439,6 +446,7 @@ export async function resolveFormSubmissionPopulation(
   return {
     form,
     placement,
+    withoutNames,
     cte: `${population.cte}, merged AS (SELECT ${MERGED_SUBMISSION_COLUMNS}, submitter FROM response_candidates ${answer.sql})`,
     bindings: [...population.bindings, ...answer.bindings],
   };

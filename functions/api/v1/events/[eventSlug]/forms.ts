@@ -17,11 +17,12 @@ import { guardedEventFormsDatabase, requireEventFormsPermission } from "./forms/
 
 export const EventFormsListGet = openApiRoute(eventFormsListRouteSchema, async (c: AdminContext, data) => {
   const { db, event } = await requireEventFormsPermission(c, data.params.eventSlug, "events:read");
-  const { linkedOnly, ...query } = data.query;
+  const { linkedOnly, ownedOnly, ...query } = data.query;
   const { forms, total } = await listForms(db, {
     ...query,
     eventId: event.id,
-    includeGlobal: linkedOnly !== true,
+    includeGlobal: linkedOnly !== true && ownedOnly !== true,
+    eventOwnedOnly: ownedOnly === true,
     responseContext: { type: "event", ref: event.id },
   });
   return json(

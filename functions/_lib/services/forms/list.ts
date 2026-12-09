@@ -19,6 +19,7 @@ export function buildFormsPageQuery(
   params: FormsListQuery & {
     eventId?: string;
     includeGlobal?: boolean;
+    eventOwnedOnly?: boolean;
     globalOnly?: boolean;
     responseContext?: FormResponseContext;
     excludedFormKeys?: readonly string[];
@@ -33,7 +34,9 @@ export function buildFormsPageQuery(
         : null);
   const conditions: string[] = [];
   const bindings: unknown[] = responseContext ? [responseContext.type, responseContext.ref] : [];
-  if (params.eventId) {
+  if (params.eventId && params.eventOwnedOnly) {
+    conditions.push("f.scope_type = 'event' AND f.scope_ref = (SELECT context_ref FROM response_context)");
+  } else if (params.eventId) {
     conditions.push(
       params.includeGlobal
         ? `((f.scope_type = 'event' AND f.scope_ref = (SELECT context_ref FROM response_context))
@@ -202,6 +205,7 @@ export async function listForms(
   params: FormsListQuery & {
     eventId?: string;
     includeGlobal?: boolean;
+    eventOwnedOnly?: boolean;
     globalOnly?: boolean;
     responseContext?: FormResponseContext;
     excludedFormKeys?: readonly string[];

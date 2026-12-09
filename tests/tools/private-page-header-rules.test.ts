@@ -15,6 +15,7 @@ const endpoints = [
   "propose/speaker",
   "propose/presentation",
   "invite/decline",
+  "survey",
   "virtual",
 ];
 function matches(pattern: string, route: string) {

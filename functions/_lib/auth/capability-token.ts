@@ -24,6 +24,7 @@ export type CapabilityPurpose =
   | "application_status"
   | "registration_manage"
   | "registration_confirm"
+  | "registration_survey"
   | "invite"
   | "proposal_manage"
   | "speaker_manage"
@@ -58,6 +59,7 @@ const purposeCodes: Record<CapabilityPurpose, string> = {
   application_status: "mas",
   registration_manage: "rm",
   registration_confirm: "rc",
+  registration_survey: "rsv",
   invite: "iv",
   proposal_manage: "pm",
   speaker_manage: "sm",
@@ -168,25 +170,26 @@ export async function verifyCapabilityToken(payload: {
 }): Promise<CapabilityVerifyResult> {
   const parsed = parseCapabilityToken(payload.token, payload.purpose);
   if (!parsed) return { ok: false, reason: "invalid" };
-  if (Math.floor(payload.nowSeconds ?? Date.now() / 1000) >= parsed.expiresAt) {
-    return { ok: false, reason: "expired" };
-  }
 
+  // The signature first: "expired" says the link was real, which a made-up token must not learn.
+  let valid: boolean;
   try {
     const signature = base64UrlToBytes(parsed.signature);
     const key = await importHmacKey(payload.signingSecret);
-    const valid = await crypto.subtle.verify(
+    valid = await crypto.subtle.verify(
       "HMAC",
       key,
       signature.buffer as ArrayBuffer,
       signatureInput(parsed.purpose, parsed.encodedPayload, payload.linkSecret),
     );
-    return valid
-      ? { ok: true, resourceId: parsed.resourceId, expiresAt: parsed.expiresAt }
-      : { ok: false, reason: "invalid" };
   } catch {
-    return { ok: false, reason: "invalid" };
+    valid = false;
   }
+  if (!valid) return { ok: false, reason: "invalid" };
+  if (Math.floor(payload.nowSeconds ?? Date.now() / 1000) >= parsed.expiresAt) {
+    return { ok: false, reason: "expired" };
+  }
+  return { ok: true, resourceId: parsed.resourceId, expiresAt: parsed.expiresAt };
 }
 
 export function isStatelessCapabilityPurpose(purpose: CapabilityPurpose): purpose is StatelessCapabilityPurpose {

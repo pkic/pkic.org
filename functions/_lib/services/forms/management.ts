@@ -1,9 +1,12 @@
 import { prepareAuditLog, type AuditScope } from "../audit";
+import { isStateGuardFailure } from "../../db/authorization-guard";
+import { AppError } from "../../errors";
 import { nowIso } from "../../utils/time";
 import { uuid } from "../../utils/ids";
 import type { DatabaseLike, StatementLike } from "../../types";
 import type { FormDefinitionCreateInput, FormDefinitionUpdateInput } from "../../../../assets/shared/schemas/forms";
-import { prepareFieldReconciliation } from "./field-reconciliation";
+import { attendanceAnsweredError, prepareFieldReconciliation } from "./field-reconciliation";
+import { hasPublishedResults, prepareUnpublishedResultsGuard, publishedResultsError } from "./without-names";
 import {
   formChangedError,
   isFormDeletionEvidenceConflict,
@@ -29,6 +32,8 @@ export interface ManagedFormMutationOptions {
   auditAction?: string;
   /** Keeps one installation-owned placement usable when a singleton form is reactivated. */
   synchronizeInstallationPlacementStatus?: boolean;
+  /** Opens the event's own placement again when its survey is made active again. */
+  reactivateEventPlacement?: string;
 }
 
 interface ManagedFormIdentity {
@@ -136,7 +141,17 @@ export async function createManagedForm(
   options: ManagedFormMutationOptions = {},
 ): Promise<CreatedManagedFormIdentity> {
   const prepared = await prepareManagedForm(db, actorId, scope, input, options);
-  await db.batch(prepared.statements);
+  try {
+    await db.batch(prepared.statements);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("UNIQUE constraint failed: forms.key"))
+      throw new AppError(
+        409,
+        "FORM_KEY_TAKEN",
+        `Another form already uses the key "${input.key}". Choose another key.`,
+      );
+    throw error;
+  }
 
   return { id: prepared.id, key: prepared.key, updated_at: prepared.updated_at, placementId: prepared.placementId };
 }
@@ -183,6 +198,15 @@ export async function updateManagedForm(
           )
           .bind(input.status === "active" ? 1 : 0, now, form.id),
       );
+    } else if (options.reactivateEventPlacement && input.status === "active") {
+      statements.push(
+        db
+          .prepare(
+            `UPDATE form_placements SET active = 1, updated_at = ?
+              WHERE form_id = ? AND context_type = 'event' AND context_ref = ? AND owner_group_id IS NULL AND active = 0`,
+          )
+          .bind(now, form.id, options.reactivateEventPlacement),
+      );
     } else if (input.status && input.status !== "active") {
       statements.push(
         db
@@ -193,7 +217,10 @@ export async function updateManagedForm(
   }
 
   if (input.fields !== undefined) {
-    statements.push(...(await prepareFieldReconciliation(db, form.id, input.fields, now)));
+    statements.push(
+      prepareUnpublishedResultsGuard(db, form.id),
+      ...(await prepareFieldReconciliation(db, form.id, input.fields, now)),
+    );
   }
 
   statements.push(
@@ -213,6 +240,8 @@ export async function updateManagedForm(
   try {
     await db.batch(statements);
   } catch (error) {
+    if (isStateGuardFailure(error))
+      throw (await hasPublishedResults(db, form.id)) ? publishedResultsError() : attendanceAnsweredError();
     if (isFormMutationConflict(error)) throw formChangedError();
     throw error;
   }

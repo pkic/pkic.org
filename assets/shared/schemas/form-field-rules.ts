@@ -137,6 +137,17 @@ const showWhenSchema = z
   })
   .strict();
 
+/** Each way of attending an event, as a survey tells them apart. */
+export const ATTENDANCE_ANSWER_MODES = ["inPerson", "virtual", "both", "recordings"] as const;
+export type AttendanceAnswerMode = (typeof ATTENDANCE_ANSWER_MODES)[number];
+const attendanceAnswerSchema = z.string().trim().min(1).max(500).optional();
+const attendanceAnswersSchema = z.strictObject({
+  inPerson: attendanceAnswerSchema,
+  virtual: attendanceAnswerSchema,
+  both: attendanceAnswerSchema,
+  recordings: attendanceAnswerSchema,
+} satisfies Record<AttendanceAnswerMode, z.ZodType>);
+
 const scaleEndSchema = z.string().trim().min(1, "Say what both the lowest and the highest score mean").max(60);
 
 const formFieldRulesShape = {
@@ -164,6 +175,12 @@ const formFieldRulesShape = {
   block: z.string().trim().min(1).max(200).optional(),
   /** What the lowest and the highest score of a rating mean. */
   scaleEnds: z.tuple([scaleEndSchema, scaleEndSchema]).optional(),
+  /** Which choice stands for each way of attending: filled in from the registration, and what results are split by. */
+  attendanceAnswers: attendanceAnswersSchema.optional(),
+  /** The registration question whose answers lead this question's choices. */
+  registrationField: z.string().trim().min(1).max(80).optional(),
+  /** The button that opens the rest of the choices, when some lead. */
+  showAllLabel: z.string().trim().min(1).max(60).optional(),
 };
 
 export const formFieldRulesSchema = z

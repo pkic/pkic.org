@@ -1,9 +1,15 @@
 import type { FormDefinitionUpdateInput } from "../../../../assets/shared/schemas/forms";
-import { parseFormFieldOptions, type FormFieldOption } from "../../../../assets/shared/schemas/form-field-rules";
+import {
+  ATTENDANCE_ANSWER_MODES,
+  parseFormFieldOptions,
+  parseFormFieldRules,
+  type FormFieldOption,
+} from "../../../../assets/shared/schemas/form-field-rules";
+import { prepareStateGuard } from "../../db/authorization-guard";
 import { AppError } from "../../errors";
 import { all } from "../../db/queries";
 import type { DatabaseLike, StatementLike } from "../../types";
-import { stringifyJson } from "../../utils/json";
+import { parseJsonSafe, stringifyJson } from "../../utils/json";
 import { uuid } from "../../utils/ids";
 
 type FieldInput = NonNullable<FormDefinitionUpdateInput["fields"]>[number];
@@ -13,6 +19,7 @@ interface ExistingField {
   key: string;
   options_json: string | null;
   option_source: string | null;
+  validation_json: string | null;
   has_answers: number;
 }
 
@@ -91,6 +98,36 @@ function fieldWriteStatement(
     );
 }
 
+export function attendanceAnsweredError(): AppError {
+  return new AppError(
+    409,
+    "FORM_ATTENDANCE_ANSWERED",
+    "People already answered how they attended, so that question and its choices cannot be renamed or removed.",
+  );
+}
+
+/**
+ * Results are split by these answers, so the ones already given must keep their meaning. A change to a question
+ * nobody had answered when it was read is checked again as it is written, in case someone answered meanwhile.
+ */
+function sameAttendanceAnswers(
+  db: DatabaseLike,
+  existing: ExistingField,
+  field: FieldInput | undefined,
+): StatementLike[] {
+  const before = parseFormFieldRules(parseJsonSafe<unknown>(existing.validation_json, null)).attendanceAnswers;
+  if (!before) return [];
+  const after = field?.validation?.attendanceAnswers;
+  if (ATTENDANCE_ANSWER_MODES.every((mode) => before[mode] === after?.[mode])) return [];
+  if (existing.has_answers) throw attendanceAnsweredError();
+  return [
+    prepareStateGuard(db, {
+      sql: "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM form_submission_answers WHERE field_id = ?)",
+      bindings: [existing.id],
+    }),
+  ];
+}
+
 export async function prepareFieldReconciliation(
   db: DatabaseLike,
   formId: string,
@@ -99,7 +136,7 @@ export async function prepareFieldReconciliation(
 ): Promise<StatementLike[]> {
   const existing = await all<ExistingField>(
     db,
-    `SELECT ff.id, ff.key, ff.options_json, ff.option_source,
+    `SELECT ff.id, ff.key, ff.options_json, ff.option_source, ff.validation_json,
             (EXISTS(SELECT 1 FROM form_submission_answers a WHERE a.field_id = ff.id)
              OR EXISTS(
                SELECT 1
@@ -125,12 +162,16 @@ export async function prepareFieldReconciliation(
     if (field.id && !current) {
       throw new AppError(409, "FORM_FIELD_CHANGED", `Form field '${field.id}' no longer exists.`);
     }
-    if (current) retained.add(current.id);
+    if (current) {
+      retained.add(current.id);
+      statements.push(...sameAttendanceAnswers(db, current, field));
+    }
     statements.push(fieldWriteStatement(db, formId, field, current, now));
   }
 
   for (const current of existing) {
     if (retained.has(current.id)) continue;
+    statements.push(...sameAttendanceAnswers(db, current, undefined));
     statements.push(
       current.has_answers
         ? db.prepare("UPDATE form_fields SET archived_at = ?, updated_at = ? WHERE id = ?").bind(now, now, current.id)

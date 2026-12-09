@@ -9,6 +9,8 @@ import type { CustomAnswerValue } from "./validation";
 import type { FormSubmissionStatus } from "../../../../assets/shared/schemas/form-management";
 
 interface SubmissionContext {
+  /** A response whose identity is derived from the respondent, so a person has only one. */
+  id?: string;
   submittedByUserId: string | null;
   contextType: "registration" | "proposal" | "membership" | "survey" | "feedback";
   contextRef: string | null;
@@ -114,7 +116,7 @@ export function prepareCreateFormSubmission(
   answers: Readonly<Record<string, CustomAnswerValue>>,
   timestamp: string,
 ): PreparedFormSubmission {
-  const id = uuid();
+  const id = context.id ?? uuid();
   const placement = form.placement;
   const insert = db
     .prepare(

@@ -174,6 +174,9 @@ function capabilitySecretQuery(purpose: CapabilityPurpose, allowInactiveInvite =
       return "SELECT manage_token_hash || char(10) || applicant_email AS link_secret FROM member_applications WHERE id = ?";
     case "registration_manage":
       return "SELECT manage_link_secret AS link_secret FROM registrations WHERE id = ?";
+    case "registration_survey":
+      // The resource names one registration and one survey: "<registration>:<placement>".
+      return "SELECT manage_link_secret AS link_secret FROM registrations WHERE id = substr(?1, 1, instr(?1, ':') - 1)";
     case "registration_confirm":
       return "SELECT confirmation_link_secret AS link_secret FROM registrations WHERE id = ?";
     case "invite":

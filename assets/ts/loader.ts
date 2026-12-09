@@ -37,6 +37,7 @@ const modules: Record<string, () => Promise<unknown>> = {
   "event-flows/proposal-manage-page": () => import("./event-flows/proposal-manage-page"),
   "event-flows/speaker-manage-page": () => import("./event-flows/speaker-manage-page"),
   "event-flows/speaker-presentation-page": () => import("./event-flows/speaker-presentation-page"),
+  "event-flows/survey-page": () => import("./event-flows/survey-page"),
   "site/self-assessment": () => import("./site/self-assessment"),
   "site/agenda": () => import("./site/agenda"),
   "site/photo-viewer": () => import("./site/photo-viewer"),

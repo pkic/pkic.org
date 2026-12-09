@@ -62,6 +62,19 @@
       background: var(--pk-surface-sunk);
     }
   }
+  /* Four answers or more in words need two to a line on a phone. */
+  @media (max-width: 30rem) {
+    .pk-segments:not([data-even]) .pk-segments__row:has(> :nth-child(4)) {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pk-segments:not([data-even]) .pk-segments__row:has(> :nth-child(4)) > :nth-child(odd) {
+      border-inline-start: 0;
+    }
+    .pk-segments:not([data-even]) .pk-segments__row:has(> :nth-child(4)) > :nth-child(n + 3) {
+      border-block-start: 1px solid var(--pk-line);
+    }
+  }
   .pk-segments__ends {
     display: flex;
     justify-content: space-between;

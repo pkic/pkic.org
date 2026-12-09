@@ -9,6 +9,24 @@ import { useFormAnswers } from "./useFormAnswers";
 import { friendlyErrorMessage } from "../../shared/error-copy";
 
 /**
+ * The answers to send. A web address goes as it was typed: the server reads it
+ * with the same contract, whose length rules are about what the person typed,
+ * not the address it is normalized to.
+ */
+function asTyped(
+  fields: readonly FormFieldDefinition[],
+  checked: Record<string, unknown>,
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  const sent = { ...checked };
+  for (const field of fields) {
+    const typed = raw[field.key];
+    if (field.fieldType === "url" && field.key in sent && typeof typed === "string") sent[field.key] = typed.trim();
+  }
+  return sent;
+}
+
+/**
  * Answering a form: the questions in the forms respondent controls, validated
  * through the answer contract generated from their definitions — the same
  * contract the server reads the response with — so each question shows its
@@ -17,8 +35,17 @@ import { friendlyErrorMessage } from "../../shared/error-copy";
 export function FormSubmissionForm({
   fields,
   onSubmit,
+  initialValues,
+  firstOptions,
+  submitLabel = "Submit response",
+  savingLabel = "Submitting…",
 }: {
   fields: FormFieldDefinition[];
+  /** Answers to open with: what the respondent sent before, or what is already known. */
+  initialValues?: Record<string, unknown>;
+  firstOptions?: Record<string, readonly string[]>;
+  submitLabel?: string;
+  savingLabel?: string;
   onSubmit: (answers: Record<string, unknown>) => Promise<void>;
 }) {
   const answers = useFormAnswers(fields);
@@ -35,7 +62,7 @@ export function FormSubmissionForm({
     setSaving(true);
     setError("");
     try {
-      await onSubmit(checked.data);
+      await onSubmit(asTyped(fields, checked.data, answers.raw));
       answers.formRef.current?.reset();
       setFormVersion((version) => version + 1);
       answers.reset();
@@ -64,11 +91,13 @@ export function FormSubmissionForm({
         key={formVersion}
         fields={fields as FormField[]}
         context={{ dayAttendance: [] }}
+        initialValues={initialValues}
+        firstOptions={firstOptions}
         presentationOf={answers.presentationOf}
       />
       <div class="pk-cluster">
         <Button type="submit" variant="primary" loading={saving} disabled={saving}>
-          {saving ? "Submitting…" : "Submit response"}
+          {saving ? savingLabel : submitLabel}
         </Button>
       </div>
       {/* The outcome is announced as well as shown: `Alert` carries

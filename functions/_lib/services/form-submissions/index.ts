@@ -9,6 +9,7 @@ export {
   listInstallationFormSubmissions,
   requireInstallationFormResponseSet,
 } from "./installation-response-set";
+export { listEventFormComments } from "./results-without-names";
 export { listFormSubmissions } from "./submission-page";
 
 export type {

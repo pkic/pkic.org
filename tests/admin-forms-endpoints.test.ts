@@ -525,7 +525,7 @@ describe("canonical Forms resource endpoints", () => {
       method: "POST",
       body: JSON.stringify({
         key: "event-workshop-form",
-        purpose: "survey",
+        purpose: "application",
         title: "Workshop registration",
         description: "Collect attendee preferences",
         status: "active",
