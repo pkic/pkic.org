@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { databaseIdSchema } from "./identifiers";
 import {
-  addDuplicateFormFieldIssues,
+  addFormFieldStructureIssues,
   formDefinitionUpdateBaseSchema,
   formFieldDefinitionSchema,
   formStatusSchema,
@@ -141,7 +141,7 @@ export type MembershipApplicationFormDefinitionResponse = z.infer<
 export const membershipApplicationFormDefinitionUpdateSchema = formDefinitionUpdateBaseSchema
   .extend({ expectedUpdatedAt: z.string().min(1) })
   .superRefine(({ expectedUpdatedAt: _expectedUpdatedAt, fields, ...changes }, context) => {
-    addDuplicateFormFieldIssues({ fields }, context);
+    addFormFieldStructureIssues({ fields }, context);
     if (fields) {
       // This question must survive form edits so organizations cannot bypass
       // their submission requirement by removing or hiding its validator.

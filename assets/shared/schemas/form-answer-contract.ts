@@ -31,13 +31,20 @@ export function formAnswersContract(
   context: FormFieldVisibilityContext = {},
 ): z.ZodType<Record<string, CustomAnswerValue>> {
   return z.record(z.string(), z.unknown()).transform((given, issue) => {
-    const answers: Record<string, CustomAnswerValue> = {};
-    for (const field of askedFormFields(fields, given, context)) {
+    const read = fields.map((field) => {
       const rules = parseFormFieldRules(field.validation);
-      const normalized = normalizeFormAnswer(field, given[field.key], rules);
-      for (const message of formAnswerProblems(field, normalized, rules, given[field.key]))
+      return { field, rules, answer: normalizeFormAnswer(field, given[field.key], rules) };
+    });
+    // A condition compares an answer as it is kept (trimmed, "on" as true), not as it was typed.
+    const asked = new Set(
+      askedFormFields(fields, Object.fromEntries(read.map(({ field, answer }) => [field.key, answer])), context),
+    );
+    const answers: Record<string, CustomAnswerValue> = {};
+    for (const { field, rules, answer } of read) {
+      if (!asked.has(field)) continue;
+      for (const message of formAnswerProblems(field, answer, rules, given[field.key]))
         issue.addIssue({ code: "custom", path: [field.key], message });
-      if (normalized !== undefined && !isEmptyFormAnswer(normalized)) answers[field.key] = normalized;
+      if (answer !== undefined && !isEmptyFormAnswer(answer)) answers[field.key] = answer;
     }
     return answers;
   });

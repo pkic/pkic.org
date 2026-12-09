@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formAnswersContract } from "../assets/shared/schemas/form-answer-contract";
 import { formDefinitionCreateSchema } from "../assets/shared/schemas/forms";
+import { membershipApplicationFormDefinitionUpdateSchema } from "../assets/shared/schemas/membership-application-form";
 
 const text = { key: "reason", label: "Reason", fieldType: "text" as const, required: false, validation: null };
 const choice = {
@@ -128,6 +129,17 @@ describe("a question that depends on another answer", () => {
     });
     expect(contract.parse({ attended: "Virtually", venue: 2, why: "Cold" })).toEqual({ attended: "Virtually" });
   });
+
+  it("reads the answer it depends on as that answer is kept", () => {
+    expect(contract.safeParse({ attended: " In person " }).error?.issues[0]).toMatchObject({ path: ["venue"] });
+    expect(contract.parse({ attended: " In person ", venue: 2 })).toEqual({ attended: "In person", venue: 2 });
+    const consent = { key: "consent", label: "Consent", fieldType: "boolean" as const, required: false };
+    const detail = { ...text, key: "detail", validation: { showWhen: { answer: { field: "consent", in: ["true"] } } } };
+    expect(formAnswersContract([consent, detail]).parse({ consent: "on", detail: "Yes" })).toEqual({
+      consent: true,
+      detail: "Yes",
+    });
+  });
 });
 
 describe("authoring a question that depends on another", () => {
@@ -160,6 +172,29 @@ describe("authoring a question that depends on another", () => {
     expect(draft({ field: "notes", in: ["x"] })).toEqual([[path, "Depend on a question with a fixed set of answers"]]);
     expect(draft({ field: "attended", in: ["In person"] }, [20, 10])).toEqual([
       [path, "Depend on a question that comes before this one"],
+    ]);
+  });
+
+  it("holds the membership application to the same conditions, with its own identity questions", () => {
+    const update = (fields: unknown[]) =>
+      membershipApplicationFormDefinitionUpdateSchema
+        .safeParse({
+          expectedUpdatedAt: "2026-12-01T00:00:00.000Z",
+          fields: [{ key: "organization_website", label: "Website", fieldType: "url", sortOrder: 0 }, ...fields],
+        })
+        .error?.issues.map((issue) => [issue.path.join("."), issue.message]);
+    const organization = { key: "organization", label: "Organization", fieldType: "text", sortOrder: 10 };
+    const size = {
+      key: "size",
+      label: "Size",
+      fieldType: "text",
+      required: true,
+      sortOrder: 20,
+      validation: { showWhen: { answer: { field: "kind", in: ["Company"] } } },
+    };
+    expect(update([organization])).toBeUndefined();
+    expect(update([organization, size])).toEqual([
+      ["fields.2.validation.showWhen", "Depend on a question that comes before this one"],
     ]);
   });
 });
