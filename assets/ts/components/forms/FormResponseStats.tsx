@@ -425,10 +425,13 @@ export function FormResponseStats({
     );
 
   // Questions asked as one block and answered alike are compared in one table; the rest have a chart each.
-  const blocks = formQuestionBlocks(fields).filter(
-    (block) => block.heading !== null && block.fields.length > 1 && comparableBlock(block.fields),
-  );
-  const compared = new Set(blocks.flatMap((block) => block.fields.map((field) => field.key)));
+  const blocks = formQuestionBlocks(fields)
+    .map((block) => ({
+      heading: block.heading,
+      rows: block.fields.map((field) => ({ field, stat: stats.find((stat) => stat.fieldKey === field.key) })),
+    }))
+    .filter((block) => block.heading !== null && block.rows.length > 1 && comparableBlock(block.rows));
+  const compared = new Set(blocks.flatMap((block) => block.rows.map((row) => row.field.key)));
   const singleStats = displayedStats.filter((stat) => !compared.has(stat.field.key));
 
   const expandedStat = expandedFieldKey
@@ -440,11 +443,7 @@ export function FormResponseStats({
     // the wrapper divs that carried it.
     <div class="pk pk-stack">
       {blocks.map((block) => (
-        <FormBlockStats
-          key={block.fields[0].key}
-          heading={block.heading ?? ""}
-          rows={block.fields.map((field) => ({ field, stat: stats.find((stat) => stat.fieldKey === field.key) }))}
-        />
+        <FormBlockStats key={block.rows[0].field.key} heading={block.heading ?? ""} rows={block.rows} />
       ))}
       <div class="pk-grid pk-grid--roomy">
         {singleStats.map((stat) => (

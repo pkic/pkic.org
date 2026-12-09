@@ -92,7 +92,7 @@ export function formFieldStatFromTallies(
  * A rating's answers as one figure: the average, to one decimal, and for the
  * 0 to 10 scale the recommendation score, the share that gave 9 or 10 minus the
  * share that gave 0 to 6. Null for a question that is not a rating, and before
- * the first answer.
+ * the first score.
  */
 export function formFieldScore(
   field: TallyableFormField,
@@ -100,7 +100,10 @@ export function formFieldScore(
 ): { average: number; recommend: number | null } | null {
   const rules = parseFormFieldRules(field.validation);
   if (field.fieldType !== "number" || !ratingScale(rules)) return null;
-  const given = entries.map((entry) => ({ score: Number(entry.label), count: entry.count }));
+  // A question that once took other answers keeps them; only the scores count.
+  const given = entries
+    .map((entry) => ({ score: entry.label.trim() === "" ? Number.NaN : Number(entry.label), count: entry.count }))
+    .filter((entry) => Number.isFinite(entry.score));
   const total = given.reduce((sum, entry) => sum + entry.count, 0);
   if (total === 0) return null;
   const share = (matches: (score: number) => boolean) =>
