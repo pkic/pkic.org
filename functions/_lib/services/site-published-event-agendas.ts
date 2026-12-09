@@ -21,10 +21,26 @@ export function approvedEventProgram(snapshot: AgendaSnapshot) {
   );
 }
 
-/** Links exist only for an approved public feed retained in the publication catalog. */
-export function publishedAgendaCalendarLinks(publication: SitePublicationSnapshot, snapshot: AgendaSnapshot) {
+/** When the agenda's event is over: its own end, else the end of its last session. */
+function agendaEndsAt(snapshot: AgendaSnapshot): number | undefined {
+  if (snapshot.eventEndsAt) return Date.parse(snapshot.eventEndsAt);
+  const ends = snapshot.occurrences.flatMap((occurrence) => (occurrence.endAt ? [Date.parse(occurrence.endAt)] : []));
+  return ends.length ? Math.max(...ends) : undefined;
+}
+
+/**
+ * Links exist only for an approved public feed retained in the publication catalog, and only until the event
+ * ends: nobody adds a finished event to a calendar.
+ */
+export function publishedAgendaCalendarLinks(
+  publication: SitePublicationSnapshot,
+  snapshot: AgendaSnapshot,
+  now: Date = new Date(),
+) {
   const calendar = publication.eventAgendaCalendars?.[snapshot.eventSlug];
   if (!snapshot.calendarPublic || !calendar || calendar.agendaPath !== snapshot.publicAgendaPath) return undefined;
+  const endsAt = agendaEndsAt(snapshot);
+  if (endsAt !== undefined && endsAt < now.getTime()) return undefined;
   const downloadHref = `${calendar.agendaPath}calendar.ics`;
   return { downloadHref, subscribeHref: new URL(downloadHref, "https://pkic.org").href.replace(/^https?:/, "webcal:") };
 }
