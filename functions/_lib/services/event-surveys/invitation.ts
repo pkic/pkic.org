@@ -21,7 +21,7 @@ export async function requireSurveyForInvitation(
       409,
       "SURVEY_NOT_OPEN",
       state === "closed"
-        ? "The survey is closed. Set a later closing time before you invite people."
+        ? "The survey is closed. Set a later closing time before you invite people, or create a new survey if its results are already published."
         : "The survey is not open yet. Set an earlier opening time before you invite people.",
     );
 }

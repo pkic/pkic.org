@@ -15,7 +15,13 @@ import { hmacSha256Hex } from "../../utils/crypto";
 import { parseJsonSafe } from "../../utils/json";
 import { nowIso } from "../../utils/time";
 import { eventDayOptionAccessSql, registrationDayHoldsOptionSql } from "../event-attendance-option-sql";
-import { prepareFormDefinitionByPlacement, type ActiveFormDefinition } from "../forms/read";
+import {
+  mapManagedFormFields,
+  prepareFormDefinitionByPlacement,
+  prepareFormOptionCatalogs,
+  type ActiveFormDefinition,
+  type FormFieldRow,
+} from "../forms/read";
 import {
   formSubmissionContextChangedError,
   isFormSubmissionContextConflict,
@@ -64,6 +70,13 @@ async function openSurvey(db: DatabaseLike, signingSecret: string, token: string
   const { registrationId, placementId } = resource;
   const responseId = await surveyResponseId(signingSecret, registrationId, placementId);
   const form = prepareFormDefinitionByPlacement(db, placementId, { forSubmission: true });
+  // A registration question may take its choices from a catalog, such as the working groups.
+  const registrationForm = `SELECT placement.form_id FROM registrations registration
+    JOIN form_placements placement ON placement.id = registration.form_placement_id WHERE registration.id = ?`;
+  const catalogs = prepareFormOptionCatalogs(db, registrationForm, [registrationId], {
+    includeArchived: true,
+    includeInactive: true,
+  });
   const results: D1StatementResult[] = await db.batch([
     db
       .prepare(
@@ -84,11 +97,13 @@ async function openSurvey(db: DatabaseLike, signingSecret: string, token: string
       .bind(registrationId),
     db
       .prepare(
-        `SELECT field.key, field.options_json
+        `SELECT field.id, field.key, field.label, field.field_type, field.required, field.options_json,
+                field.option_source, field.validation_json, field.sort_order, field.created_at, field.updated_at,
+                field.archived_at
            FROM registrations registration
            JOIN form_placements placement ON placement.id = registration.form_placement_id
            JOIN form_fields field ON field.form_id = placement.form_id
-          WHERE registration.id = ? AND field.options_json IS NOT NULL`,
+          WHERE registration.id = ? AND (field.options_json IS NOT NULL OR field.option_source IS NOT NULL)`,
       )
       .bind(registrationId),
     db
@@ -100,8 +115,10 @@ async function openSurvey(db: DatabaseLike, signingSecret: string, token: string
           WHERE response.id = ? AND response.placement_id = ?`,
       )
       .bind(responseId, placementId),
+    ...catalogs.statements,
     ...form.statements,
   ]);
+  const formResults = results.slice(4 + catalogs.statements.length);
   const registration = batchFirst<SurveyRegistrationRow>(results[0]);
   if (!registration?.manage_link_secret) throw surveyNotFound();
   const verified = await verifyCapabilityToken({
@@ -114,7 +131,7 @@ async function openSurvey(db: DatabaseLike, signingSecret: string, token: string
     if (verified.reason === "expired") throw new AppError(410, "SURVEY_LINK_EXPIRED", "This survey link has expired.");
     throw surveyNotFound();
   }
-  const definition = form.decode(results.slice(4));
+  const definition = form.decode(formResults);
   if (
     !definition?.placement ||
     !answeredWithoutNames(definition.purpose, definition.placement) ||
@@ -126,7 +143,10 @@ async function openSurvey(db: DatabaseLike, signingSecret: string, token: string
     responseId,
     form: definition as SurveyForm,
     days: batchRows<{ access: string; holds: number }>(results[1]),
-    registrationFields: batchRows<{ key: string; options_json: string }>(results[2]),
+    registrationFields: mapManagedFormFields(
+      batchRows<FormFieldRow>(results[2]),
+      catalogs.decode(results.slice(4, 4 + catalogs.statements.length)),
+    ),
     saved: batchRows<{ id: string; key: string | null; data_json: string | null }>(results[3]),
   };
 }
@@ -154,12 +174,7 @@ function fromRegistration(opened: OpenedSurvey): Pick<EventSurveyResponse, "answ
     if (attended && offered.includes(attended)) answers[field.key] = attended;
     if (!rules.registrationField) continue;
     const source = opened.registrationFields.find((candidate) => candidate.key === rules.registrationField);
-    const labels = new Map(
-      parseFormFieldOptions(parseJsonSafe<unknown>(source?.options_json ?? null, null)).map((option) => [
-        option.value,
-        option.label,
-      ]),
-    );
+    const labels = new Map(parseFormFieldOptions(source?.options).map((option) => [option.value, option.label]));
     const chosen = [given[rules.registrationField] ?? []].flat().map(String);
     const own = chosen.map((value) => [value, labels.get(value)].find((word) => word && offered.includes(word)));
     const first = own.filter((value): value is string => value !== undefined);

@@ -8,6 +8,20 @@ import { prepareAuditLogWhen } from "../audit";
 import { prepareEventEmailCampaignPage } from "../event-email-campaign-queue";
 import { listCampaignRecipients } from "./audience";
 import { assertCampaignBroadcastSafety } from "./broadcast-safety";
+import { AppError } from "../../errors";
+import { requireSurveyForInvitation } from "../event-surveys/invitation";
+
+/** Whether a survey invited to still takes answers; once it does not, nobody else is invited. */
+async function surveyStillOpen(db: DatabaseLike, eventId: string, placementId: string): Promise<boolean> {
+  try {
+    await requireSurveyForInvitation(db, eventId, placementId);
+    return true;
+  } catch (error) {
+    if (error instanceof AppError && (error.code === "SURVEY_NOT_OPEN" || error.code === "SURVEY_NOT_FOUND"))
+      return false;
+    throw error;
+  }
+}
 
 /** One scheduler pass; the outbox remains the sole owner of delivery retries. */
 export async function dispatchEventEmailCampaignPage(
@@ -32,6 +46,17 @@ export async function dispatchEventEmailCampaignPage(
   );
   if (!campaign) return { processed: 0, queued: 0 };
   const input = eventEmailCampaignPreviewInputSchema.parse(JSON.parse(campaign.input_json));
+  if (input.survey && !(await surveyStillOpen(db, campaign.event_id, input.survey.placementId))) {
+    // The rest would get a link to a survey that refuses their answers.
+    await db
+      .prepare(
+        `UPDATE event_email_campaigns SET status = 'complete', updated_at = ?
+          WHERE id = ? AND status = 'queued' AND cursor_email = ?`,
+      )
+      .bind(nowIso(), campaign.id, campaign.cursor_email)
+      .run();
+    return { processed: 0, queued: 0 };
+  }
   // BCC pages align to the reviewed batch size. Personal pages remain small
   // even for audiences with many form answers and attendance dates.
   const limit = input.sendMode === "bcc_batch" ? input.batchSize : 100;

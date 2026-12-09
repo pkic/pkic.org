@@ -134,9 +134,13 @@ export async function previewEventEmailCampaign(
     partials,
   });
   assertCampaignAuthoredReferences(input, known, templateReferences);
-  if (input.survey && !templateReferences[0]?.references.some((reference) => reference.name === "surveyUrl")) {
+  if (input.survey && !showsToEveryone(authored[0] ?? "", "surveyUrl")) {
     throw new AppError(422, "CAMPAIGN_SURVEY_LINK_MISSING", "Add {{surveyUrl}} to the message.", {
-      fieldErrors: { bodyContent: ["Add {{surveyUrl}}, so each person gets their link to the survey."] },
+      fieldErrors: {
+        bodyContent: [
+          "Add {{surveyUrl}} outside any {{#if}} or {{#each}}, so each person gets their link to the survey.",
+        ],
+      },
     });
   }
   const sampleData = buildPersonalCampaignTemplateData(sample, canonicalData, known);
@@ -177,6 +181,21 @@ export async function previewEventEmailCampaign(
     html: rendered.html,
     text: rendered.text,
   });
+}
+
+/**
+ * Whether a message prints a value for every recipient: written as `{{name}}` itself, outside any
+ * `{{#if}}`, `{{#unless}}` or `{{#each}}`, whose content depends on who receives it.
+ */
+export function showsToEveryone(template: string, name: string): boolean {
+  let depth = 0;
+  for (const match of template.matchAll(/\{\{([^{}]+)\}\}/g)) {
+    const expression = match[1]!.trim();
+    if (/^#(if|unless|each)\s/.test(expression)) depth += 1;
+    else if (/^\/(if|unless|each)$/.test(expression)) depth = Math.max(0, depth - 1);
+    else if (depth === 0 && expression === name) return true;
+  }
+  return false;
 }
 
 export async function createEventEmailCampaign(
