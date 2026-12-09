@@ -20,6 +20,7 @@ import {
   visualRules,
   draftToRawJson,
   rulesToDraftPatch,
+  WIDGETS_BY_TYPE,
   type FieldDraft,
   type VisualizationConfig,
 } from "./form-field-draft";
@@ -56,13 +57,6 @@ const WIDGET_LABELS: Record<(typeof FORM_FIELD_WIDGETS)[number], string> = {
   segments: "Side by side",
   rating_stars: "Stars",
   nps: "0 to 10 scale",
-};
-
-/** The ways each answer type can be asked; the others would fall back to the default. */
-const WIDGETS_BY_TYPE: Partial<Record<FieldDraft["fieldType"], ReadonlyArray<keyof typeof WIDGET_LABELS>>> = {
-  select: ["radios", "segments"],
-  multi_select: ["tags", "checkboxes", "chips"],
-  number: ["rating_stars", "nps"],
 };
 
 /**
@@ -287,20 +281,23 @@ export function FieldConfigEditor({
 
       {rated && (
         <div class="pk-grid pk-grid--tight">
-          <Field label="The lowest score means" {...rule("scaleEnds")}>
+          {/* Each end is its own entry of the contract's pair, so a refusal lands on the end it is about. */}
+          <Field label="The lowest score means" {...rule("scaleEnds.0")}>
             {(control) => (
               <TextInput
                 {...control}
+                name="scaleEnds.0"
                 value={field.scaleLow}
                 placeholder="Optional"
                 onInput={(e) => updateField(index, { scaleLow: e.currentTarget.value })}
               />
             )}
           </Field>
-          <Field label="The highest score means">
+          <Field label="The highest score means" {...rule("scaleEnds.1")}>
             {(control) => (
               <TextInput
                 {...control}
+                name="scaleEnds.1"
                 value={field.scaleHigh}
                 placeholder="Optional"
                 onInput={(e) => updateField(index, { scaleHigh: e.currentTarget.value })}

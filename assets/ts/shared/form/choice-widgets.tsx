@@ -101,18 +101,16 @@ export function ChipInput({
   first?: readonly string[];
 }) {
   const options = optionsFor(field.options);
-  // A choice that is no longer offered has no chip to take it back with.
-  const [value, setValue] = useAnswer(
-    (Array.isArray(initialValue) ? initialValue.map(String) : []).filter((entry) =>
-      options.some((option) => option.value === entry),
-    ),
-  );
+  const [value, setValue] = useAnswer(Array.isArray(initialValue) ? initialValue.map(String) : []);
+  // A choice no longer offered, in a saved answer or after a live poll's edit, has no chip to take it back with:
+  // it neither counts toward the limit nor is sent.
+  const offered = value.filter((entry) => options.some((option) => option.value === entry));
   return (
     <ChipChoice
       label={field.label}
       name={`custom.${field.key}[]`}
       options={options}
-      value={value}
+      value={offered}
       onChange={setValue}
       first={first}
       showAllLabel={rules.showAllLabel}

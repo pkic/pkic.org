@@ -12,6 +12,7 @@ describe("a live poll's question", () => {
       { ...choice, options: undefined, optionSource: "active_working_groups" },
       { key: "score", label: "How many?", fieldType: "number" },
       { key: "score", label: "Rate", fieldType: "number", validation: { uiWidget: "rating_stars", min: 1, max: 20 } },
+      { ...choice, validation: { showWhen: { answer: { field: "earlier", in: ["Yes"] } } } },
     ])
       expect(livePollFieldSchema.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     expect(

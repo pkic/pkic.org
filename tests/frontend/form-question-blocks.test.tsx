@@ -89,6 +89,30 @@ describe("questions that depend on another answer", () => {
     await pick("attended", "Both");
     expect(seen.at(-1)).toEqual({ attended: "Both", Venue: 3, Room: 2 });
   });
+
+  const typeInto = (key: string, value: string) => {
+    form.querySelector<HTMLTextAreaElement>(`textarea[name="custom.${key}"]`)!.value = value;
+  };
+  const comment = (validation: FormFieldRules = {}) => question("comment", "textarea", validation);
+
+  it("keeps what was typed in a later question when an earlier one leaves", async () => {
+    const followup = question("followup", "text", { showWhen: { answer: { field: "attended", in: ["In person"] } } });
+    await show([ATTENDED, followup, comment()]);
+    await pick("attended", "In person");
+    typeInto("comment", "Kept");
+    await pick("attended", "Virtually");
+    expect(rows()).toEqual(["attended", "comment"]);
+    expect(readCustomFieldValues(form)).toEqual({ attended: "Virtually", comment: "Kept" });
+  });
+
+  it("keeps what was typed in a group when the group's first question leaves", async () => {
+    await show([ATTENDED, stars("Venue", ["In person"]), comment({ block: "How would you rate these?" })]);
+    await pick("attended", "In person");
+    typeInto("comment", "Kept");
+    await pick("attended", "Virtually");
+    expect(rows()).toEqual(["attended", "comment"]);
+    expect(readCustomFieldValues(form)).toEqual({ attended: "Virtually", comment: "Kept" });
+  });
 });
 
 it("asks neighboring questions with one heading as a named group", async () => {
@@ -131,6 +155,25 @@ describe("words to tap", () => {
     expect(readCustomFieldValues(form)).toEqual({ topics: ["A", "B"] });
     expect(form.querySelector("[role=status]")?.textContent).toBe("2 of 2 chosen. Remove one to choose another.");
     await tap("A");
+    await tap("C");
+    expect(readCustomFieldValues(form)).toEqual({ topics: ["B", "C"] });
+  });
+
+  it("leaves a form reading the boxes on the click with the choice it refused left out", async () => {
+    const seen: unknown[] = [];
+    form.addEventListener("click", () => seen.push(readCustomFieldValues(form)));
+    await show([topics]);
+    await tap("A");
+    await tap("B");
+    await tap("C");
+    expect(seen.at(-1)).toEqual({ topics: ["A", "B"] });
+  });
+
+  it("does not count a choice that an edit took away", async () => {
+    await show([topics]);
+    await tap("A");
+    await tap("B");
+    await show([{ ...topics, options: formFieldOptionsSchema.parse(["B", "C", "D"]) }]);
     await tap("C");
     expect(readCustomFieldValues(form)).toEqual({ topics: ["B", "C"] });
   });

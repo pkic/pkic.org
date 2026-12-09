@@ -57,8 +57,11 @@ export function ChipChoice({
                 // On the click, which the keyboard also makes: a form around it may re-render before `input` and put the old choice back.
                 onClick={(event) => {
                   if (chosen) onChange(value.filter((entry) => entry !== option.value));
-                  else if (full) event.preventDefault();
-                  else onChange([...value, option.value]);
+                  else if (full) {
+                    // The box stays ticked until the click is over, so a form reading its boxes on the click would keep it.
+                    event.preventDefault();
+                    event.stopPropagation();
+                  } else onChange([...value, option.value]);
                 }}
               />
               <span>{option.label}</span>

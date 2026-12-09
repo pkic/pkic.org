@@ -98,16 +98,22 @@ export const formFieldInputSchema = z
 
 export type FormFieldInput = z.output<typeof formFieldInputSchema>;
 
-/** Reused when a focused form context narrows the canonical creation shape. */
-export function addDuplicateFormFieldIssues(
-  value: { fields?: Array<{ key: string }> },
-  context: z.RefinementCtx,
-): void {
+function addDuplicateFormFieldIssues(value: { fields?: Array<{ key: string }> }, context: z.RefinementCtx): void {
   addDuplicateStringIssues(value.fields ?? [], context, {
     value: (field) => field.key,
     path: (index) => ["fields", index, "key"],
     label: "Field key",
   });
+}
+
+/**
+ * What holds a set of questions together, in every form: unique keys, and a
+ * condition only on an earlier question and the answers it offers. Reused when
+ * a focused form context narrows the canonical creation shape.
+ */
+export function addFormFieldStructureIssues(value: { fields?: FormFieldInput[] }, context: z.RefinementCtx): void {
+  addDuplicateFormFieldIssues(value, context);
+  addAnswerConditionIssues(value, context);
 }
 
 /**
@@ -156,11 +162,10 @@ export function formFieldConditionValues(field: { fieldType: FormFieldType; opti
  * A form a person answers never asks for organization or job title: those
  * come from the person's identity. The membership application is the one
  * exception — its answers create the applicant's identity on approval — so
- * its editor applies only the duplicate-key policy.
+ * its editor applies only the structure policy.
  */
 export function addFormFieldPolicyIssues(value: { fields?: FormFieldInput[] }, context: z.RefinementCtx): void {
-  addDuplicateFormFieldIssues(value, context);
-  addAnswerConditionIssues(value, context);
+  addFormFieldStructureIssues(value, context);
   (value.fields ?? []).forEach((field, index) => {
     if (isIdentityOwnedFormKey(field.key))
       context.addIssue({ code: "custom", path: ["fields", index, "key"], message: IDENTITY_OWNED_FORM_KEY_MESSAGE });

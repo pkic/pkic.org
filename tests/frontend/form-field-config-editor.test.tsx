@@ -22,7 +22,7 @@ import {
   type FieldType,
 } from "../../assets/ts/components/forms/FormFieldConfigEditor";
 
-import { emptyFieldDraft, fieldToDraft } from "../../assets/ts/components/forms/form-field-draft";
+import { emptyFieldDraft, fieldToDraft, patchFieldDraft } from "../../assets/ts/components/forms/form-field-draft";
 
 const mounted: HTMLElement[] = [];
 
@@ -388,6 +388,38 @@ describe("how a question is asked, and when", () => {
     expect(legend(root, "When the answer is")).not.toBeNull();
     void act(() => labeled(root, "Virtually")?.querySelector("input")?.click());
     expect(patches).toEqual([{ dependsOn: "attended", dependsAnswers: [] }, { dependsAnswers: ["Virtually"] }]);
+  });
+
+  it("drops a way of asking the new answer type does not offer", () => {
+    const stars = draft({ fieldType: "number", uiWidget: "rating_stars" });
+    expect(patchFieldDraft(stars, { fieldType: "text" }).uiWidget).toBe("");
+    expect(patchFieldDraft(stars, { fieldType: "number" }).uiWidget).toBe("rating_stars");
+    expect(patchFieldDraft(stars, { label: "Venue" }).uiWidget).toBe("rating_stars");
+    expect(
+      patchFieldDraft(draft({ fieldType: "select", uiWidget: "radios" }), { fieldType: "multi_select" }).uiWidget,
+    ).toBe("");
+  });
+
+  it("says which end of the scale the contract refuses", () => {
+    const { root } = mountEditor(draft({ fieldType: "number", uiWidget: "rating_stars" }));
+    const low = controlFor(root, "The lowest score means") as HTMLInputElement;
+    const high = controlFor(root, "The highest score means") as HTMLInputElement;
+    setValue(low, "Poor");
+    setValue(high, "x".repeat(61));
+    expect(high.getAttribute("aria-invalid")).toBe("true");
+    expect(low.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("lets an answer the earlier question no longer offers be taken back", () => {
+    const { root, patches } = mountEditor(
+      draft({ fieldType: "number", uiWidget: "rating_stars", dependsOn: "attended", dependsAnswers: ["Hybrid"] }),
+      [attended],
+    );
+    openFold(root, "Heading and condition");
+    const obsolete = labeled(root, "Hybrid (no longer offered)")?.querySelector("input");
+    expect(obsolete?.checked).toBe(true);
+    void act(() => obsolete?.click());
+    expect(patches).toEqual([{ dependsAnswers: [] }]);
   });
 
   it("keeps the heading, the scale's words and both kinds of condition through an edit", () => {

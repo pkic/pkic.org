@@ -29,6 +29,10 @@ export function FormQuestionContext({
       : [];
   });
   const source = sources.find((question) => question.key === field.dependsOn);
+  // An answer the other question no longer offers stays listed, chosen, until it is taken back.
+  const answers = source
+    ? [...source.values, ...field.dependsAnswers.filter((value) => !source.values.includes(value))]
+    : [];
   const condition = ruleOf("showWhen");
   const refused = Boolean(condition.message) || Boolean(ruleOf("block").message);
   const summary = [
@@ -87,10 +91,12 @@ export function FormQuestionContext({
         <Field label="When the answer is" group>
           {() => (
             <div class="pk-stack pk-stack--tight">
-              {source.values.map((value) => (
+              {answers.map((value) => (
                 <Checkbox
                   key={value}
-                  label={answerLabel(value)}
+                  label={
+                    source.values.includes(value) ? answerLabel(value) : `${answerLabel(value)} (no longer offered)`
+                  }
                   checked={field.dependsAnswers.includes(value)}
                   onChange={() =>
                     update({

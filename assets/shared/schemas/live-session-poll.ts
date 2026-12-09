@@ -38,6 +38,13 @@ export const livePollFieldSchema = formFieldInputSchema
     }
     if (field.optionSource)
       context.addIssue({ code: "custom", path: ["optionSource"], message: "Write the poll's choices yourself." });
+    // A poll is asked on its own, so there is no other answer for it to wait for.
+    if (field.validation?.showWhen?.answer)
+      context.addIssue({
+        code: "custom",
+        path: ["validation", "showWhen"],
+        message: "A poll is asked on its own, so it cannot depend on another question.",
+      });
     if (field.fieldType === "text" || field.fieldType === "textarea") return;
     const offered = formFieldAnswerChoices(field).length;
     if (field.fieldType === "number") {
