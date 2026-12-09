@@ -1,0 +1,38 @@
+/* Questions asked together under one heading: the name of each beside its answer, above it on a phone. */
+
+@layer components {
+  .pk-question-block {
+    container-type: inline-size;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .pk-question-block > legend {
+    margin-block-end: var(--pk-2);
+    padding: 0;
+    color: var(--pk-ink);
+    font-size: var(--pk-text-md);
+    font-weight: 600;
+  }
+  .pk-question-block > .pk-field {
+    display: grid;
+    gap: 0 var(--pk-4);
+    padding-block: var(--pk-2);
+  }
+  .pk-question-block > .pk-field:not(:last-child) {
+    border-block-end: 1px solid var(--pk-line);
+  }
+  .pk-question-block .pk-field .pk-field__label {
+    font-weight: 400;
+  }
+  @container (min-width: 30rem) {
+    .pk-question-block > .pk-field {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .pk-question-block > .pk-field > :nth-child(n + 3) {
+      grid-column: 1 / -1;
+    }
+  }
+}

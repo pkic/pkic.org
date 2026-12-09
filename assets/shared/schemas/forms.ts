@@ -2,7 +2,7 @@ import { z } from "zod";
 import { databaseIdSchema } from "./identifiers";
 import { IDENTITY_OWNED_FORM_KEY_MESSAGE, isIdentityOwnedFormKey } from "./form-answers";
 import { eventSlugParamsSchema, successResponseSchema, utcInstantSchema } from "./api-common";
-import { formFieldOptionsSchema, formFieldRulesSchema } from "./form-field-rules";
+import { formFieldOptionsSchema, formFieldOptionValues, formFieldRulesSchema } from "./form-field-rules";
 import { addDuplicateStringIssues } from "./refinements";
 import { proposalTypeSchema, proposalSessionTypesSchema } from "./proposal-management";
 import { eventDayReadModelSchema, eventSummarySchema, requiredTermSchema } from "./event-read-models";
@@ -96,11 +96,9 @@ export const formFieldInputSchema = z
     }
   });
 
-/** Reused when a focused form context narrows the canonical creation shape. */
-export function addDuplicateFormFieldIssues(
-  value: { fields?: Array<{ key: string }> },
-  context: z.RefinementCtx,
-): void {
+export type FormFieldInput = z.output<typeof formFieldInputSchema>;
+
+function addDuplicateFormFieldIssues(value: { fields?: Array<{ key: string }> }, context: z.RefinementCtx): void {
   addDuplicateStringIssues(value.fields ?? [], context, {
     value: (field) => field.key,
     path: (index) => ["fields", index, "key"],
@@ -109,13 +107,50 @@ export function addDuplicateFormFieldIssues(
 }
 
 /**
+ * What holds a set of questions together, in every form: unique keys, and a
+ * condition only on an earlier question and the answers it offers. Reused when
+ * a focused form context narrows the canonical creation shape.
+ */
+export function addFormFieldStructureIssues(value: { fields?: FormFieldInput[] }, context: z.RefinementCtx): void {
+  addDuplicateFormFieldIssues(value, context);
+  addAnswerConditionIssues(value, context);
+}
+
+/**
+ * A question may depend only on an earlier one with a fixed set of answers,
+ * and only on answers that one offers; anything else would never be shown.
+ */
+function addAnswerConditionIssues(value: { fields?: FormFieldInput[] }, context: z.RefinementCtx): void {
+  const fields = value.fields ?? [];
+  fields.forEach((field, index) => {
+    const condition = field.validation?.showWhen?.answer;
+    if (!condition) return;
+    const refuse = (message: string) =>
+      context.addIssue({ code: "custom", path: ["fields", index, "validation", "showWhen"], message });
+    const source = fields.find((candidate) => candidate.key === condition.field);
+    if (!source || source.sortOrder >= field.sortOrder)
+      return refuse("Depend on a question that comes before this one");
+    const offered = formFieldConditionValues(source);
+    if (offered.length === 0) refuse("Depend on a question with a fixed set of answers");
+    else if (condition.in.some((answer) => !offered.includes(answer)))
+      refuse("Choose answers that the other question offers");
+  });
+}
+
+/** The answers another question may depend on; empty when the answers are open. */
+export function formFieldConditionValues(field: { fieldType: FormFieldType; options?: unknown }): string[] {
+  if (field.fieldType === "boolean") return ["true", "false"];
+  return field.fieldType === "select" || field.fieldType === "multi_select" ? formFieldOptionValues(field.options) : [];
+}
+
+/**
  * A form a person answers never asks for organization or job title: those
  * come from the person's identity. The membership application is the one
  * exception — its answers create the applicant's identity on approval — so
- * its editor applies only the duplicate-key policy.
+ * its editor applies only the structure policy.
  */
-export function addFormFieldPolicyIssues(value: { fields?: Array<{ key: string }> }, context: z.RefinementCtx): void {
-  addDuplicateFormFieldIssues(value, context);
+export function addFormFieldPolicyIssues(value: { fields?: FormFieldInput[] }, context: z.RefinementCtx): void {
+  addFormFieldStructureIssues(value, context);
   (value.fields ?? []).forEach((field, index) => {
     if (isIdentityOwnedFormKey(field.key))
       context.addIssue({ code: "custom", path: ["fields", index, "key"], message: IDENTITY_OWNED_FORM_KEY_MESSAGE });

@@ -24,6 +24,14 @@ Each entry is the full anatomy of a control. The gallery id renders it (`pnpm ga
 - Feedback: a tap is the whole answer and sends at once; the stars stay to be changed. A follow-up question is optional, in the same place, after the stars.
 - Keyboard: one tab stop; arrow keys choose.
 
+## Survey questions (`survey-questions`, results `survey-results`)
+
+- Use: form fields, never a hand-built page. `nps` is the 0 to 10 scale and `segments` a choice of a few short words (`assets/ts/ui/SegmentedChoice.tsx`); `rating_stars` is the star rating, without boxes; `chips` picks several from a list of words (`assets/ts/ui/ChipChoice.tsx`). `scaleEnds` names the lowest and highest score.
+- Together: neighboring questions with the same `block` heading are one named group, one line each: the name beside the answer, above it when narrow. Each line stays a question of its own, so it has its own answer, condition and statistics. Reference: Google Forms and Typeform grids.
+- Condition: `showWhen.answer` asks a question only after given answers to an earlier one. It joins and leaves in place.
+- Results: a comparable block is one table (`FormBlockStats`): averages for scores, shares for choices. A 0 to 10 question also says its recommendation score.
+- Keyboard: each scale or choice is one tab stop, arrow keys choose; each chip is a checkbox.
+
 ## Layout picker (`content-layout`)
 
 - Use: `ContentLayoutPicker` in the Markdown editor, with `LayoutSizeGrid` for card/grid/table dimensions. Reference: the insertion palettes in Word and Google Docs.

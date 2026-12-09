@@ -17,6 +17,8 @@ export function StarRating<Score extends number>({
   disabled = false,
   large = false,
   ends,
+  name: givenName,
+  required = false,
 }: {
   /** What is rated, for assistive technology; the question is usually on screen already. */
   label: string;
@@ -28,8 +30,11 @@ export function StarRating<Score extends number>({
   large?: boolean;
   /** What the lowest and the highest rating mean. */
   ends?: readonly [string, string];
+  /** The control's name in the form that holds it. */
+  name?: string;
+  required?: boolean;
 }) {
-  const [name] = useState(() => nextDomId("stars"));
+  const [ownName] = useState(() => nextDomId("stars"));
   return (
     <fieldset class="pk-stars" data-size={large ? "lg" : undefined} disabled={disabled}>
       <legend class="pk-sr-only">{label}</legend>
@@ -39,10 +44,12 @@ export function StarRating<Score extends number>({
             <input
               type="radio"
               class="pk-sr-only"
-              name={name}
+              name={givenName ?? ownName}
               value={score}
               checked={score === value}
-              onChange={() => onChange(score)}
+              required={required}
+              // On the click, which the keyboard also makes: a form around it may re-render before `input` and put the old choice back.
+              onClick={() => onChange(score)}
             />
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d={STAR_PATH} />

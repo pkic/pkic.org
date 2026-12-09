@@ -1,4 +1,5 @@
 import { formResponsesSection } from "./form-responses";
+import { surveyQuestionsSections } from "./survey-questions";
 import { grantPermissionsSection, grantTargetSection } from "./GrantPermissionsPreview";
 import { guidedTourSection } from "./GuidedTourPreview";
 import { imageCarouselSection } from "./image-carousel";
@@ -249,6 +250,7 @@ const wallLogo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://ww
 
 export const patternSections: PreviewSection[] = [
   formResponsesSection,
+  ...surveyQuestionsSections,
   grantTargetSection,
   guidedTourSection,
   pictureUploadSection,

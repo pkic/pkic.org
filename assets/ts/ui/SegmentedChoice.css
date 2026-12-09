@@ -1,0 +1,72 @@
+/* A few short answers in one frame; the chosen one is filled, as a pressed segment is. */
+
+@layer components {
+  .pk-segments {
+    display: inline-grid;
+    gap: var(--pk-1);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .pk-segments[data-even] {
+    display: grid;
+    max-inline-size: 36rem;
+  }
+  /* Answers that do not fit on one line go on to the next, each line filled. */
+  .pk-segments__row {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: hidden;
+    border: 1px solid var(--pk-line-strong);
+    border-radius: var(--pk-radius);
+    background: var(--pk-surface);
+  }
+  .pk-segments[data-even] .pk-segments__row {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  /* Each answer draws the line before it and the line above it; the frame hides those on its own edge. */
+  .pk-segments__option {
+    position: relative;
+    display: grid;
+    flex: 1 1 auto;
+    place-items: center;
+    min-block-size: 2.75rem;
+    padding-inline: var(--pk-4);
+    box-shadow: -1px -1px 0 var(--pk-line);
+    color: var(--pk-ink);
+    text-align: center;
+    cursor: pointer;
+  }
+  .pk-segments[data-even] .pk-segments__option {
+    padding-inline: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .pk-segments__option:has(:checked) {
+    background: var(--pk-accent-strong);
+    color: var(--pk-accent-on);
+  }
+  /* The frame clips what lies outside it, so the ring is drawn inside the answer. */
+  .pk-segments__option:has(:focus-visible) {
+    outline: 2px solid var(--pk-accent);
+    outline-offset: -3px;
+  }
+  .pk-segments__option:has(:checked:focus-visible) {
+    outline-color: var(--pk-accent-on);
+  }
+  @media (hover: hover) {
+    .pk-segments__option:hover:not(:has(:checked)) {
+      background: var(--pk-surface-sunk);
+    }
+  }
+  .pk-segments__ends {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--pk-3);
+    color: var(--pk-ink-muted);
+    font-size: var(--pk-text-sm);
+  }
+}

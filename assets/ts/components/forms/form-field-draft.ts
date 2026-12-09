@@ -5,7 +5,11 @@
  * JSON view is the same rules as text. Pure functions; the editor renders.
  */
 import type { FormFieldDefinition, FormFieldOptionSource } from "../../../shared/schemas/forms";
-import { type FormFieldRules, type Visualization } from "../../../shared/schemas/form-field-rules";
+import {
+  type FORM_FIELD_WIDGETS,
+  type FormFieldRules,
+  type Visualization,
+} from "../../../shared/schemas/form-field-rules";
 
 export type FieldType = FormFieldDefinition["fieldType"];
 /** An alias, not a second list: the presentations are the contract's. */
@@ -36,11 +40,39 @@ export interface FieldDraft {
   maxItems: string;
   allowCustom: boolean;
   allowedDomainsText: string;
+  /** The heading this question shares with its neighbors. */
+  block: string;
+  /** What the lowest and the highest score mean. */
+  scaleLow: string;
+  scaleHigh: string;
+  /** The key of the earlier question this one waits for; empty when it is always asked. */
+  dependsOn: string;
+  /** The answers to that question it is asked after. */
+  dependsAnswers: string[];
   advancedValidationText: string;
   /** When true the editor shows raw JSON instead of the visual form. */
   rawMode: boolean;
   /** Full validation JSON used when rawMode is true. */
   rawValidationText: string;
+}
+
+/** The ways each answer type can be asked; the others would fall back to the default. */
+export const WIDGETS_BY_TYPE: Partial<Record<FieldType, ReadonlyArray<(typeof FORM_FIELD_WIDGETS)[number]>>> = {
+  select: ["radios", "segments"],
+  multi_select: ["tags", "checkboxes", "chips"],
+  number: ["rating_stars", "nps"],
+};
+
+/**
+ * A change to a question's draft. A new answer type drops a way of asking it
+ * does not offer, which its editor no longer shows and so could not clear:
+ * Stars on what became a written answer.
+ */
+export function patchFieldDraft(field: FieldDraft, patch: Partial<FieldDraft>): FieldDraft {
+  const next = { ...field, ...patch };
+  const offered: readonly string[] = WIDGETS_BY_TYPE[next.fieldType] ?? [];
+  if (patch.fieldType !== undefined && next.uiWidget && !offered.includes(next.uiWidget)) next.uiWidget = "";
+  return next;
 }
 
 const KNOWN_KEYS = new Set([
@@ -61,7 +93,35 @@ const KNOWN_KEYS = new Set([
   "maxItems",
   "allowCustom",
   "allowedDomains",
+  "block",
+  "scaleEnds",
 ]);
+
+/** The rules no control of the editor shows, kept as they are; an answer condition has controls of its own. */
+function advancedRules(rules: Record<string, unknown>): string {
+  const advanced = Object.fromEntries(Object.entries(rules).filter(([key]) => !KNOWN_KEYS.has(key)));
+  if (isRec(advanced.showWhen)) {
+    const { answer: _answer, ...registration } = advanced.showWhen;
+    if (Object.keys(registration).length) advanced.showWhen = registration;
+    else delete advanced.showWhen;
+  }
+  return Object.keys(advanced).length ? JSON.stringify(advanced, null, 2) : "{}";
+}
+
+/** What ties a question to the others around it, read from its rules. */
+function contextDraft(
+  rules: Record<string, unknown>,
+): Pick<FieldDraft, "block" | "scaleLow" | "scaleHigh" | "dependsOn" | "dependsAnswers"> {
+  const ends = Array.isArray(rules.scaleEnds) ? rules.scaleEnds.map(String) : [];
+  const condition = isRec(rules.showWhen) && isRec(rules.showWhen.answer) ? rules.showWhen.answer : {};
+  return {
+    block: sv(rules, "block"),
+    scaleLow: ends[0] ?? "",
+    scaleHigh: ends[1] ?? "",
+    dependsOn: sv(condition, "field"),
+    dependsAnswers: Array.isArray(condition.in) ? condition.in.map(String) : [],
+  };
+}
 
 // ── capabilities per field type ───────────────────────────────────────────────
 
@@ -144,6 +204,15 @@ export function buildFieldValidation(field: FieldDraft): Record<string, unknown>
     if (isRec(parsed)) Object.assign(result, parsed);
   }
 
+  strAdd(result, "block", field.block);
+  if (field.scaleLow.trim() || field.scaleHigh.trim())
+    result.scaleEnds = [field.scaleLow.trim(), field.scaleHigh.trim()];
+  if (field.dependsOn)
+    result.showWhen = {
+      ...(isRec(result.showWhen) ? result.showWhen : {}),
+      answer: { field: field.dependsOn, in: field.dependsAnswers },
+    };
+
   const c = caps(field.fieldType);
   if (field.adminVisualization !== "auto") result.adminVisualization = field.adminVisualization;
   if (c.placeholder) strAdd(result, "placeholder", field.placeholder);
@@ -215,7 +284,6 @@ export function rulesToDraftPatch(
   const obj: Record<string, unknown> = rules;
   const c = caps(ft);
   const viz = obj.adminVisualization ?? obj.visualization;
-  const advanced = Object.fromEntries(Object.entries(obj).filter(([k]) => !KNOWN_KEYS.has(k)));
 
   return {
     rawMode: false,
@@ -238,7 +306,8 @@ export function rulesToDraftPatch(
       c.allowedDomains && Array.isArray(obj.allowedDomains)
         ? (obj.allowedDomains as unknown[]).filter((s): s is string => typeof s === "string").join("\n")
         : "",
-    advancedValidationText: Object.keys(advanced).length ? JSON.stringify(advanced, null, 2) : "{}",
+    ...contextDraft(obj),
+    advancedValidationText: advancedRules(obj),
   };
 }
 
@@ -270,6 +339,7 @@ export function emptyFieldDraft(index: number, fieldType: FieldType = "text"): F
     maxItems: "",
     allowCustom: false,
     allowedDomainsText: "",
+    ...contextDraft({}),
     advancedValidationText: "{}",
     rawMode: false,
     rawValidationText: "{}",
@@ -289,7 +359,6 @@ export function fieldToDraft(
 ): FieldDraft {
   const validation: Record<string, unknown> = isRec(field.validation) ? field.validation : {};
   const allowedDomains = validation.allowedDomains;
-  const advanced = Object.fromEntries(Object.entries(validation).filter(([key]) => !KNOWN_KEYS.has(key)));
   return {
     key: field.key,
     label: field.label,
@@ -320,7 +389,8 @@ export function fieldToDraft(
     allowedDomainsText: Array.isArray(allowedDomains)
       ? allowedDomains.filter((entry): entry is string => typeof entry === "string").join("\n")
       : "",
-    advancedValidationText: Object.keys(advanced).length ? JSON.stringify(advanced, null, 2) : "{}",
+    ...contextDraft(validation),
+    advancedValidationText: advancedRules(validation),
     rawMode: false,
     rawValidationText: "{}",
   };

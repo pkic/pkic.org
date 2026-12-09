@@ -272,31 +272,4 @@
   .pk-tabs-rule {
     border-block-end: 1px solid var(--pk-line-soft);
   }
-
-  /*
-   * A group of controls under one label.
-   *
-   * `Field` binds its label to a single control, which a set of choices does not
-   * have. A fieldset with a legend is what names a group in HTML, and it is what
-   * a screen reader announces when entering one.
-   */
-  .pk-choices {
-    border: 0;
-    margin: 0;
-    padding: 0;
-    min-width: 0;
-  }
-
-  .pk-choices__legend {
-    padding: 0;
-    color: var(--pk-ink-muted);
-    font-size: var(--pk-text-sm);
-    font-weight: 600;
-  }
-
-  .pk-choices__help {
-    color: var(--pk-ink-muted);
-    font-size: var(--pk-text-sm);
-    margin: 0;
-  }
 }

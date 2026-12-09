@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "preact/hooks";
 import type { FormField } from "../types";
 import { optionsFor, readRules, type FieldRules } from "./custom-field-rules";
+import { ChipInput, RatingInput, SegmentInput } from "./choice-widgets";
 import { COUNTRIES } from "../countries";
 import { isAllowedProfileUrl } from "../../../shared/schemas/form-field-rules";
 import { ratingScale } from "../../../shared/form-answer-rules";
@@ -340,69 +341,6 @@ function TagPicker({ field, rules, initialValue }: { field: FormField; rules: Fi
   );
 }
 
-function RatingButtons({
-  field,
-  min,
-  max,
-  initialValue,
-}: {
-  field: FormField;
-  min: number;
-  max: number;
-  initialValue?: unknown;
-}) {
-  const hiddenRef = useRef<HTMLInputElement>(null);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  const select = useCallback((v: number) => {
-    if (hiddenRef.current) hiddenRef.current.value = String(v);
-    const buttons = wrapperRef.current?.querySelectorAll<HTMLButtonElement>("button[data-value]");
-    buttons?.forEach((button) => {
-      const chosen = button.dataset.value === String(v);
-      button.classList.toggle("pk-btn--primary", chosen);
-      button.classList.toggle("pk-btn--secondary", !chosen);
-      // The chosen score was a fill and nothing else, which says nothing to a
-      // reader who cannot see it. `aria-pressed` states it.
-      button.setAttribute("aria-pressed", chosen ? "true" : "false");
-    });
-  }, []);
-
-  useEffect(() => {
-    let initial: number | null = null;
-    if (typeof initialValue === "number") initial = initialValue;
-    else if (typeof initialValue === "string") {
-      const n = Number(initialValue);
-      if (Number.isFinite(n)) initial = n;
-    }
-    if (initial !== null) select(initial);
-  }, [initialValue, select]);
-
-  return (
-    <div ref={wrapperRef} class="event-flow-rating pk-cluster" role="group" aria-label={field.label}>
-      <input ref={hiddenRef} type="hidden" name={`custom.${field.key}`} data-custom-widget="rating" />
-      {Array.from({ length: max - min + 1 }, (_, i) => {
-        const v = min + i;
-        return (
-          <button
-            key={v}
-            type="button"
-            class="pk-btn pk-btn--secondary"
-            data-value={String(v)}
-            aria-pressed="false"
-            onClick={() => {
-              select(v);
-              // As with the tag picker: a hidden input's value changes without a browser event.
-              hiddenRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
-            }}
-          >
-            {v}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function CountrySelect({ field, rules, geoHint }: { field: FormField; rules: FieldRules; geoHint?: string | null }) {
   const selectRef = useRef<HTMLSelectElement>(null);
   const [hintVisible, setHintVisible] = useState(false);
@@ -517,9 +455,11 @@ export interface CustomFieldInputProps {
   field: FormField;
   geoHint?: string | null;
   initialValue?: unknown;
+  /** The choices to offer first, where the widget can hold back the rest. */
+  firstOptions?: readonly string[];
 }
 
-export function CustomFieldInput({ field, geoHint, initialValue }: CustomFieldInputProps) {
+export function CustomFieldInput({ field, geoHint, initialValue, firstOptions }: CustomFieldInputProps) {
   const rules = readRules(field);
 
   if (field.fieldType === "boolean") {
@@ -528,6 +468,7 @@ export function CustomFieldInput({ field, geoHint, initialValue }: CustomFieldIn
 
   if (field.fieldType === "select") {
     if (rules.uiWidget === "radios") return <RadioChoices field={field} />;
+    if (rules.uiWidget === "segments") return <SegmentInput field={field} initialValue={initialValue} />;
     return <SelectInput field={field} rules={rules} />;
   }
 
@@ -535,13 +476,12 @@ export function CustomFieldInput({ field, geoHint, initialValue }: CustomFieldIn
     if (rules.uiWidget === "checkboxes") {
       return <MultiSelectCheckboxes field={field} />;
     }
+    if (rules.uiWidget === "chips")
+      return <ChipInput field={field} rules={rules} initialValue={initialValue} first={firstOptions} />;
     return <TagPicker field={field} rules={rules} initialValue={initialValue} />;
   }
 
-  const scale = ratingScale(rules);
-  if (scale) {
-    return <RatingButtons field={field} min={scale.min} max={scale.max} initialValue={initialValue} />;
-  }
+  if (ratingScale(rules)) return <RatingInput field={field} rules={rules} initialValue={initialValue} />;
 
   if (rules.format === "date_range") {
     return <DateRangeInput field={field} />;

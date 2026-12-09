@@ -21,10 +21,11 @@ const formFieldFormatSchema = z.enum([
 ]);
 /**
  * How a respondent meets a field: `radios` shows a single choice as one
- * visible list, `checkboxes` a multiple choice; `tags` is a searchable picker;
- * `rating_stars` and `nps` turn a number into a row of scores.
+ * visible list, `segments` as a few short words side by side; `checkboxes`
+ * shows a multiple choice as a list, `chips` as words to tap, and `tags` is a
+ * searchable picker; `rating_stars` and `nps` turn a number into a row of scores.
  */
-export const FORM_FIELD_WIDGETS = ["tags", "checkboxes", "radios", "rating_stars", "nps"] as const;
+export const FORM_FIELD_WIDGETS = ["tags", "checkboxes", "chips", "radios", "segments", "rating_stars", "nps"] as const;
 const formFieldWidgetSchema = z.enum(FORM_FIELD_WIDGETS);
 const boundedLengthSchema = z.number().int().min(0).max(100_000);
 const boundedItemCountSchema = z.number().int().min(0).max(200);
@@ -119,12 +120,24 @@ export const safeFormFieldPatternSchema = z
   .max(200)
   .refine(isSafeFormFieldPattern, "Pattern must use the supported safe, bounded regular-expression subset");
 
+/** Another question of the same form, and the answers to it that count. */
+const answerConditionSchema = z
+  .object({
+    field: z.string().trim().min(1).max(80),
+    in: z.array(z.string().trim().min(1).max(500)).min(1, "Choose at least one answer").max(50),
+  })
+  .strict();
+export type FormAnswerCondition = z.infer<typeof answerConditionSchema>;
+
 const showWhenSchema = z
   .object({
+    answer: answerConditionSchema.optional(),
     dayAttendanceIn: z.array(attendanceOptionSchema).max(20).optional(),
     eventAttendanceTypeIn: z.array(attendanceTypeSchema).max(20).optional(),
   })
   .strict();
+
+const scaleEndSchema = z.string().trim().min(1, "Say what both the lowest and the highest score mean").max(60);
 
 const formFieldRulesShape = {
   placeholder: z.string().trim().max(500).optional(),
@@ -147,6 +160,10 @@ const formFieldRulesShape = {
   adminVisualization: visualizationSchema.optional(),
   visualization: visualizationSchema.optional(),
   showWhen: showWhenSchema.optional(),
+  /** Neighboring questions with the same heading are asked together, one line each. */
+  block: z.string().trim().min(1).max(200).optional(),
+  /** What the lowest and the highest score of a rating mean. */
+  scaleEnds: z.tuple([scaleEndSchema, scaleEndSchema]).optional(),
 };
 
 export const formFieldRulesSchema = z
@@ -208,11 +225,16 @@ export function parseFormFieldRules(value: unknown): FormFieldRules {
           return parsed.success ? [parsed.data] : [];
         })
       : undefined;
+    const answer = answerConditionSchema.safeParse(value.showWhen.answer);
     const parsed = showWhenSchema.safeParse({
+      answer: answer.success ? answer.data : undefined,
       dayAttendanceIn: dayAttendanceIn?.slice(0, 20),
       eventAttendanceTypeIn: eventAttendanceTypeIn?.slice(0, 20),
     });
-    if (parsed.success && (parsed.data.dayAttendanceIn?.length || parsed.data.eventAttendanceTypeIn?.length)) {
+    if (
+      parsed.success &&
+      (parsed.data.answer || parsed.data.dayAttendanceIn?.length || parsed.data.eventAttendanceTypeIn?.length)
+    ) {
       candidate.showWhen = parsed.data;
     }
   }
@@ -266,6 +288,7 @@ export interface FormFieldVisibilityContext {
   eventAttendanceType?: AttendanceType;
 }
 
+/** Whether the registration choices in `context` let a question be asked; `askedFormFields` adds the other answers. */
 export function isFormFieldVisible(rules: FormFieldRules, context: FormFieldVisibilityContext): boolean {
   if (!rules.showWhen) return true;
   const dayModes = new Set(context.dayAttendanceTypes ?? []);

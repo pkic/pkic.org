@@ -12,7 +12,14 @@ import {
   type FormPurpose,
   type FormStatus,
 } from "../../../shared/schemas/forms";
-import { emptyFieldDraft, fieldDraftToInput, fieldToDraft, type FieldDraft, type FieldType } from "./form-field-draft";
+import {
+  emptyFieldDraft,
+  fieldDraftToInput,
+  fieldToDraft,
+  patchFieldDraft,
+  type FieldDraft,
+  type FieldType,
+} from "./form-field-draft";
 import { ClosedQuestion, OpenQuestion } from "./FormQuestionCard";
 import { FormQuestionPalette } from "./FormQuestionPalette";
 import { FormRespondentPreview } from "./FormRespondentPreview";
@@ -162,7 +169,7 @@ export function FormDefinitionEditor({
   function updateField(index: number, patch: Partial<FieldDraft>) {
     setDraft((current) => ({
       ...current,
-      fields: current.fields.map((field, i) => (i === index ? { ...field, ...patch } : field)),
+      fields: current.fields.map((field, i) => (i === index ? patchFieldDraft(field, patch) : field)),
     }));
   }
 
@@ -176,9 +183,9 @@ export function FormDefinitionEditor({
     });
   }
 
-  function addField(fieldType: FieldType) {
+  function addField(fieldType: FieldType, uiWidget = "") {
     setDraft((current) => {
-      const fields = [...current.fields, { ...emptyFieldDraft(current.fields.length), fieldType }];
+      const fields = [...current.fields, { ...emptyFieldDraft(current.fields.length, fieldType), uiWidget }];
       setOpenIndex(fields.length - 1);
       return { ...current, fields };
     });
@@ -330,6 +337,7 @@ export function FormDefinitionEditor({
                   position={position}
                   last={index === questions.length - 1}
                   onlyField={questions.length === 1}
+                  earlier={questions.slice(0, index)}
                   update={(patch) => updateField(index, patch)}
                   onClose={() => setOpenIndex(-1)}
                   onMove={(direction) => moveField(index, direction)}

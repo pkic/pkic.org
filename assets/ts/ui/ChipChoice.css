@@ -1,0 +1,47 @@
+/* Words to tap: several can be chosen, and a chosen one is filled and ticked. */
+
+@layer components {
+  .pk-chip-choice {
+    display: grid;
+    gap: var(--pk-2);
+    justify-items: start;
+  }
+  .pk-chip-choice__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pk-2);
+  }
+  .pk-chip-choice__option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.25rem;
+    padding: var(--pk-1) var(--pk-3);
+    border: 1px solid var(--pk-line-strong);
+    border-radius: var(--pk-radius-pill);
+    background: var(--pk-surface);
+    color: var(--pk-ink);
+    cursor: pointer;
+  }
+  .pk-chip-choice__option:has(:checked) {
+    border-color: var(--pk-accent);
+    background: var(--pk-accent-soft);
+    color: var(--pk-accent-ink);
+  }
+  .pk-chip-choice__option:has(:checked)::before {
+    content: "✓" / "";
+    margin-inline-end: var(--pk-1);
+  }
+  .pk-chip-choice__option:has(:focus-visible) {
+    box-shadow: var(--pk-focus);
+  }
+  .pk-chip-choice__option[data-full] {
+    color: var(--pk-ink-muted);
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .pk-chip-choice__option:hover:not(:has(:checked), [data-full]) {
+      background: var(--pk-surface-sunk);
+    }
+  }
+}
