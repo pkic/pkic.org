@@ -240,15 +240,23 @@ export function CustomFieldList({
     );
   };
 
+  // A group keeps the identity of the group as authored, so a question leaving it does not rebuild the rest.
+  const authoredBlock = new Map(
+    formQuestionBlocks([...fields].sort((a, b) => a.sortOrder - b.sortOrder)).flatMap((block) =>
+      block.fields.map((field) => [field.key, block.fields[0].key] as const),
+    ),
+  );
+
   return (
     <>
       {anchor}
-      {formQuestionBlocks(asked).map((block) =>
+      {/* One flat list of keyed rows and groups, so a question leaving does not shift the ones after it. */}
+      {formQuestionBlocks(asked).flatMap((block) =>
         block.heading === null ? (
           block.fields.map(row)
         ) : (
           <fieldset
-            key={block.fields[0].key}
+            key={`block:${authoredBlock.get(block.fields[0].key) ?? block.fields[0].key}`}
             class="pk-question-block"
             hidden={!block.fields.some((field) => isFieldVisible(readRules(field), context))}
           >

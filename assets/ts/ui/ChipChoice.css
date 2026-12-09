@@ -33,8 +33,7 @@
     margin-inline-end: var(--pk-1);
   }
   .pk-chip-choice__option:has(:focus-visible) {
-    outline: 2px solid var(--pk-focus);
-    outline-offset: 2px;
+    box-shadow: var(--pk-focus);
   }
   .pk-chip-choice__option[data-full] {
     color: var(--pk-ink-muted);
