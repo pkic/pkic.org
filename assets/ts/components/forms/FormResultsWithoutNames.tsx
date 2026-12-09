@@ -67,7 +67,14 @@ export function FormResultsWithoutNames({
   // A row of a compared block keeps its place and says "—"; a chart of its own needs something to draw.
   const tabled = new Set(
     formQuestionBlocks(candidates)
-      .filter((block) => block.heading !== null && block.fields.length > 1 && comparableBlock(block.fields))
+      .filter(
+        (block) =>
+          block.heading !== null &&
+          block.fields.length > 1 &&
+          comparableBlock(
+            block.fields.map((field) => ({ field, stat: stats.find((stat) => stat.fieldKey === field.key) })),
+          ),
+      )
       .flatMap((block) => block.fields.map((field) => field.key)),
   );
   const counted = candidates.filter((field) => shown(field) || tabled.has(field.key));
