@@ -178,10 +178,6 @@ describe("protected endpoint — rejects unauthenticated requests", () => {
       () => callApp(anonPostBody("https://app.test/api/v1/email/reminders/runs", { mode: "execute", limit: 10 })),
     ],
     [
-      "POST /api/v1/retention/runs",
-      () => callApp(anonPostBody("https://app.test/api/v1/retention/runs", { mode: "execute" })),
-    ],
-    [
       "POST /api/v1/email/outbox/reset-failed",
       () => callApp(anonPostBody("https://app.test/api/v1/email/outbox/reset-failed", { ids: [crypto.randomUUID()] })),
     ],
@@ -616,18 +612,16 @@ describe("HTTP method enforcement", () => {
     expect(response.status).not.toBe(200);
   });
 
-  it.each([
-    "/api/v1/email/outbox/process",
-    "/api/v1/email/outbox/reset-failed",
-    "/api/v1/email/reminders/runs",
-    "/api/v1/retention/runs",
-  ])("does not accept GET on POST-only %s", async (path) => {
-    const token = await createAdminSession(env.DB, adminId, `method-${path}`);
-    const response = await callApp(
-      new Request(`https://app.test${path}`, { headers: { authorization: `Bearer ${token}` } }),
-    );
-    expect(response.status).not.toBe(200);
-  });
+  it.each(["/api/v1/email/outbox/process", "/api/v1/email/outbox/reset-failed", "/api/v1/email/reminders/runs"])(
+    "does not accept GET on POST-only %s",
+    async (path) => {
+      const token = await createAdminSession(env.DB, adminId, `method-${path}`);
+      const response = await callApp(
+        new Request(`https://app.test${path}`, { headers: { authorization: `Bearer ${token}` } }),
+      );
+      expect(response.status).not.toBe(200);
+    },
+  );
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

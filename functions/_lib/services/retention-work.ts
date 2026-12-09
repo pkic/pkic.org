@@ -1,13 +1,13 @@
 import type { PendingWorkListQuery, PendingWorkRow } from "../../../assets/shared/schemas/pending-work";
-import type { RetentionRunResponse } from "../../../assets/shared/schemas/retention";
-import { guardPermissionMutationDatabase } from "../auth/permissions";
 import { queryPage } from "../db/pagination";
 import { buildD1TextSearchFilter } from "../db/search";
 import { resolveMappedOrderBy } from "../db/sort";
-import { AppError } from "../errors";
-import type { DatabaseLike, UserBackedAuthAdmin } from "../types";
-import { writeAuditLog } from "./audit";
-import { DUE_RETENTION_PREDICATE, runRetentionJob, summarizeRetentionJob } from "./retention";
+import type { DatabaseLike } from "../types";
+
+const DUE_RETENTION_PREDICATE = `
+  e.ends_at IS NOT NULL
+  AND datetime(e.ends_at) < datetime('now', '-' || rp.user_retention_days || ' days')
+`;
 
 interface RetentionDueRow {
   event_id: string;
@@ -19,7 +19,8 @@ interface RetentionDueRow {
 }
 
 /**
- * Events whose configured retention window has elapsed. This is the retention
+ * Events whose configured retention window has elapsed. Cleanup is on
+ * hold, so this only reports them: nothing clears their data. This is the retention
  * domain's own pending list: one indexed query, so its count is exact rather
  * than a bounded preview window.
  */
@@ -56,51 +57,14 @@ function toPendingWork(row: RetentionDueRow): PendingWorkRow {
     title: row.event_name,
     subtitle: `${row.eligible_registrations} registration${row.eligible_registrations === 1 ? "" : "s"}`,
     context: row.event_slug,
-    detail: `Retains identifying data for ${row.retention_days} day${row.retention_days === 1 ? "" : "s"} after the event ends`,
+    detail: `Retention period: ${row.retention_days} day${row.retention_days === 1 ? "" : "s"} after the event ends`,
     dueAt: row.ends_at,
     statusKey: "due",
-    statusLabel: "Due for redaction",
+    statusLabel: "Cleanup on hold",
   };
 }
 
 export async function listRetentionDueWork(db: DatabaseLike, query: PendingWorkListQuery) {
   const page = await queryPage<RetentionDueRow>(db, buildRetentionDuePageQuery(query));
   return { items: page.rows.map(toPendingWork), total: page.total };
-}
-
-/**
- * Applies the configured retention policies. The caller's `retention:run` and
- * `users:anonymize` grants are re-evaluated inside the same D1 batch as the
- * redaction and its audit record, so revocation cannot race a prepared run.
- */
-export async function createRetentionRun(
-  db: DatabaseLike,
-  actor: UserBackedAuthAdmin,
-  mode: "preview" | "execute",
-): Promise<RetentionRunResponse> {
-  if (mode === "preview") {
-    const preview = await summarizeRetentionJob(db);
-    return {
-      success: true,
-      mode,
-      redactedRegistrations: preview.totalRegistrations,
-      redactedUsers: preview.totalUsers,
-      affectedEvents: preview.totalEvents,
-    };
-  }
-  const authorizedDb = guardPermissionMutationDatabase(
-    db,
-    actor,
-    [{ permission: "retention:run" }, { permission: "users:anonymize" }],
-    () =>
-      new AppError(
-        409,
-        "RETENTION_AUTHORIZATION_CHANGED",
-        "Retention permission changed while the run was in progress",
-      ),
-  );
-  await writeAuditLog(authorizedDb, "admin", actor.id, "retention_run_requested", "retention_job", null, {});
-  const result = await runRetentionJob(authorizedDb);
-  await writeAuditLog(authorizedDb, "admin", actor.id, "retention_run_completed", "retention_job", null, result);
-  return { success: true, mode, ...result };
 }

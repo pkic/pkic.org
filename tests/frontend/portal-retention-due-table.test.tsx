@@ -77,7 +77,7 @@ describe("RetentionDueTable", () => {
     const root = await mount();
 
     const caption = root.querySelector("caption");
-    expect(caption?.textContent).toBe("Events due for retention redaction");
+    expect(caption?.textContent).toBe("Events whose retention period has ended");
   });
 
   it("dresses its cells with design-system utilities only", async () => {
@@ -100,7 +100,7 @@ describe("RetentionDueTable", () => {
     respondWith(() => ok([]));
     const root = await mount();
 
-    expect(root.textContent).toContain("Nothing is due for retention redaction.");
+    expect(root.textContent).toContain("No event's retention period has ended.");
   });
 
   it("states the failure when the retention query does not come back", async () => {

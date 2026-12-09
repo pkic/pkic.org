@@ -1,15 +1,12 @@
 import { useState } from "preact/hooks";
 import { postJson } from "../../../../shared/api-client";
-import { confirmAction } from "../../../../components/ConfirmDialog";
 import { Button, type ButtonVariant } from "../../../../ui/Button";
 import { Panel, PanelBody, PanelHeader } from "../../../../ui/Panel";
 import { toast } from "../../ui";
 import { emailReminderRunResponseSchema } from "../../../../../shared/schemas/email-reminders";
-
-import { retentionRunResponseSchema } from "../../../../../shared/schemas/retention";
 import { friendlyErrorMessage } from "../../../../shared/error-copy";
 
-type CommandKey = "preview" | "reminders" | "retention";
+type CommandKey = "preview" | "reminders";
 
 /**
  * Each command targets the domain that owns the work, so its availability is
@@ -19,16 +16,12 @@ type CommandKey = "preview" | "reminders" | "retention";
 export function OperationActions({
   reminderLimit,
   canManageEmail,
-  canRunRetention,
-  canAnonymizeUsers,
   canWriteMembership,
   canApproveMembership,
   reload,
 }: {
   reminderLimit: number;
   canManageEmail: boolean;
-  canRunRetention: boolean;
-  canAnonymizeUsers: boolean;
   canWriteMembership: boolean;
   canApproveMembership: boolean;
   reload: () => Promise<void>;
@@ -58,26 +51,7 @@ export function OperationActions({
       : `${result.processed} reminder action(s) queued.`;
   }
 
-  async function runRetention(): Promise<void> {
-    const confirmed = await confirmAction({
-      title: "Run retention redaction for every currently eligible event and user?",
-      body: "This is permanent and cannot be undone.",
-      consequences: [
-        "Personal data on eligible past-event registrations is permanently redacted",
-        "Eligible user accounts past their retention window are permanently redacted",
-        "Redacted records cannot be recovered afterward",
-      ],
-      confirmLabel: "Run retention redaction",
-      typedConfirmation: "REDACT",
-    });
-    if (!confirmed) return;
-    await run("retention", async () => {
-      const result = await postJson("/api/v1/retention/runs", { mode: "execute" }, retentionRunResponseSchema);
-      return `Redacted ${result.redactedRegistrations} registration(s) and ${result.redactedUsers} user(s).`;
-    });
-  }
-
-  const canRunAnything = canManageEmail || canWriteMembership || canApproveMembership || canRunRetention;
+  const canRunAnything = canManageEmail || canWriteMembership || canApproveMembership;
 
   /**
    * The commands, as data. Six near-identical button blocks differed only in
@@ -104,13 +78,6 @@ export function OperationActions({
       variant: "secondary",
       visible: canManageEmail,
       activate: () => void run("reminders", () => reminders("execute")),
-    },
-    {
-      key: "retention",
-      label: "Run retention redaction",
-      variant: "danger-quiet",
-      visible: canRunRetention && canAnonymizeUsers,
-      activate: () => void runRetention(),
     },
   ];
 

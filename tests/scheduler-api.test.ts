@@ -174,8 +174,8 @@ describe("scheduler API", () => {
   });
 
   it("refuses a run to a caller holding scheduler:manage but not the job's own grants", async () => {
-    // The escalation this surface must not permit: retention redacts user data,
-    // so triggering it through the scheduler still requires users:anonymize.
+    // The escalation this surface must not permit: a job runs only for a caller
+    // who holds the grants of the domain it acts in.
     const token = await staffWith(["schedulerOperator"]);
     for (const job of ["retention", "recording_acquisitions", "standing_event_speakers", "sponsor_logo_publication"]) {
       const response = await call(token, `/api/v1/scheduler/jobs/${job}/runs`, {

@@ -20,18 +20,6 @@ export function boundedNextRunAt(earliestDue: string | null, intervalSeconds: nu
   return candidate < floor ? candidate : floor;
 }
 
-/** Earliest instant at which any retention policy's window elapses. */
-export async function earliestRetentionDue(db: DatabaseLike): Promise<string | null> {
-  const row = await first<{ due_at: string | null }>(
-    db,
-    `SELECT MIN(strftime('%Y-%m-%dT%H:%M:%fZ', e.ends_at, '+' || rp.user_retention_days || ' days')) AS due_at
-       FROM retention_policies rp
-       JOIN events e ON e.id = rp.event_id
-      WHERE e.ends_at IS NOT NULL`,
-  );
-  return row?.due_at ?? null;
-}
-
 /** Earliest instant at which an active sponsorship needs a renewal action. */
 export async function earliestSponsorshipRenewalDue(db: DatabaseLike): Promise<string | null> {
   const row = await first<{ due_at: string | null }>(

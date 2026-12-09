@@ -191,7 +191,7 @@ describe("OpenAPI schema generation", () => {
     expect(spec.paths["/api/v1/email/outbox/process"].post).toBeDefined();
     expect(spec.paths["/api/v1/email/outbox/reset-failed"].post).toBeDefined();
     expect(spec.paths["/api/v1/retention/due"].get).toBeDefined();
-    expect(spec.paths["/api/v1/retention/runs"].post).toBeDefined();
+    expect(spec.paths["/api/v1/retention/runs"]).toBeUndefined();
     expect(spec.paths["/api/v1/email/reminders/runs"].post).toBeDefined();
     expect(spec.paths["/api/v1/membership/workflows/versions"].post).toBeDefined();
     // The operations bucket is retired; each surface now lives in its own domain.
@@ -205,9 +205,6 @@ describe("OpenAPI schema generation", () => {
     });
     expect(spec.paths["/api/v1/email/reminders/runs"].post[AUTH_EXTENSION]).toMatchObject({
       scopes: ["email:manage"],
-    });
-    expect(spec.paths["/api/v1/retention/runs"].post[AUTH_EXTENSION]).toMatchObject({
-      scopes: ["retention:run"],
     });
     expect(spec.paths["/api/v1/admin/donations"]).toBeUndefined();
     expect(spec.paths["/api/v1/admin/donations/{id}"]).toBeUndefined();
