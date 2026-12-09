@@ -119,6 +119,13 @@ function addAnswerConditionIssues(value: { fields?: FormFieldInput[] }, context:
   fields.forEach((field, index) => {
     const offeredHere = formFieldConditionValues(field);
     const ways = Object.values(field.validation?.attendanceAnswers ?? {});
+    // Results split responses by one answer each, so the question takes exactly one.
+    if (field.validation?.attendanceAnswers && field.fieldType !== "select")
+      context.addIssue({
+        code: "custom",
+        path: ["fields", index, "validation", "attendanceAnswers"],
+        message: "Ask how people attended with a question that takes one answer",
+      });
     if (ways.some((answer) => answer !== undefined && !offeredHere.includes(answer)))
       context.addIssue({
         code: "custom",

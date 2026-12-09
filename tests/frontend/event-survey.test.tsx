@@ -3,9 +3,9 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eventSurveyStarter } from "../../assets/shared/event-survey-starter";
 import { eventEmailCampaignPreviewInputSchema } from "../../assets/shared/schemas/event-email-campaigns";
-import type { EventSurveyResponse } from "../../assets/shared/schemas/event-surveys";
+import { eventSurveyAnswersSchema, type EventSurveyResponse } from "../../assets/shared/schemas/event-surveys";
 import { formFieldOptionsSchema } from "../../assets/shared/schemas/form-field-rules";
-import type { FormFieldDefinition } from "../../assets/shared/schemas/forms";
+import { formDefinitionCreateSchema, type FormFieldDefinition } from "../../assets/shared/schemas/forms";
 import { EventEmailCampaign } from "../../assets/ts/components/events/EventEmailCampaign";
 import { fieldDraftToInput, fieldToDraft } from "../../assets/ts/components/forms/form-field-draft";
 import { FormDefinitionEditor } from "../../assets/ts/components/forms/FormDefinitionEditor";
@@ -64,7 +64,7 @@ function stubSurvey(read: () => Response, save: () => Response = () => json({ su
     "fetch",
     vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
       if (init.method !== "PUT") return read();
-      saved.push(JSON.parse(String(init.body)));
+      saved.push(eventSurveyAnswersSchema.parse(JSON.parse(String(init.body))));
       return save();
     }),
   );
@@ -145,11 +145,52 @@ describe("the survey a personal link opens", () => {
     expect(saved).toEqual([{ answers: { recommend: 8, topics: ["Migration"] } }]);
   });
 
+  it("sends a web address as it was typed, so the server's length rule reads the same text", async () => {
+    const site: FormFieldDefinition = {
+      ...fields[0],
+      key: "site",
+      label: "Your site",
+      fieldType: "url",
+      required: true,
+      options: null,
+      validation: { maxLength: 15 },
+    };
+    const typed = { ...survey, survey: { ...survey.survey, fields: [site] }, answers: { site: "example.com" } };
+    const { page, saved } = await open(() => json(typed));
+    await clickButton(page, "Send answers");
+    await settle();
+    expect(saved).toEqual([{ answers: { site: "example.com" } }]);
+  });
+
   it("takes no answers once closed", async () => {
     const { page } = await open(() => json({ ...survey, window: { ...survey.window, state: "closed" } }));
     expect(page.textContent).toContain("This survey is closed");
     expect(page.querySelector("form")).toBeNull();
   });
+});
+
+it("asks each registration topic once, even when two choices share a label", () => {
+  const twice = eventSurveyStarter({
+    slug: "conference",
+    name: "Conference",
+    topics: ["Migration", "Migration ", "HSMs"],
+    topicsField: "interests",
+  });
+  const parsed = formDefinitionCreateSchema.parse(twice);
+  expect(parsed.fields?.find((field) => field.key === "topics")?.options?.map((option) => option.value)).toEqual([
+    "Migration",
+    "HSMs",
+  ]);
+});
+
+it("splits results by a question that takes one answer only", () => {
+  const several = {
+    ...starter,
+    fields: starter.fields?.map((field) =>
+      field.key === "attended" ? { ...field, fieldType: "multi_select" as const } : field,
+    ),
+  };
+  expect(formDefinitionCreateSchema.safeParse(several).success).toBe(false);
 });
 
 it("keeps every rule of the standard questions when an organizer edits them", () => {
@@ -224,6 +265,26 @@ describe("results without names", () => {
     expect(row("Sessions")?.textContent).toContain("4");
     expect(row("Panels")?.textContent).not.toContain("0%");
     expect(row("Panels")?.textContent).toContain("—");
+  });
+
+  it("draws no empty chart for a question left alone in its block", () => {
+    const alone = fields.filter((field) => field.key === "recommend" || field.key === "rate_sessions");
+    const page = mount(
+      <FormResultsWithoutNames
+        fields={alone}
+        results={{
+          total: 9,
+          stats: [
+            score("recommend", "9", 9),
+            { fieldKey: "rate_sessions", totalAnswers: 9, uniqueAnswers: 0, entries: [] },
+          ],
+          withoutNames: { minimum: 5, published: true, groups: [] },
+        }}
+        endpoint="/responses"
+      />,
+    );
+    const sessions = alone.find((field) => field.key === "rate_sessions")!;
+    expect(page.textContent).not.toContain(sessions.label);
   });
 });
 

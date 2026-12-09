@@ -71,6 +71,8 @@ export const formsListQuerySchema = listQuerySchema(FORMS_SORT_COLUMNS, { limit:
 export type FormsListQuery = z.infer<typeof formsListQuerySchema>;
 export const eventFormsListQuerySchema = formsListQuerySchema.extend({
   linkedOnly: booleanQueryFlagSchema.optional(),
+  /** Only the event's own forms, which its organizers manage in full; not forms placed on it from elsewhere. */
+  ownedOnly: booleanQueryFlagSchema.optional(),
 });
 export type EventFormsListQuery = z.infer<typeof eventFormsListQuerySchema>;
 

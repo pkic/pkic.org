@@ -50,6 +50,8 @@ export function eventSurveyStarter(event: {
   topics: readonly string[];
   topicsField: string;
 }): FormDefinitionCreateInput {
+  // Two registration choices may share a label; a survey choice is its label, so each is asked once.
+  const topics = [...new Set(event.topics.map((topic) => topic.trim()).filter(Boolean))];
   const questions: Question[] = [
     {
       key: "recommend",
@@ -82,13 +84,13 @@ export function eventSurveyStarter(event: {
       choices: ["Less", "Same", "More"],
       rules: { uiWidget: "segments", block: "What would you like next year?" },
     })),
-    ...(event.topics.length
+    ...(topics.length
       ? [
           {
             key: "topics",
             label: "Which topics should get more attention?",
             fieldType: "multi_select" as const,
-            choices: event.topics,
+            choices: topics,
             rules: {
               uiWidget: "chips" as const,
               maxItems: 5,

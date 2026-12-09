@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { eventSurveyStarter } from "../../../../../shared/event-survey-starter";
 import { eventClock } from "../../../../../shared/event-clock";
+import { statusLabel } from "../../../../../shared/status-display";
 import { eventFormWindowReadResponseSchema } from "../../../../../shared/schemas/event-surveys";
 import { formFieldOptionsSchema, parseFormFieldOptions } from "../../../../../shared/schemas/form-field-rules";
 import {
@@ -25,8 +26,14 @@ import { BreadcrumbBranch } from "../../../../ui/BreadcrumbScope";
 import { ButtonLink } from "../../../../ui/Button";
 import { EmptyState } from "../../../../ui/EmptyState";
 import { Panel, PanelBody, PanelHeader } from "../../../../ui/Panel";
+import { useHashQueryParam } from "../../../../hooks/useHashQueryParam";
+import { FilterSelect } from "../../../../components/FilterSelect";
+import { Toolbar } from "../../../../ui/Toolbar";
 import { usePortalHashLocation } from "../../hash-location";
 import { toast } from "../../ui";
+
+/** How many earlier surveys the picker offers; an event has a handful at most. */
+const SURVEY_HISTORY_LIMIT = 50;
 
 /** The registration question whose choices the survey asks about again. */
 const TOPICS_FIELD = "interests";
@@ -145,6 +152,8 @@ function Survey({
   const { placement } = data;
   return (
     <FormManagementDetail
+      // Saved opening times can publish the results, so the statistics are read again.
+      key={placement.updatedAt}
       formKey={formKey}
       canWrite
       showBack={false}
@@ -199,18 +208,42 @@ export function GroupEventSurvey({
   invitePath: string;
   creating: boolean;
 }) {
-  const list = `/api/v1/events/${encodeURIComponent(event.slug)}/forms?purpose=survey&linkedOnly=true&sort=-updatedAt&limit=25`;
-  const { data, error, reload } = useData(() => getJson(list, formsListResponseSchema), [list, creating]);
+  // The event's own surveys only: their opening times are the event's to manage.
+  const list = `/api/v1/events/${encodeURIComponent(event.slug)}/forms?purpose=survey&ownedOnly=true`;
+  const [chosen, choose] = useHashQueryParam("survey", "");
+  const { data, error, reload } = useData(
+    () =>
+      Promise.all([
+        getJson(`${list}&status=active&sort=-updatedAt&limit=1`, formsListResponseSchema),
+        getJson(`${list}&sort=-updatedAt&limit=${SURVEY_HISTORY_LIMIT}`, formsListResponseSchema),
+      ]),
+    [list, creating],
+  );
   if (error) return <ErrorAlert error={error} />;
   if (!data) return <Spinner label="Loading the survey…" />;
-  if (creating)
-    return <NewSurvey event={event} surveyPath={surveyPath} takenKeys={data.forms.map((form) => form.key)} />;
-  // One that is no longer asked still has its results.
-  const survey = data.forms.find((form) => form.status === "active") ?? data.forms[0];
+  const [active, history] = data.map((page) => page.forms);
+  if (creating) return <NewSurvey event={event} surveyPath={surveyPath} takenKeys={history.map((form) => form.key)} />;
+  // The one asked now opens first; an earlier one still has its results.
+  const surveys = [...active, ...history.filter((form) => form.key !== active[0]?.key)];
+  const survey = surveys.find((form) => form.key === chosen) ?? surveys[0];
   if (survey)
     return (
       <>
         <BreadcrumbBranch items={[{ label: "Attendee survey" }]} />
+        {surveys.length > 1 ? (
+          <Toolbar label="Surveys" class="pk-toolbar--single-row">
+            <FilterSelect
+              label="Survey"
+              value={survey.key}
+              options={surveys.map((form) => ({
+                value: form.key,
+                label:
+                  form.status === "active" ? form.title : `${form.title} (${statusLabel(form.status).toLowerCase()})`,
+              }))}
+              onChange={choose}
+            />
+          </Toolbar>
+        ) : null}
         <Survey
           key={survey.key}
           event={event}

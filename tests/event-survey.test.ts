@@ -12,8 +12,11 @@ import { materializeQueuedCapabilityLinks } from "../functions/_lib/auth/capabil
 import { signCapabilityToken } from "../functions/_lib/auth/capability-token";
 import { readEventSurvey, saveEventSurveyAnswers } from "../functions/_lib/services/event-surveys/respond";
 import { surveyLinkResource } from "../functions/_lib/services/event-surveys/link";
+import { dispatchEventEmailCampaignPage } from "../functions/_lib/services/event-email-campaign/dispatch";
 import { disclosableParts } from "../functions/_lib/services/form-submissions/results-without-names";
 import { updateManagedFormPlacement } from "../functions/_lib/services/forms";
+import { prepareFieldReconciliation } from "../functions/_lib/services/forms/field-reconciliation";
+import { isStateGuardFailure } from "../functions/_lib/db/authorization-guard";
 import { ADMINISTRATOR_FIXTURE_USER_SQL } from "./helpers/administrator";
 import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
@@ -197,6 +200,24 @@ describe("event survey", () => {
     expect((await callApi(env, `/api/v1/registrations/access/${manage}/survey`, {})).status).toBe(404);
     const tampered = `${person.token.slice(0, -4)}AAAA`;
     expect((await callApi(env, `/api/v1/registrations/access/${tampered}/survey`, {})).status).toBe(404);
+    // "Expired" is said only of a real link, so a made-up one learns nothing about the registration.
+    const expired = (linkSecret: string) =>
+      signCapabilityToken({
+        signingSecret: SECRET,
+        linkSecret,
+        purpose: "registration_survey",
+        resourceId: surveyLinkResource(person.id, placementId),
+        ttlSeconds: 60,
+        nowSeconds: 1_000_000,
+      });
+    for (const [linkSecret, status] of [
+      ["secret-limits", 410],
+      ["guessed", 404],
+    ] as const)
+      expect((await callApi(env, `/api/v1/registrations/access/${await expired(linkSecret)}/survey`, {})).status).toBe(
+        status,
+      );
+    expect((await callApi(env, person.path, {})).headers.get("cache-control")).toContain("no-store");
     await env.DB.prepare("UPDATE registrations SET status = 'cancelled' WHERE id = ?").bind(person.id).run();
     expect((await callApi(env, person.path, {})).status).toBe(404);
   });
@@ -230,8 +251,8 @@ describe("event survey", () => {
     const result = await stats();
     const of = (key: string) => result.stats.find((stat) => stat.fieldKey === key);
     expect(of("recommend")).toMatchObject({ totalAnswers: 5, entries: [{ label: "9", count: 5 }] });
-    // One rating of the venue would be that person's answer.
-    expect(of("rate_venue")).toMatchObject({ totalAnswers: 1, entries: [] });
+    // One rating of the venue would be that person's answer; even that one person answered is left out.
+    expect(of("rate_venue")).toBeUndefined();
     // Comments are read in their own list, never in the totals.
     expect(of("keep_or_change")).toMatchObject({ totalAnswers: 5, entries: [] });
     expect(formCommentsResponseSchema.parse(await (await adminApi(comments)).json()).comments[0]).toEqual({
@@ -251,6 +272,30 @@ describe("event survey", () => {
     expect(csv).toContain("What should we keep,");
     expect(csv).toContain("A last one,1");
     expect(csv).not.toContain("Venue");
+  });
+
+  it("lists a question's comments only once enough people wrote one", async () => {
+    const comments = `${FORM}/submissions/comments?field=announcement`;
+    for (const name of ["a", "b", "c", "d", "e", "f"]) await answer(name, {});
+    await answer("g", { announcement: "Only mine" });
+    await setClosing(PAST);
+    expect((await stats()).stats.find((stat) => stat.fieldKey === "announcement")).toBeUndefined();
+    expect(formCommentsResponseSchema.parse(await (await adminApi(comments)).json()).comments).toEqual([]);
+    expect(await (await adminApi(`${FORM}/submissions/exports`)).text()).not.toContain("Only mine");
+  });
+
+  it("refuses opening times that end before they start, as the caller's mistake", async () => {
+    expect((await adminApi(`${FORM}/window`, "PATCH", { closesAt: "2030-01-02T00:00:00.000Z" })).status).toBe(200);
+    const refused = await adminApi(`${FORM}/window`, "PATCH", { opensAt: "2030-01-03T00:00:00.000Z" });
+    expect([refused.status, (await refused.json<{ error: { code: string } }>()).error.code]).toEqual([
+      400,
+      "VALIDATION_ERROR",
+    ]);
+  });
+
+  it("lists only the event's own surveys for its organizers", async () => {
+    const listed = await adminApi(`${EVENT}/forms?purpose=survey&ownedOnly=true`);
+    expect((await listed.json<{ forms: Array<{ key: string }> }>()).forms.map((form) => form.key)).toEqual([FORM_KEY]);
   });
 
   it("splits results by who came and who did not, whatever the smaller ways of attending", async () => {
@@ -297,6 +342,7 @@ describe("event survey", () => {
     for (const refused of [
       await setClosing(null),
       await setClosing("2999-01-01T00:00:00.000Z"),
+      await setClosing("2021-01-01T00:00:00.000Z"),
       await adminApi(FORM, "PATCH", questions),
     ])
       expect([refused.status, (await refused.json<{ error: { code: string } }>()).error.code]).toEqual([
@@ -322,6 +368,14 @@ describe("event survey", () => {
       ]);
     }
     expect((await adminApi(FORM, "PATCH", await readQuestions())).status).toBe(200);
+  });
+
+  it("checks again, as it saves, that nobody answered how they attended meanwhile", async () => {
+    const renamed = JSON.parse(JSON.stringify(await readQuestions()).replaceAll("In person", "On site"));
+    const [form] = await queryAll<{ id: string }>(env.DB, `SELECT id FROM forms WHERE key = '${FORM_KEY}'`);
+    const statements = await prepareFieldReconciliation(env.DB, form.id, renamed.fields, new Date().toISOString());
+    await answer("meanwhile", { attended: "In person" });
+    await expect(env.DB.batch(statements)).rejects.toSatisfy(isStateGuardFailure);
   });
 
   it("hides as few parts as keep a small one hidden", () => {
@@ -387,6 +441,9 @@ describe("event survey", () => {
     expect(await refused({ sendMode: "bcc_batch" })).toBe(400);
     expect(await refused({ filter: { audience: "speakers" } })).toBe(400);
     expect(await refused({ bodyContent: "No link" })).toBe(422);
+    // A link inside a condition reaches only some of the people invited.
+    expect(await refused({ bodyContent: "{{#if surveyUrl}}Please answer the survey.{{/if}}" })).toBe(422);
+    expect(await refused({ bodyContent: "{{#if firstName}}[Answer]({{surveyUrl}}){{/if}}" })).toBe(422);
     expect(await refused({ survey: { placementId: crypto.randomUUID() } })).toBe(404);
 
     const preview = eventEmailCampaignPreviewResponseSchema.parse(
@@ -408,6 +465,22 @@ describe("event survey", () => {
     expect(await readEventSurvey(env.DB, SECRET, url.searchParams.get("token") ?? "")).toMatchObject({
       answers: { attended: "Virtually" },
     });
+
+    // Invitations still waiting to go out stop once the survey has closed.
+    const [sent] = await queryAll<{ id: string }>(
+      env.DB,
+      "SELECT id FROM event_email_campaigns WHERE status = 'complete'",
+    );
+    await env.DB.prepare(
+      "UPDATE event_email_campaigns SET status = 'queued', cursor_email = '', processed_count = 0, recipient_count = 2 WHERE id = ?",
+    )
+      .bind(sent.id)
+      .run();
+    await setClosing(PAST);
+    expect(await dispatchEventEmailCampaignPage(env.DB, sent.id)).toEqual({ processed: 0, queued: 0 });
+    expect(
+      await queryAll<{ status: string }>(env.DB, `SELECT status FROM event_email_campaigns WHERE id = '${sent.id}'`),
+    ).toEqual([{ status: "complete" }]);
   });
 
   it("reads the survey in one round trip and saves it in two", async () => {
