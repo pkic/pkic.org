@@ -1,7 +1,6 @@
 [submodule "content/pkimm"]
 	path = content/wg/pkimm/model
 	url = ../pkimm
-	branch = main
 [submodule "content/pqccm"]
 	path = content/wg/pqc/pqccm
 	url = ../pqccm.git
