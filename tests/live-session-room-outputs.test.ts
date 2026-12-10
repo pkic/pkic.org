@@ -769,10 +769,16 @@ describe("live room auxiliary outputs", () => {
     const after = operator.received.length;
     await f.connect({ person: "attendee" });
     const changed = (await operator.next("aux.changed", (m) => m.output === "projector", { after })).composition;
-    // The join reads the session, with the room's screens, in its one round trip; loading the scene adds none.
+    // The room reads its session record, with the room's screens, its credits and its hosts, and decides the
+    // joiner in one more read; loading the scene adds none.
     const profile = await liveRoomD1Profile(f.room());
-    expect(profile.queries.map(({ sql }) => sql)).toEqual([expect.stringContaining("event_agenda_room_outputs")]);
-    expect(profile.roundTrips).toBe(1);
+    expect(profile.queries.map(({ sql }) => sql)).toEqual([
+      expect.stringContaining("event_agenda_room_outputs"),
+      expect.stringContaining("selected_identity"),
+      expect.stringContaining("displayRoles"),
+      expect.stringContaining("event_agenda_room_outputs"),
+    ]);
+    expect(profile.roundTrips).toBe(4);
     expect(liveCompositionInput(changed)).toEqual({
       ...liveCompositionInput(EMPTY_LIVE_STAGE),
       timerGraphics: [GRAPHIC],

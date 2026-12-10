@@ -6,17 +6,15 @@ import {
   type LiveRoomAccessScope,
 } from "./room-command-read-scope";
 import { prepareLiveLocationChatRead, type LiveLocationChatRow } from "./location-chat-read";
-import { connectedSessionClaims } from "../../auth/user-session-activity";
+import { connectedSessionClaims, connectedSessionExpiresAt } from "../../auth/user-session-activity";
 import { prepareUserSessionClaimsBatch } from "../../auth/user-session-live-data";
 import type { LiveRoomRole } from "../../../../assets/shared/live-session-policy";
 import { liveRoomOutputs } from "../../../../assets/shared/live-room-outputs";
 import { LIVE_OVERLAY_PROTOCOL_PREFIX } from "../../../../assets/shared/schemas/live-session-room";
 import { verifyLiveOverlayToken } from "../../auth/live-session-overlay-token";
 import { hasPermission } from "../../auth/permissions";
-import { resolveUserSessionContext } from "../../auth/user-session";
 import type { UserSessionResult } from "../../auth/user-session-result";
 import type { UserSessionTokenClaims } from "../../auth/user-session-token";
-import { getUserSessionToken } from "../../auth/user-session-token";
 import { batchFirst, batchRows } from "../../db/pagination";
 import { AppError } from "../../errors";
 import type { D1StatementResult, DatabaseLike, Env } from "../../types";
@@ -110,32 +108,15 @@ function attendeeOccurrences(person: LiveRoomPerson): ReadonlySet<string> {
   return new Set(Array.isArray(attended) ? attended.filter((id): id is string => typeof id === "string") : []);
 }
 
-/** The signed-in caller as an operator, a credited speaker or an attendee with access to the room's sessions. */
-export async function signedInLiveParticipant(
-  db: DatabaseLike,
-  request: Request,
-  env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
-  record: LiveRoomAccessRecord,
-): Promise<LiveRoomParticipant> {
-  if (!getUserSessionToken(request)) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
-  const { session, claims } = await resolveUserSessionContext(db, request, env);
-  return participantFromSession(db, session, claims, record);
-}
-
+/** A signed-in person as an operator, a credited speaker or an attendee with access to the room's sessions. */
 async function participantFromSession(
   db: DatabaseLike,
   session: UserSessionResult,
   claims: UserSessionTokenClaims,
   record: LiveRoomAccessRecord,
-  currentPerson?: LiveRoomPerson | null,
+  person: LiveRoomPerson | null,
 ): Promise<LiveRoomParticipant> {
   const userId = session.identity.id;
-  const person =
-    currentPerson !== undefined
-      ? currentPerson
-      : await prepareLiveRoomPeople(db, record.eventId, { occurrenceIds: record.occurrenceIds }, [
-          userId,
-        ]).first<LiveRoomPerson>();
   if (!person) throw new AppError(401, "AUTH_REQUIRED", "Sign in again to join this session.");
   // Operating the room is a staff capacity: the event team moderates it, and organizers also run the studio.
   const scope = { type: "event", id: record.eventId } as const;
@@ -177,9 +158,8 @@ async function participantFromSession(
 }
 
 /**
- * Admits one socket to a session's live room: an overlay by its signed access
- * for exactly this room, everyone else by their own signed-in session as an
- * operator, a credited speaker, or a registered attendee with access to it.
+ * Admits a browser source's socket to a session's live room by its signed access for exactly this room.
+ * A signed-in person is not admitted here: the room decides them in its own access read.
  */
 export async function admitLiveRoomParticipant(
   db: DatabaseLike,
@@ -187,42 +167,40 @@ export async function admitLiveRoomParticipant(
   request: Request,
   params: { eventSlug: string; occurrenceId: string; output?: LiveOverlayView },
 ): Promise<LiveRoomAdmission> {
+  const overlayToken = offeredOverlayToken(request);
+  if (overlayToken === null) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
   const event = await getEventBySlug(db, params.eventSlug);
   const record = await readLiveRoomSession(db, event.id, params.occurrenceId, { people: true });
-  const overlayToken = offeredOverlayToken(request);
-  if (overlayToken !== null) {
-    const access = await verifyLiveOverlayToken(env.INTERNAL_SIGNING_SECRET, overlayToken, {
-      eventId: event.id,
-    });
-    if (!access || !record.roomIds.includes(access.room))
-      throw new AppError(401, "LIVE_OVERLAY_ACCESS_INVALID", "This overlay link is invalid or expired.");
-    // A link to a screen the room no longer sets up shows nothing, rather than a screen no one controls.
-    if (params.output && !liveOverlayViewDrawn(record.session, params.output))
-      throw new AppError(400, "LIVE_ROOM_INVALID_OUTPUT", "This output is not one this room draws.");
-    if (!env.LIVE_SESSION_ROOMS) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live rooms are not available.");
-    const selection = await env.LIVE_SESSION_ROOMS.getByName(liveProgramName(event.id, access.room)).readProgram(
-      event.id,
-      access.room,
+  const access = await verifyLiveOverlayToken(env.INTERNAL_SIGNING_SECRET, overlayToken, {
+    eventId: event.id,
+  });
+  if (!access || !record.roomIds.includes(access.room))
+    throw new AppError(401, "LIVE_OVERLAY_ACCESS_INVALID", "This overlay link is invalid or expired.");
+  // A link to a screen the room no longer sets up shows nothing, rather than a screen no one controls.
+  if (params.output && !liveOverlayViewDrawn(record.session, params.output))
+    throw new AppError(400, "LIVE_ROOM_INVALID_OUTPUT", "This output is not one this room draws.");
+  if (!env.LIVE_SESSION_ROOMS) throw new AppError(503, "LIVE_ROOMS_UNAVAILABLE", "Live rooms are not available.");
+  const selection = await env.LIVE_SESSION_ROOMS.getByName(liveProgramName(event.id, access.room)).readProgram(
+    event.id,
+    access.room,
+  );
+  if (selection.occurrenceId !== params.occurrenceId)
+    throw new AppError(
+      409,
+      "LIVE_PROGRAM_SELECTION_CHANGED",
+      "This is no longer the active session in this physical room.",
     );
-    if (selection.occurrenceId !== params.occurrenceId)
-      throw new AppError(
-        409,
-        "LIVE_PROGRAM_SELECTION_CHANGED",
-        "This is no longer the active session in this physical room.",
-      );
-    return {
-      ...record,
-      participant: {
-        role: "overlay",
-        userId: null,
-        name: null,
-        overlayRoomId: access.room,
-        overlayExpiresAt: access.exp,
-        ...(params.output ? { overlayOutput: params.output } : {}),
-      },
-    };
-  }
-  return { ...record, participant: await signedInLiveParticipant(db, request, env, sessionAccess(record)) };
+  return {
+    ...record,
+    participant: {
+      role: "overlay",
+      userId: null,
+      name: null,
+      overlayRoomId: access.room,
+      overlayExpiresAt: access.exp,
+      ...(params.output ? { overlayOutput: params.output } : {}),
+    },
+  };
 }
 
 /** Single commands use the same bounded live policy and read batch as broadcast revalidation. */
@@ -237,18 +215,23 @@ export async function revalidateLiveRoomParticipant(
   return current.participant;
 }
 
-/** Prepare one bounded recipient chunk for composition with a command's other live reads. */
+/**
+ * Prepare one bounded recipient chunk for composition with a command's other live reads. People who are
+ * `joining` are checked with the sign-in as they presented it, inactivity limits included: staying connected
+ * counts as activity only for a socket that was admitted.
+ */
 export function prepareLiveRoomParticipants(
   db: DatabaseLike,
   slice: readonly LiveRoomParticipant[],
   scope: LiveRoomAccessScope,
   rooms?: Env["LIVE_SESSION_ROOMS"],
+  options: { joining?: boolean } = {},
 ) {
   const { eventId } = scope;
   // A session's overlays follow the studio's selection; a location's chat has none.
   const occurrenceId = "session" in scope ? scope.session.occurrenceId : null;
   const valid = slice.filter((p) => p.role !== "overlay" && p.sessionClaims && p.sessionClaims.sub === p.userId);
-  const claims = valid.map((p) => connectedSessionClaims(p.sessionClaims!));
+  const claims = valid.map((p) => (options.joining ? p.sessionClaims! : connectedSessionClaims(p.sessionClaims!)));
   const roomRead = prepareLiveRoomAccessRead(db, scope);
   const sessionRead = prepareUserSessionClaimsBatch(db, claims);
   const statements = [
@@ -334,12 +317,14 @@ export function prepareLiveRoomParticipants(
         try {
           results.push({
             ok: true,
-            expiresAt: Math.min(
-              participant.sessionClaims.exp * 1000,
-              Date.parse(session.session.expiresAt),
-              Date.parse(session.session.idleExpiresAt),
-              session.session.staffIdleExpiresAt ? Date.parse(session.session.staffIdleExpiresAt) : Infinity,
-            ),
+            expiresAt: options.joining
+              ? connectedSessionExpiresAt(participant.sessionClaims, session.session)
+              : Math.min(
+                  participant.sessionClaims.exp * 1000,
+                  Date.parse(session.session.expiresAt),
+                  Date.parse(session.session.idleExpiresAt),
+                  session.session.staffIdleExpiresAt ? Date.parse(session.session.staffIdleExpiresAt) : Infinity,
+                ),
             participant: await participantFromSession(
               db,
               session.session,
