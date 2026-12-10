@@ -1,4 +1,6 @@
 ---
+# The event is over: kept for links people already have, out of the event menu and search.
+robots: noindex
 title: Submit a Session Proposal
 linkTitle: Call for Proposals (CFP)
 weight: 30

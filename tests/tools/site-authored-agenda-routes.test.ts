@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { agendaTransferDigest } from "../../assets/shared/event-agenda-transfer";
 import {
+  publicationAgendaDayPage,
+  publicationAgendaPage,
   publicationAuthoredAgendaRoutes,
   publicAgendaChildRoutes,
 } from "../../assets/shared/publication-agenda-routes";
@@ -125,6 +127,13 @@ describe("source-owned original agenda publication paths", () => {
     expect(collectSessionRedirects(snapshot, [eventPage, "events/2023/original/agenda/index.html"])).toEqual([
       { from: agenda.publicAgendaPath, to: `${route}agenda/`, status: 301 },
     ]);
+  });
+  it("links an event whose agenda has its own page there, and otherwise the authored event page", () => {
+    const own = { ...agenda, publicAgendaPath: `${route}agenda/` };
+    const withOwnPage = { eventAgendas: { [agenda.eventSlug]: own }, authoredAgendaRoutes: [owner] };
+    expect(publicationAgendaPage(withOwnPage, own)).toBe(`${route}agenda/`);
+    expect(publicationAgendaDayPage(withOwnPage, own, "2023-04-01")).toBe(`${route}agenda/2023-04-01/`);
+    expect(publicationAgendaPage(publication(), agenda)).toBe(route);
   });
   it("refuses competing source owners and another canonical event root", () => {
     const snapshot = publication();

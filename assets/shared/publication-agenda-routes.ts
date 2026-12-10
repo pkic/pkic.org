@@ -36,14 +36,15 @@ export function publicationAuthoredAgendaRoutes(publication: AgendaRoutePublicat
 
 /**
  * An authored event page that embeds its agenda stays the public agenda page, as in
- * production; the generated standalone page is only for events without one.
+ * production; the generated standalone page is only for events without one. An event whose agenda has its
+ * own page below the authored event page shows the agenda there, not on the event's overview.
  */
 export function publicationAgendaPage(publication: AgendaRoutePublication, agenda: AgendaSnapshot) {
-  return (
-    publicationAuthoredAgendaRoutes(publication).find((owner) => owner.eventSlug === agenda.eventSlug)?.route ??
-    agenda.publicAgendaPath ??
-    `/events/${encodeURIComponent(agenda.eventSlug)}/agenda/`
-  );
+  const owner = publicationAuthoredAgendaRoutes(publication).find(
+    (route) => route.eventSlug === agenda.eventSlug,
+  )?.route;
+  if (owner && agenda.publicAgendaPath === `${owner}agenda/`) return agenda.publicAgendaPath;
+  return owner ?? agenda.publicAgendaPath ?? `/events/${encodeURIComponent(agenda.eventSlug)}/agenda/`;
 }
 
 /** Exact agenda child pages; unknown days and arbitrary descendants are never publication routes. */

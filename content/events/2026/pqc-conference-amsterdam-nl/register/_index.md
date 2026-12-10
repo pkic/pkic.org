@@ -1,4 +1,6 @@
 ---
+# The event is over: kept for links people already have, out of the event menu and search.
+robots: noindex
 title: Register for the Post-Quantum Cryptography Conference 2026 in Amsterdam, Netherlands
 linkTitle: Register
 weight: 20
