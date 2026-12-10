@@ -296,7 +296,7 @@ export async function runConfirmationReminders(
           timeToExpire: formatPendingConfirmationTimeLeft(deadlineAt),
           reminderCount: String(reminderNumber),
           maxReminders: String(maxPendingConfirmationReminders),
-          __subjectOverride: subject,
+          __resolvedSubject: subject,
         },
       };
     });

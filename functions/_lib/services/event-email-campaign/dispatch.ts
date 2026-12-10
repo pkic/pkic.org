@@ -71,6 +71,23 @@ export async function dispatchEventEmailCampaignPage(
   const completed = emails.length < limit || campaign.processed_count + emails.length >= campaign.recipient_count;
   const results = await db.batch([
     ...page.statements,
+    ...(input.filter.audience === "attendee_invitations" && page.queuedRecipients > 0
+      ? [
+          db
+            .prepare(
+              `UPDATE invites SET last_communication_at = ?, transition_revision = transition_revision + 1
+               WHERE event_id = ? AND invite_type = 'attendee' AND status = 'sent'
+                 AND lower(trim(invitee_email)) IN (SELECT value FROM json_each(?))
+                 AND EXISTS (${condition.sql})`,
+            )
+            .bind(
+              nowIso(),
+              event.id,
+              JSON.stringify(recipients.map((recipient) => recipient.email)),
+              ...condition.bindings,
+            ),
+        ]
+      : []),
     ...(actorId
       ? [
           prepareAuditLogWhen(db, {

@@ -146,7 +146,7 @@ export async function runPresentationReminders(
             isOverdue: daysToDeadline !== null && daysToDeadline < 0,
             reminderCount: String(reminderNumber),
             daysUntilDeadline: daysToDeadline !== null ? String(daysToDeadline) : "",
-            __subjectOverride: subject,
+            __resolvedSubject: subject,
           },
         };
       }),

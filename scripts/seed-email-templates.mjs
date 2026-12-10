@@ -726,11 +726,11 @@ Is this a mistake, and do you still want to come in person? [Update your registr
   // ─────────────────────────────────────────────────────────────────────────
   {
     key: "attendee_invite",
-    subjectTemplate: `{{#if isReminder}}{{#if lte daysUntilExpiry "2"}}Last chance to join peers at {{eventName}}{{else}}Still considering {{eventName}}?{{/if}}{{else}}You're invited to {{eventName}}{{/if}}`,
+    subjectTemplate: `{{#if isReminder}}{{#if lte daysUntilExpiry "2"}}Your invitation to {{eventName}} closes soon{{else}}{{#if eq reminderCount "1"}}Your invitation to {{eventName}} is still open{{else}}{{#if eq reminderCount "4"}}How will you attend {{eventName}}?{{else}}{{#if eq reminderCount "8"}}Make your plans for {{eventName}}{{else}}Join us at {{eventName}}{{/if}}{{/if}}{{/if}}{{/if}}{{else}}You're invited to {{eventName}}{{/if}}`,
     content: `{{> greeting}}
 
 {{#if isReminder}}
-<div class="notice notice-warning">A quick follow-up on your personal invitation to <strong>{{eventName}}</strong>.{{#if daysUntilExpiry}}{{#if lte daysUntilExpiry "2"}} Your invitation expires in {{daysUntilExpiry}} day(s).{{else}} We'd love to have you in the room for this one.{{/if}}{{/if}}</div>
+<div class="notice notice-warning">{{#if lte daysUntilExpiry "2"}}Your invitation to <strong>{{eventName}}</strong> closes soon.{{else}}{{#if eq reminderCount "1"}}Your invitation to <strong>{{eventName}}</strong> is still open.{{else}}{{#if eq reminderCount "4"}}Still deciding how to attend <strong>{{eventName}}</strong>? You can register for in-person or online attendance.{{else}}{{#if eq reminderCount "8"}}If <strong>{{eventName}}</strong> is in your plans, now is a good time to register.{{else}}There's still time to join <strong>{{eventName}}</strong> in person or online.{{/if}}{{/if}}{{/if}}{{/if}}</div>
 {{/if}}
 
 {{#if inviterName}}You have been personally invited by **{{inviterName}}** to attend **{{eventName}}**, an event organized by the [PKI Consortium]({{brandBaseUrl}}).{{else}}You have been personally invited to attend **{{eventName}}**, an event organized by the [PKI Consortium]({{brandBaseUrl}}).{{/if}}

@@ -35,6 +35,7 @@ function mergeEventSettings(
   assignNullable("promotionDesign", input.promotionDesign);
   assignNullable("virtualUrl", input.virtualUrl);
   assignNullable("attendance", input.attendance);
+  assignNullable("invitationReminders", input.invitationReminders);
   if (input.invitationMessage !== undefined) {
     const message = input.invitationMessage;
     assignNullable("invitationMessage", message && (message.headline || message.message) ? message : null);

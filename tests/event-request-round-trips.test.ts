@@ -154,7 +154,7 @@ describe("one D1 round trip includes JWT context and event data", () => {
             : await createAdminSession(env.DB, f.userId, crypto.randomUUID());
       const profile = profileD1Flow(env.DB);
       const response = await callApi(
-        { ...env, DB: profile.db },
+        { ...env, DB: profile.db, REMINDER_INTERVAL_DAYS: "21", MAX_INVITE_REMINDERS: "8" },
         path,
         { headers: token ? { authorization: `Bearer ${token}` } : {} },
         strict,
@@ -164,6 +164,11 @@ describe("one D1 round trip includes JWT context and event data", () => {
       if (capacity === "attendee") expect(event.participation?.promotion).toMatchObject({ sharePath: "/r/ownshare" });
       else expect(event.participation?.promotion ?? null).toBeNull();
       expect("capabilities" in event).toBe(capacity === "management");
+      if ("capabilities" in event) {
+        expect(event.inheritedInvitationReminders).toEqual({ intervalDays: 21, maxReminders: 8 });
+      } else {
+        expect(event).not.toHaveProperty("inheritedInvitationReminders");
+      }
       if (capacity !== "management") expect(JSON.stringify(event)).not.toMatch(/never-audience|private.test/);
       expect(profile.summary().roundTrips).toBe(1);
       expect(profile.summary().queries.every((query) => query.operation === "batch")).toBe(true);

@@ -6,6 +6,7 @@ import { readEventDetailPage } from "../../../../_lib/services/events/detail-pag
 import { readGroupEventSettingsPage } from "../../../../_lib/services/events/group-settings-detail";
 import { json } from "../../../../_lib/http";
 import { openApiRoute } from "../../../../_lib/openapi/route";
+import { getConfig } from "../../../../_lib/config";
 
 export const EventDetailGet = openApiRoute(eventDetailRouteSchema, async (c: AdminContext, data) => {
   const db = requestDb(c);
@@ -13,5 +14,19 @@ export const EventDetailGet = openApiRoute(eventDetailRouteSchema, async (c: Adm
   const event = data.query.groupId
     ? await readGroupEventSettingsPage(db, auth, data.query.groupId, data.params.eventSlug)
     : await readEventDetailPage(db, data.params.eventSlug, auth);
+  if ("capabilities" in event) {
+    const config = getConfig(c.env, c.req.raw);
+    return json(
+      eventDetailResponseSchema.parse({
+        event: {
+          ...event,
+          inheritedInvitationReminders: {
+            intervalDays: config.reminderIntervalDays,
+            maxReminders: config.maxInviteReminders,
+          },
+        },
+      }),
+    );
+  }
   return json(eventDetailResponseSchema.parse({ event }));
 });

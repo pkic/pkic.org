@@ -84,7 +84,7 @@ export function prepareIdentityNotification(
       subject: subjects[input.action],
       messageType: "transactional",
       data: {
-        __subjectOverride: subjects[input.action],
+        __resolvedSubject: subjects[input.action],
         recipientName: input.context.recipient_name || input.context.email,
         organizationName: input.context.organization_name,
         changeMessage: messages[input.action],
@@ -113,7 +113,7 @@ export function prepareIdentityActivationNotification(
     {
       sql: `SELECT person.id AS recipient_user_id,person.email AS recipient_email,
       replace(?,'{{organizationName}}',organization.name) AS subject,
-      json_object('__subjectOverride',replace(?,'{{organizationName}}',organization.name),
+      json_object('__resolvedSubject',replace(?,'{{organizationName}}',organization.name),
         'recipientName',COALESCE(NULLIF(trim(COALESCE(person.first_name,'') || ' ' || COALESCE(person.last_name,'')),''),person.email),
         'organizationName',organization.name,
         'changeMessage',replace(?,'{{organizationName}}',organization.name)) AS payload_json
