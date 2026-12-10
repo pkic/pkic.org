@@ -20,6 +20,8 @@ const PARTICIPATING_COMMANDS = new Set<LiveRoomClientMessage["type"]>([
   "question.answer.vote",
   "reaction.send",
   "poll.vote",
+  "rating.give",
+  "rating.feedback",
 ]);
 
 export function liveCommandParticipates(type: LiveRoomClientMessage["type"]): boolean {

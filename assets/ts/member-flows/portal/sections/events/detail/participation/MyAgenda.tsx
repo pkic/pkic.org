@@ -16,6 +16,7 @@ import { AGENDA_CALENDAR_TITLE, AgendaCalendarSettings } from "./AgendaCalendarS
 import { SessionCheckInLink, SessionParticipation, SessionParticipationManager } from "./SessionParticipation";
 import { setSessionStar } from "./session-star";
 import { SessionQuestions } from "../../../../../../live-session/SessionQuestions";
+import { SessionRating } from "../../../../../../live-session/SessionRating";
 import { SessionReactions } from "../../../../../../live-session/SessionReactions";
 import { Spinner } from "../../../../../../components/Spinner";
 import { ErrorAlert } from "../../../../../../components/ErrorAlert";
@@ -303,6 +304,7 @@ function PersonalAgenda({
                 <>
                   <SessionReactions slug={slug} occurrenceId={id} startAt={scheduled.startAt} endAt={scheduled.endAt} />
                   <SessionQuestions slug={slug} occurrenceId={id} startAt={scheduled.startAt} endAt={scheduled.endAt} />
+                  <SessionRating slug={slug} occurrenceId={id} startAt={scheduled.startAt} endAt={scheduled.endAt} />
                 </>
               ) : null}
             </>

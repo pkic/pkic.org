@@ -21,6 +21,8 @@ export interface LiveRoomPendingCopy {
   questions: LiveQuestionRow[];
   polls: LivePollCopy[];
   reactions: Array<{ reaction: string; total: number }>;
+  /** The numbers of stars whose count moved; never who gave them. */
+  ratings: Array<{ score: number; votes: number }>;
   answers: LiveAnswerCopyRow[];
   /** What the check found for each question's current words; a null run means the new words went unchecked. */
   questionChecks: LiveQuestionCheckCopyRow[];
@@ -66,6 +68,7 @@ export function readLiveRoomPendingCopy(
     ),
     polls: copyableLivePolls(sql, copiedSeq),
     reactions: sql.rows("SELECT reaction, total FROM reaction_totals WHERE change_seq > ?", copiedSeq),
+    ratings: sql.rows("SELECT score, votes FROM session_rating_tallies WHERE change_seq > ?", copiedSeq),
     answers: sql.rows<LiveAnswerCopyRow>(
       `SELECT a.id, a.question_id, a.author_user_id, a.body, a.created_at,
          (SELECT COUNT(*) FROM question_answer_votes v WHERE v.answer_id = a.id) AS vote_count,

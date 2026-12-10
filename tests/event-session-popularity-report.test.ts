@@ -52,6 +52,14 @@ function poll(occurrenceId: string, respondents: number) {
   ).bind(crypto.randomUUID(), eventId, occurrenceId, respondents, adminId, at, at);
 }
 
+function ratings(occurrenceId: string, values: Record<number, number>) {
+  return Object.entries(values).map(([score, votes]) =>
+    env.DB.prepare(
+      "INSERT INTO event_session_rating_tallies(event_id,occurrence_id,score,vote_count,copied_at) VALUES(?,?,?,?,?)",
+    ).bind(eventId, occurrenceId, Number(score), votes, at),
+  );
+}
+
 describe("Session popularity report", () => {
   beforeEach(async () => {
     await resetDb();
@@ -93,6 +101,9 @@ describe("Session popularity report", () => {
       question(workshop, 1),
       poll(workshop, 25),
       poll(workshop, 5),
+      ...ratings(panel, { 5: 2, 4: 1 }),
+      ...ratings(workshop, { 3: 4, 5: 0 }),
+      ...ratings(silent, { 4: 0 }),
     ]);
   });
 
@@ -118,8 +129,11 @@ describe("Session popularity report", () => {
       questions: 0,
       questionVotes: 0,
       pollAnswers: 0,
+      ratings: 0,
+      averageRating: null,
     });
     expect(result.sessions[1]).toMatchObject({ reactionTotal: 44, questions: 2, questionVotes: 14, pollAnswers: 0 });
+    expect(result.sessions[1]).toMatchObject({ ratings: 3, averageRating: 4.7 });
     expect(result.sessions[2]).toMatchObject({
       reactionTotal: 0,
       chatMessages: 60,
@@ -127,6 +141,8 @@ describe("Session popularity report", () => {
       questions: 1,
       questionVotes: 1,
       pollAnswers: 30,
+      ratings: 4,
+      averageRating: 3,
     });
   });
 
@@ -136,6 +152,8 @@ describe("Session popularity report", () => {
     expect(ids(await report("?sort=-questions"))).toEqual([panel, workshop, keynote]);
     expect(ids(await report("?sort=-pollAnswers"))[0]).toBe(workshop);
     expect(ids(await report("?sort=-chatMessages"))[0]).toBe(workshop);
+    expect(ids(await report("?sort=-averageRating"))).toEqual([panel, workshop, keynote]);
+    expect(ids(await report("?sort=-ratings"))[0]).toBe(workshop);
     expect(ids(await report("?sort=startAt"))).toEqual([keynote, panel, workshop]);
     expect(ids(await report("?q=agility"))).toEqual([panel]);
     const page = await report("?limit=1&offset=1");
