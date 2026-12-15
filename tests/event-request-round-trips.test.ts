@@ -135,6 +135,23 @@ describe("one D1 round trip for event configuration endpoints", () => {
 });
 
 describe("one D1 round trip includes JWT context and event data", () => {
+  it("returns the date-aware attendee reminder schedule to managers", async () => {
+    const startsAt = new Date(Date.now() + 79 * 86_400_000).toISOString();
+    const endsAt = new Date(Date.now() + 80 * 86_400_000).toISOString();
+    await env.DB.prepare("UPDATE events SET starts_at=?,ends_at=? WHERE id=?").bind(startsAt, endsAt, f.eventId).run();
+    const response = await callApi(
+      { ...env, MAX_INVITE_REMINDERS: "8" },
+      path,
+      { headers: { authorization: `Bearer ${f.token}` } },
+      strict,
+    );
+    expect(response.status).toBe(200);
+    const event = eventDetailResponseSchema.parse(await response.json()).event;
+    expect("capabilities" in event && event.inheritedInvitationReminders).toEqual({
+      intervalDays: 10,
+      maxReminders: 8,
+    });
+  });
   it.each(["anonymous", "attendee", "management"] as const)(
     "serves %s fields in one read-only batch",
     async (capacity) => {
@@ -165,7 +182,7 @@ describe("one D1 round trip includes JWT context and event data", () => {
       else expect(event.participation?.promotion ?? null).toBeNull();
       expect("capabilities" in event).toBe(capacity === "management");
       if ("capabilities" in event) {
-        expect(event.inheritedInvitationReminders).toEqual({ intervalDays: 21, maxReminders: 8 });
+        expect(event.inheritedInvitationReminders).toEqual({ intervalDays: 28, maxReminders: 8 });
       } else {
         expect(event).not.toHaveProperty("inheritedInvitationReminders");
       }

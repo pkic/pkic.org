@@ -28,7 +28,11 @@ import {
   prepareStateGuard,
 } from "../../db/authorization-guard";
 import { affiliationOrganizationNameSql } from "../identities/affiliation-projection";
-import { DEFAULT_INVITATION_REMINDERS } from "../../../../assets/shared/event-invitation-reminders";
+import {
+  DEFAULT_ATTENDEE_INVITATION_REMINDERS,
+  MAX_ATTENDEE_INVITATION_REMINDER_INTERVAL_DAYS,
+  MIN_ATTENDEE_INVITATION_REMINDER_INTERVAL_DAYS,
+} from "../../../../assets/shared/event-invitation-reminders";
 import { AppError } from "../../errors";
 import { logError } from "../../logging";
 import { addHours } from "../../utils/time";
@@ -39,7 +43,6 @@ export async function runInviteReminders(
     appBaseUrl: string;
     limit: number;
     maxInviteReminders: number;
-    reminderIntervalDays?: number;
     cutoff: string;
     now: string;
     dryRun?: boolean;
@@ -50,7 +53,6 @@ export async function runInviteReminders(
   speakerInvites: ReminderCandidatePreview[];
 }> {
   const { appBaseUrl, limit, maxInviteReminders, cutoff, now, dryRun } = params;
-  const reminderIntervalDays = params.reminderIntervalDays ?? DEFAULT_INVITATION_REMINDERS.intervalDays;
   // Read beyond the send budget so a failed subject cannot occupy every slot on each run.
   const scanLimit = limit <= 0 ? 0 : Math.max(limit, Math.min(500, Math.max(50, limit * 2)));
 
@@ -71,8 +73,8 @@ export async function runInviteReminders(
            )
            ELSE NULL
          END AS registration_closes_at,
-         COALESCE(CASE WHEN json_valid(e.settings_json)
-           THEN json_extract(e.settings_json, '$.invitationReminders.intervalDays') END, ?) AS attendee_interval_days,
+         CASE WHEN json_valid(e.settings_json)
+           THEN json_extract(e.settings_json, '$.invitationReminders.intervalDays') END AS configured_attendee_interval_days,
          COALESCE(CASE WHEN json_valid(e.settings_json)
            THEN json_extract(e.settings_json, '$.invitationReminders.maxReminders') END, ?) AS attendee_max_reminders,
          COALESCE(i.last_communication_at, i.created_at) AS candidate_due_at
@@ -81,12 +83,26 @@ export async function runInviteReminders(
        WHERE i.status = 'sent'
          AND ${activeEffectiveInviteExpirySql(effectiveInviteExpirySql("i", "e"))}
          AND (i.reminders_paused_until IS NULL OR i.reminders_paused_until <= ?)
+     ), scheduled AS (
+       SELECT id, event_id, invitee_email, invitee_first_name, invitee_last_name,
+         invite_type, link_secret, reminder_count, transition_revision, expires_at,
+         event_name, event_slug, event_base_path, event_starts_at, event_ends_at,
+         event_settings_json, event_visibility, registration_closes_at,
+         attendee_max_reminders, candidate_due_at,
+         COALESCE(configured_attendee_interval_days,
+         CASE WHEN event_starts_at IS NULL OR strftime('%s', event_starts_at) IS NULL
+                    OR attendee_max_reminders <= reminder_count THEN ?
+              ELSE MIN(?, MAX(?,
+                (MAX(0, CAST(strftime('%s', event_starts_at) AS INTEGER) - CAST(strftime('%s', ?) AS INTEGER))
+                   + (attendee_max_reminders - reminder_count) * 86400 - 1)
+                   / ((attendee_max_reminders - reminder_count) * 86400))) END
+       ) AS attendee_interval_days FROM candidates
      )
      SELECT
        id, event_id, invitee_email, invitee_first_name, invitee_last_name,
        invite_type, link_secret, reminder_count, transition_revision, expires_at, event_name, event_slug,
        event_base_path, event_starts_at, event_ends_at, event_settings_json, event_visibility
-     FROM candidates
+     FROM scheduled
      WHERE ((invite_type = 'attendee' AND reminder_count < attendee_max_reminders
        AND candidate_due_at <= strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || attendee_interval_days || ' days'))
        OR (invite_type <> 'attendee' AND reminder_count < ? AND candidate_due_at <= ?))
@@ -100,7 +116,21 @@ export async function runInviteReminders(
        ))
      ORDER BY candidate_due_at ASC, id ASC
      LIMIT ?`,
-    [reminderIntervalDays, maxInviteReminders, now, now, now, maxInviteReminders, cutoff, now, now, scanLimit],
+    [
+      maxInviteReminders,
+      now,
+      now,
+      DEFAULT_ATTENDEE_INVITATION_REMINDERS.intervalDays,
+      MAX_ATTENDEE_INVITATION_REMINDER_INTERVAL_DAYS,
+      MIN_ATTENDEE_INVITATION_REMINDER_INTERVAL_DAYS,
+      now,
+      now,
+      maxInviteReminders,
+      cutoff,
+      now,
+      now,
+      scanLimit,
+    ],
   );
 
   const attendeeResolutions = dueInvites.some((invite) => invite.invite_type === "attendee")

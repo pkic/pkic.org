@@ -5,6 +5,8 @@ import { requestDb, type AdminContext } from "../../../../_lib/db/context";
 import { json } from "../../../../_lib/http";
 import { openApiRoute } from "../../../../_lib/openapi/route";
 import { updateDirectEventSettingsFromRequest } from "../../../../_lib/services/events/settings-update";
+import { nowIso } from "../../../../_lib/utils/time";
+import { attendeeInvitationReminderIntervalDays } from "../../../../../assets/shared/event-invitation-reminders";
 
 export const EventSettingsPatch = openApiRoute(eventSettingsPatchRouteSchema, async (c: AdminContext, data) => {
   const event = await updateDirectEventSettingsFromRequest(requestDb(c), {
@@ -21,7 +23,7 @@ export const EventSettingsPatch = openApiRoute(eventSettingsPatchRouteSchema, as
       event: {
         ...event,
         inheritedInvitationReminders: {
-          intervalDays: config.reminderIntervalDays,
+          intervalDays: attendeeInvitationReminderIntervalDays(event.startsAt, nowIso(), config.maxInviteReminders),
           maxReminders: config.maxInviteReminders,
         },
       },

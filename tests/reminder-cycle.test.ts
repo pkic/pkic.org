@@ -22,6 +22,7 @@ import { runInviteReminders } from "../functions/_lib/services/reminders/invite-
 import type { Env } from "../functions/_lib/types";
 import { renderEmail, renderSubject } from "../functions/_lib/email/render";
 import { activateTemplateVersion, createTemplateVersion } from "../functions/_lib/email/templates";
+import { attendeeInvitationReminderIntervalDays } from "../assets/shared/event-invitation-reminders";
 
 const db = (env as unknown as Env).DB;
 
@@ -61,7 +62,7 @@ async function insertAttendeeInvite(
       `INSERT INTO invites
          (id, event_id, invitee_email, invitee_first_name, invitee_last_name, invite_type, link_secret,
           status, reminder_count, last_communication_at, expires_at, source_type, max_uses, used_count, created_at)
-       VALUES (?, ?, ?, 'Alice', 'Attendee', 'attendee', ?, 'sent', ?, datetime('now', '-2 days'), ?, 'direct', 1, 0, datetime('now', '-2 days'))`,
+       VALUES (?, ?, ?, 'Alice', 'Attendee', 'attendee', ?, 'sent', ?, datetime('now', '-100 days'), ?, 'direct', 1, 0, datetime('now', '-100 days'))`,
     )
     .bind(id, eventId, email, `initial-hash-${id}`, opts.reminderCount ?? 0, opts.expiresAt ?? null)
     .run();
@@ -301,6 +302,10 @@ describe("runReminderCycle", () => {
   it("uses the event's attendee reminder interval and maximum", async () => {
     await insertAttendeeInvite(crypto.randomUUID(), eventId, "schedule@example.test");
     await db
+      .prepare("UPDATE invites SET last_communication_at = datetime('now', '-2 days') WHERE invitee_email = ?")
+      .bind("schedule@example.test")
+      .run();
+    await db
       .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
       .bind(JSON.stringify({ invitationReminders: { intervalDays: 28, maxReminders: 12 } }), eventId)
       .run();
@@ -317,6 +322,54 @@ describe("runReminderCycle", () => {
       .bind(JSON.stringify({ invitationReminders: { intervalDays: 1, maxReminders: 12 } }), eventId)
       .run();
     expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(1);
+  });
+
+  it("spaces the automatic attendee cadence by time and reminders left", async () => {
+    const inviteId = crypto.randomUUID();
+    await insertAttendeeInvite(inviteId, eventId, "adaptive@example.test");
+    const now = new Date();
+    const startsAt = (days: number) => new Date(now.getTime() + days * 86_400_000).toISOString();
+    const setWindow = (days: number) =>
+      db
+        .prepare("UPDATE events SET starts_at=?,ends_at=? WHERE id=?")
+        .bind(startsAt(days), startsAt(days + 1), eventId)
+        .run();
+
+    await setWindow(730);
+    await db
+      .prepare("UPDATE invites SET last_communication_at=datetime('now','-40 days') WHERE id=?")
+      .bind(inviteId)
+      .run();
+    expect(attendeeInvitationReminderIntervalDays(startsAt(730), now.toISOString(), 12)).toBe(61);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(0);
+
+    await db
+      .prepare("UPDATE invites SET last_communication_at=datetime('now','-8 days') WHERE id=?")
+      .bind(inviteId)
+      .run();
+
+    await setWindow(120);
+    expect(attendeeInvitationReminderIntervalDays(startsAt(120), now.toISOString(), 12)).toBe(10);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(0);
+
+    await setWindow(84);
+    expect(attendeeInvitationReminderIntervalDays(startsAt(84), now.toISOString(), 12)).toBe(7);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(1);
+
+    await db
+      .prepare("UPDATE invites SET reminder_count=1,last_communication_at=datetime('now','-7 days') WHERE id=?")
+      .bind(inviteId)
+      .run();
+    expect(attendeeInvitationReminderIntervalDays(startsAt(84), now.toISOString(), 12, 1)).toBe(8);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(0);
   });
 
   it("queues the attendee reminder subject shown by the active template", async () => {
@@ -392,7 +445,7 @@ describe("runReminderCycle", () => {
     const speakerId = crypto.randomUUID();
     await insertAttendeeInvite(invalidId, eventId, "invalid-first@example.test");
     await db
-      .prepare("UPDATE invites SET invitee_first_name=?,last_communication_at=datetime('now','-3 days') WHERE id=?")
+      .prepare("UPDATE invites SET invitee_first_name=?,last_communication_at=datetime('now','-101 days') WHERE id=?")
       .bind("X".repeat(8_193), invalidId)
       .run();
     await insertAttendeeInvite(speakerId, eventId, "speaker-later@example.test", {
@@ -424,7 +477,7 @@ describe("runReminderCycle", () => {
       (id,event_id,invitee_email,invitee_first_name,invite_type,link_secret,status,reminder_count,
        last_communication_at,source_type,max_uses,used_count,created_at)
       SELECT value,?,value||'@example.test',?,'attendee','secret-'||value,'sent',0,
-        datetime('now','-3 days'),'direct',1,0,datetime('now','-3 days')
+        datetime('now','-101 days'),'direct',1,0,datetime('now','-101 days')
       FROM json_each(?)`)
       .bind(eventId, "X".repeat(8_193), JSON.stringify(invalidIds))
       .run();
@@ -544,7 +597,6 @@ describe("runReminderCycle", () => {
       appBaseUrl: BASE_URL,
       limit: 100,
       maxInviteReminders: 3,
-      reminderIntervalDays: 0,
       cutoff: new Date().toISOString(),
       now: new Date().toISOString(),
     });
@@ -580,7 +632,6 @@ describe("runReminderCycle", () => {
       appBaseUrl: BASE_URL,
       limit: 100,
       maxInviteReminders: 3,
-      reminderIntervalDays: 0,
       cutoff: new Date().toISOString(),
       now: new Date().toISOString(),
     });

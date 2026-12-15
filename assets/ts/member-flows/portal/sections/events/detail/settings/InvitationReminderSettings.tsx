@@ -1,6 +1,5 @@
 import { useState } from "preact/hooks";
 import { formatNumber } from "../../../../../../../shared/format-number";
-import { RECOMMENDED_INVITATION_REMINDERS } from "../../../../../../../shared/event-invitation-reminders";
 import {
   eventInvitationRemindersSchema,
   eventSettingsUpdateSchema,
@@ -89,7 +88,7 @@ export function InvitationReminderSettings({
               <Field
                 {...form.of("invitationReminders.intervalDays")}
                 label="Days between reminders"
-                help={`Recommended for this event: ${formatNumber(RECOMMENDED_INVITATION_REMINDERS.intervalDays)} days.`}
+                help="Saving sets a fixed interval for this event."
                 required
               >
                 {(control) => (
@@ -136,9 +135,11 @@ export function InvitationReminderSettings({
                       : `Every ${formatNumber(saved.intervalDays)} days, up to ${formatNumber(saved.maxReminders)} reminders`
                     : effective
                       ? effective.maxReminders === 0
-                        ? "Inherited schedule: off"
-                        : `Inherited schedule: every ${formatNumber(effective.intervalDays)} days, up to ${formatNumber(effective.maxReminders)} reminders`
-                      : "Inherited schedule",
+                        ? "Off"
+                        : event.startsAt
+                          ? `Currently about every ${formatNumber(effective.intervalDays)} days until the event, up to ${formatNumber(effective.maxReminders)} reminders`
+                          : `Every ${formatNumber(effective.intervalDays)} days, up to ${formatNumber(effective.maxReminders)} reminders`
+                      : "Automatic schedule",
                 },
               ]}
             />

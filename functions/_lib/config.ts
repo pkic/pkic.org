@@ -1,5 +1,8 @@
 import { PREVIEW_HOSTNAME, previewOriginIdentity } from "../../assets/shared/preview-domain";
-import { DEFAULT_INVITATION_REMINDERS } from "../../assets/shared/event-invitation-reminders";
+import {
+  DEFAULT_ATTENDEE_INVITATION_REMINDERS,
+  DEFAULT_OTHER_INVITATION_REMINDER_INTERVAL_DAYS,
+} from "../../assets/shared/event-invitation-reminders";
 import type { Env } from "./types";
 import {
   RSVP_ENFORCEMENT_D1_SAFETY_MARGIN,
@@ -134,9 +137,12 @@ export function getConfig(env: Env, request?: Request) {
     waitlistClaimWindowHours: parseIntOrDefault(env.WAITLIST_CLAIM_WINDOW_HOURS, 24),
     magicLinkTtlMinutes: parseIntOrDefault(env.MAGIC_LINK_TTL_MINUTES, 15),
     confirmationLinkTtlHours: parseIntOrDefault(env.CONFIRMATION_LINK_TTL_HOURS, 48),
-    reminderIntervalDays: parseIntOrDefault(env.REMINDER_INTERVAL_DAYS, DEFAULT_INVITATION_REMINDERS.intervalDays),
+    reminderIntervalDays: parseIntOrDefault(
+      env.REMINDER_INTERVAL_DAYS,
+      DEFAULT_OTHER_INVITATION_REMINDER_INTERVAL_DAYS,
+    ),
     pendingConfirmationReminderIntervalDays: parseIntOrDefault(env.PENDING_CONFIRMATION_REMINDER_INTERVAL_DAYS, 1),
-    maxInviteReminders: parseIntOrDefault(env.MAX_INVITE_REMINDERS, DEFAULT_INVITATION_REMINDERS.maxReminders),
+    maxInviteReminders: parseIntOrDefault(env.MAX_INVITE_REMINDERS, DEFAULT_ATTENDEE_INVITATION_REMINDERS.maxReminders),
     maxPendingConfirmationReminders: parseIntOrDefault(env.MAX_PENDING_CONFIRMATION_REMINDERS, 12),
     maxPresentationReminders: parseIntOrDefault(env.MAX_PRESENTATION_REMINDERS, 12),
     presentationReminderLeadDays: Math.min(

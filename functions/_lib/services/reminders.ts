@@ -53,7 +53,6 @@ export async function runReminderCycle(
     ...sharedParams,
     limit: payload.limit,
     maxInviteReminders: payload.maxInviteReminders,
-    reminderIntervalDays: payload.reminderIntervalDays,
   });
   const remaining1 = Math.max(0, payload.limit - invites.inviteRemindersQueued);
 
