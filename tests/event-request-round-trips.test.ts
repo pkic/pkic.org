@@ -135,6 +135,23 @@ describe("one D1 round trip for event configuration endpoints", () => {
 });
 
 describe("one D1 round trip includes JWT context and event data", () => {
+  it("returns the date-aware attendee reminder schedule to managers", async () => {
+    const startsAt = new Date(Date.now() + 79 * 86_400_000).toISOString();
+    const endsAt = new Date(Date.now() + 80 * 86_400_000).toISOString();
+    await env.DB.prepare("UPDATE events SET starts_at=?,ends_at=? WHERE id=?").bind(startsAt, endsAt, f.eventId).run();
+    const response = await callApi(
+      { ...env, MAX_INVITE_REMINDERS: "8" },
+      path,
+      { headers: { authorization: `Bearer ${f.token}` } },
+      strict,
+    );
+    expect(response.status).toBe(200);
+    const event = eventDetailResponseSchema.parse(await response.json()).event;
+    expect("capabilities" in event && event.inheritedInvitationReminders).toEqual({
+      intervalDays: 10,
+      maxReminders: 8,
+    });
+  });
   it.each(["anonymous", "attendee", "management"] as const)(
     "serves %s fields in one read-only batch",
     async (capacity) => {
@@ -154,7 +171,7 @@ describe("one D1 round trip includes JWT context and event data", () => {
             : await createAdminSession(env.DB, f.userId, crypto.randomUUID());
       const profile = profileD1Flow(env.DB);
       const response = await callApi(
-        { ...env, DB: profile.db },
+        { ...env, DB: profile.db, REMINDER_INTERVAL_DAYS: "21", MAX_INVITE_REMINDERS: "8" },
         path,
         { headers: token ? { authorization: `Bearer ${token}` } : {} },
         strict,
@@ -164,6 +181,11 @@ describe("one D1 round trip includes JWT context and event data", () => {
       if (capacity === "attendee") expect(event.participation?.promotion).toMatchObject({ sharePath: "/r/ownshare" });
       else expect(event.participation?.promotion ?? null).toBeNull();
       expect("capabilities" in event).toBe(capacity === "management");
+      if ("capabilities" in event) {
+        expect(event.inheritedInvitationReminders).toEqual({ intervalDays: 28, maxReminders: 8 });
+      } else {
+        expect(event).not.toHaveProperty("inheritedInvitationReminders");
+      }
       if (capacity !== "management") expect(JSON.stringify(event)).not.toMatch(/never-audience|private.test/);
       expect(profile.summary().roundTrips).toBe(1);
       expect(profile.summary().queries.every((query) => query.operation === "batch")).toBe(true);

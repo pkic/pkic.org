@@ -148,7 +148,10 @@ export async function previewEventEmailCampaign(
       throw new AppError(400, "CAMPAIGN_TEMPLATE_REQUIRED", "Select a template or provide a message body.");
     }
     const data = { ...sampleData, customText: input.customText ?? "", _partials: partials };
-    subject = renderSubject(template.subjectTemplate, input.subjectOverride ?? `Update: ${event.name}`, data);
+    subject = renderSubject(template.subjectTemplate, `Update: ${event.name}`, {
+      ...data,
+      __subjectOverride: input.subjectOverride,
+    });
     const contentType = template.contentType as EmailContentType;
     const content = authored[0];
     rendered = await renderEmail(content, data, layoutHtml, contentType, options.appBaseUrl);

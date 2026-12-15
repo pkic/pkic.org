@@ -34,6 +34,7 @@ import { insertUser } from "./helpers/membership";
 import { createGroup } from "../functions/_lib/services/groups";
 import { createGroupManagedEvent } from "../functions/_lib/services/events/group-management";
 import { fixtureDate } from "./helpers/fixture-calendar";
+import { runReminderCycle } from "../functions/_lib/services/reminders";
 
 function attendeeEnrichmentQueryCounts(profile: ReturnType<typeof profileD1Flow>) {
   const queries = profile.summary().queries;
@@ -117,6 +118,77 @@ function campaignRequest(database: DatabaseLike, token: string, path: string, bo
 describe("event email campaign recipients", () => {
   beforeEach(async () => {
     await resetDb();
+  });
+
+  it("defers automatic reminders after a reviewed manual invitation update and delivers its previewed subject", async () => {
+    const { eventId } = await seedEventAndAdmin(env.DB);
+    const [admin] = await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL);
+    await seedCampaignTemplates(admin.id);
+    const template = await createTemplateVersion(env.DB, {
+      templateKey: "invitation_update",
+      content: "An update about {{eventName}}.",
+      subjectTemplate: "Template subject for {{eventName}}",
+      createdByUserId: admin.id,
+    });
+    await activateTemplateVersion(env.DB, { templateKey: "invitation_update", version: template.version });
+    await env.DB.prepare("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?")
+      .bind(fixtureDate("2029-01-01T09:00:00.000Z"), fixtureDate("2029-01-01T17:00:00.000Z"), eventId)
+      .run();
+    const inviteId = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO invites
+        (id, event_id, invitee_email, invite_type, link_secret, status, last_communication_at, source_type, created_at)
+        VALUES (?, ?, 'invited@example.test', 'attendee', ?, 'sent', '2026-01-01T00:00:00.000Z', 'direct', '2026-01-01T00:00:00.000Z')`)
+      .bind(inviteId, eventId, crypto.randomUUID())
+      .run();
+    const token = await createAdminSession(env.DB, admin.id, "campaign-manual-invitation-update");
+    const input = {
+      templateKey: "invitation_update",
+      subjectOverride: "Registration update: {{eventName}}",
+      sendMode: "personal",
+      batchSize: 50,
+      filter: { audience: "attendee_invitations", invitationStatus: "sent" },
+    };
+    const previewResponse = await campaignRequest(
+      env.DB,
+      token,
+      "/api/v1/events/pqc-2026/email/campaigns/previews",
+      input,
+    );
+    expect(previewResponse.status, await previewResponse.clone().text()).toBe(200);
+    const preview = eventEmailCampaignPreviewResponseSchema.parse(await previewResponse.json());
+    expect(preview.subject).toBe("Registration update: PQC Conference 2026");
+    const createResponse = await campaignRequest(env.DB, token, "/api/v1/events/pqc-2026/email/campaigns", {
+      ...input,
+      previewToken: preview.previewToken,
+    });
+    expect(createResponse.status, await createResponse.clone().text()).toBe(202);
+    const [queued] = await queryAll<{ subject: string; payload_json: string }>(
+      env.DB,
+      "SELECT subject, payload_json FROM email_outbox WHERE recipient_email = 'invited@example.test'",
+    );
+    expect(renderSubject(template.subject_template, queued.subject, JSON.parse(queued.payload_json))).toBe(
+      preview.subject,
+    );
+    const [invite] = await queryAll<{ last_communication_at: string; reminder_count: number }>(
+      env.DB,
+      "SELECT last_communication_at, reminder_count FROM invites WHERE id = ?",
+      [inviteId],
+    );
+    expect(invite.last_communication_at).not.toBe("2026-01-01T00:00:00.000Z");
+    expect(invite.reminder_count).toBe(0);
+    const cycle = await runReminderCycle(env.DB, {
+      appBaseUrl: "https://app.test",
+      reminderIntervalDays: 7,
+      pendingConfirmationReminderIntervalDays: 7,
+      confirmationLinkTtlHours: 48,
+      maxInviteReminders: 12,
+      maxPendingConfirmationReminders: 3,
+      maxPresentationReminders: 3,
+      presentationReminderLeadDays: 30,
+      limit: 10,
+      dryRun: true,
+    });
+    expect(cycle.preview.attendeeInvites).toHaveLength(0);
   });
 
   it.each(["attendee", "speaker"] as const)("stages invited %s recipients after acceptance or expiry", async (type) => {

@@ -2,7 +2,7 @@ import { emailPlainText } from "../../functions/_lib/email/plain-text";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { escapeMarkdownText } from "../../functions/_lib/email/markdown";
-import { renderEmail } from "../../functions/_lib/email/render";
+import { renderEmail, renderSubject } from "../../functions/_lib/email/render";
 import { withSeededPartials } from "./helpers/seeded-email-partials";
 import { DEFAULT_LAYOUT_HTML, DEFAULT_TEMPLATES } from "../../scripts/seed-email-templates.mjs";
 import { buildTemplateSqlStatements } from "../../scripts/lib/email-template-seed-sql.mjs";
@@ -88,6 +88,27 @@ const EXPECTED_BASELINE_TEMPLATE_KEYS = [
 ] as const;
 
 describe("buildTemplateSqlStatements", () => {
+  it("varies the attendee invitation reminder without inventing a capacity claim", async () => {
+    const reminder = DEFAULT_TEMPLATES.find((item) => item.key === "attendee_invite")!;
+    const data = {
+      eventName: "Example conference",
+      isReminder: true,
+      daysUntilExpiry: "100",
+      invitationMessage: "Registration is open.",
+      invitationHeadline: "You're invited",
+      registrationUrl: "https://example.test/register",
+    };
+    const subjects = ["1", "4", "8", "12"].map((reminderCount) =>
+      renderSubject(reminder.subjectTemplate, "Fallback", { ...data, reminderCount }),
+    );
+    expect(new Set(subjects).size).toBe(4);
+    for (const reminderCount of ["1", "4", "8", "12"]) {
+      const rendered = await renderEmail(reminder.content, { ...data, reminderCount }, DEFAULT_LAYOUT_HTML);
+      expect(rendered.text).toContain("Registration is open.");
+      expect(rendered.text).not.toContain("{{");
+      expect(rendered.text).not.toMatch(/\d+% full/);
+    }
+  });
   it.each(["Room A", "Remote"])("renders the seeded session reminder for %s", async (sessionLocation) => {
     const reminder = DEFAULT_TEMPLATES.find((item) => item.key === "agenda_session_reminder")!;
     const data = {

@@ -20,7 +20,9 @@ import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { runReminderCycle } from "../functions/_lib/services/reminders";
 import { runInviteReminders } from "../functions/_lib/services/reminders/invite-reminders";
 import type { Env } from "../functions/_lib/types";
-import { renderEmail } from "../functions/_lib/email/render";
+import { renderEmail, renderSubject } from "../functions/_lib/email/render";
+import { activateTemplateVersion, createTemplateVersion } from "../functions/_lib/email/templates";
+import { attendeeInvitationReminderIntervalDays } from "../assets/shared/event-invitation-reminders";
 
 const db = (env as unknown as Env).DB;
 
@@ -60,7 +62,7 @@ async function insertAttendeeInvite(
       `INSERT INTO invites
          (id, event_id, invitee_email, invitee_first_name, invitee_last_name, invite_type, link_secret,
           status, reminder_count, last_communication_at, expires_at, source_type, max_uses, used_count, created_at)
-       VALUES (?, ?, ?, 'Alice', 'Attendee', 'attendee', ?, 'sent', ?, datetime('now', '-2 days'), ?, 'direct', 1, 0, datetime('now', '-2 days'))`,
+       VALUES (?, ?, ?, 'Alice', 'Attendee', 'attendee', ?, 'sent', ?, datetime('now', '-100 days'), ?, 'direct', 1, 0, datetime('now', '-100 days'))`,
     )
     .bind(id, eventId, email, `initial-hash-${id}`, opts.reminderCount ?? 0, opts.expiresAt ?? null)
     .run();
@@ -297,6 +299,261 @@ describe("runReminderCycle", () => {
     expect(outbox[0].recipient_email).toBe("alice@example.test");
   });
 
+  it("uses the event's attendee reminder interval and maximum", async () => {
+    await insertAttendeeInvite(crypto.randomUUID(), eventId, "schedule@example.test");
+    await db
+      .prepare("UPDATE invites SET last_communication_at = datetime('now', '-2 days') WHERE invitee_email = ?")
+      .bind("schedule@example.test")
+      .run();
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 28, maxReminders: 12 } }), eventId)
+      .run();
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(0);
+
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 1, maxReminders: 0 } }), eventId)
+      .run();
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(0);
+
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 1, maxReminders: 12 } }), eventId)
+      .run();
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true })).preview.attendeeInvites).toHaveLength(1);
+  });
+
+  it("spaces the automatic attendee cadence by time and reminders left", async () => {
+    const inviteId = crypto.randomUUID();
+    await insertAttendeeInvite(inviteId, eventId, "adaptive@example.test");
+    const now = new Date();
+    const startsAt = (days: number) => new Date(now.getTime() + days * 86_400_000).toISOString();
+    const setWindow = (days: number) =>
+      db
+        .prepare("UPDATE events SET starts_at=?,ends_at=? WHERE id=?")
+        .bind(startsAt(days), startsAt(days + 1), eventId)
+        .run();
+
+    await setWindow(730);
+    await db
+      .prepare("UPDATE invites SET last_communication_at=datetime('now','-40 days') WHERE id=?")
+      .bind(inviteId)
+      .run();
+    expect(attendeeInvitationReminderIntervalDays(startsAt(730), now.toISOString(), 12)).toBe(61);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(0);
+
+    await db
+      .prepare("UPDATE invites SET last_communication_at=datetime('now','-8 days') WHERE id=?")
+      .bind(inviteId)
+      .run();
+
+    await setWindow(120);
+    expect(attendeeInvitationReminderIntervalDays(startsAt(120), now.toISOString(), 12)).toBe(10);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(0);
+
+    await setWindow(84);
+    expect(attendeeInvitationReminderIntervalDays(startsAt(84), now.toISOString(), 12)).toBe(7);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(1);
+
+    await db
+      .prepare("UPDATE invites SET reminder_count=1,last_communication_at=datetime('now','-7 days') WHERE id=?")
+      .bind(inviteId)
+      .run();
+    expect(attendeeInvitationReminderIntervalDays(startsAt(84), now.toISOString(), 12, 1)).toBe(8);
+    expect(
+      (await runReminderCycle(db, { ...BASE_PAYLOAD, maxInviteReminders: 12, dryRun: true })).preview.attendeeInvites,
+    ).toHaveLength(0);
+  });
+
+  it("queues the attendee reminder subject shown by the active template", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "Your {{eventName}} reminder {{reminderCount}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    await insertAttendeeInvite(crypto.randomUUID(), eventId, "subject@example.test");
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+    const [queued] = await queryAll<{ subject: string; payload_json: string }>(
+      db,
+      "SELECT subject, payload_json FROM email_outbox WHERE recipient_email = 'subject@example.test'",
+    );
+    expect(result.preview.attendeeInvites[0].subject).toBe("Your PQC Conference 2026 reminder 1");
+    expect(queued.subject).toBe(result.preview.attendeeInvites[0].subject);
+    expect(JSON.parse(queued.payload_json).__resolvedSubject).toBe(queued.subject);
+  });
+
+  it("skips only an attendee whose subject exceeds the render limit", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{firstName}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    const invalidId = crypto.randomUUID();
+    const validId = crypto.randomUUID();
+    await insertAttendeeInvite(invalidId, eventId, "invalid-subject@example.test");
+    await insertAttendeeInvite(validId, eventId, "valid-subject@example.test");
+    await db.prepare("UPDATE invites SET invitee_first_name=? WHERE id=?").bind("X".repeat(8_193), invalidId).run();
+    const userId = crypto.randomUUID();
+    await insertUser(userId, "confirmation@example.test");
+    await insertPendingRegistration({
+      regId: crypto.randomUUID(),
+      eventId,
+      userId,
+      reminderSentAt: new Date(Date.now() - 26 * 3_600_000).toISOString(),
+    });
+
+    const dryRun = await runReminderCycle(db, { ...BASE_PAYLOAD, dryRun: true });
+    expect(dryRun.inviteRemindersQueued).toBe(1);
+    expect(dryRun.preview.attendeeInvites.map((candidate) => candidate.recipientEmail)).toEqual([
+      "valid-subject@example.test",
+    ]);
+
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+    expect(result.inviteRemindersQueued).toBe(1);
+    expect(result.confirmationRemindersQueued).toBe(1);
+    expect(
+      await queryAll(
+        db,
+        "SELECT recipient_email FROM email_outbox WHERE recipient_email LIKE '%-subject@example.test'",
+      ),
+    ).toEqual([{ recipient_email: "valid-subject@example.test" }]);
+    expect(
+      await queryAll(db, "SELECT id,reminder_count FROM invites WHERE id IN (?,?) ORDER BY id", [invalidId, validId]),
+    ).toEqual([invalidId, validId].sort().map((id) => ({ id, reminder_count: id === validId ? 1 : 0 })));
+  });
+
+  it("reaches a later speaker invite when the first subject fails and the send limit is one", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{firstName}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    const invalidId = crypto.randomUUID();
+    const speakerId = crypto.randomUUID();
+    await insertAttendeeInvite(invalidId, eventId, "invalid-first@example.test");
+    await db
+      .prepare("UPDATE invites SET invitee_first_name=?,last_communication_at=datetime('now','-101 days') WHERE id=?")
+      .bind("X".repeat(8_193), invalidId)
+      .run();
+    await insertAttendeeInvite(speakerId, eventId, "speaker-later@example.test", {
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    await db.prepare("UPDATE invites SET invite_type='speaker' WHERE id=?").bind(speakerId).run();
+
+    const result = await runReminderCycle(db, { ...BASE_PAYLOAD, limit: 1 });
+    expect(result.inviteRemindersQueued).toBe(1);
+    expect(result.preview.speakerInvites.map((candidate) => candidate.recipientEmail)).toEqual([
+      "speaker-later@example.test",
+    ]);
+    expect(
+      await queryAll(db, "SELECT id,reminder_count FROM invites WHERE id IN (?,?) ORDER BY id", [invalidId, speakerId]),
+    ).toEqual([invalidId, speakerId].sort().map((id) => ({ id, reminder_count: id === speakerId ? 1 : 0 })));
+  });
+
+  it("temporarily defers a full failed scan so the next run reaches later invites", async () => {
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{firstName}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    const invalidIds = Array.from({ length: 50 }, () => crypto.randomUUID());
+    await db
+      .prepare(`INSERT INTO invites
+      (id,event_id,invitee_email,invitee_first_name,invite_type,link_secret,status,reminder_count,
+       last_communication_at,source_type,max_uses,used_count,created_at)
+      SELECT value,?,value||'@example.test',?,'attendee','secret-'||value,'sent',0,
+        datetime('now','-101 days'),'direct',1,0,datetime('now','-101 days')
+      FROM json_each(?)`)
+      .bind(eventId, "X".repeat(8_193), JSON.stringify(invalidIds))
+      .run();
+    const speakerId = crypto.randomUUID();
+    await insertAttendeeInvite(speakerId, eventId, "speaker-after-failures@example.test", {
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    await db.prepare("UPDATE invites SET invite_type='speaker' WHERE id=?").bind(speakerId).run();
+
+    expect((await runReminderCycle(db, { ...BASE_PAYLOAD, limit: 1 })).inviteRemindersQueued).toBe(0);
+    expect(await queryAll(db, "SELECT id FROM email_outbox")).toHaveLength(0);
+    expect(
+      await db
+        .prepare("SELECT SUM(reminder_count) AS total FROM invites WHERE id IN (SELECT value FROM json_each(?))")
+        .bind(JSON.stringify(invalidIds))
+        .first("total"),
+    ).toBe(0);
+    expect(
+      await db
+        .prepare("SELECT COUNT(*) AS count FROM invites WHERE reminders_paused_until > ?")
+        .bind(new Date().toISOString())
+        .first("count"),
+    ).toBe(50);
+    const next = await runReminderCycle(db, { ...BASE_PAYLOAD, limit: 1 });
+    expect(next.preview.speakerInvites.map((candidate) => candidate.recipientEmail)).toEqual([
+      "speaker-after-failures@example.test",
+    ]);
+    expect(next.inviteRemindersQueued).toBe(1);
+  });
+
+  it("resolves attendee subject partials and recipient branches before queueing", async () => {
+    const greeting = await createTemplateVersion(db, {
+      templateKey: "partial_greeting",
+      content: "Dear {{firstName}},",
+      subjectTemplate: null,
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "partial_greeting", version: greeting.version });
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "{{> greeting}} {{#if firstName}}Join {{eventName}}{{else}}Join the event{{/if}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    await insertAttendeeInvite(crypto.randomUUID(), eventId, "personal-subject@example.test");
+    const result = await runReminderCycle(db, BASE_PAYLOAD);
+    const [queued] = await queryAll<{ subject: string; payload_json: string }>(
+      db,
+      "SELECT subject, payload_json FROM email_outbox WHERE recipient_email = 'personal-subject@example.test'",
+    );
+    expect(queued.subject).toContain("Dear Alice,");
+    expect(queued.subject).toContain("Join PQC Conference 2026");
+    expect(queued.subject).not.toContain("{{>");
+    expect(result.preview.attendeeInvites[0].subject).toBe(queued.subject);
+  });
+
+  it("does not compile placeholder-shaped text in a resolved attendee subject twice", async () => {
+    await db.prepare("UPDATE events SET name = ? WHERE id = ?").bind("Summit {{reminderCount}}", eventId).run();
+    const version = await createTemplateVersion(db, {
+      templateKey: "attendee_invite",
+      content: "Register for {{eventName}}.",
+      subjectTemplate: "Your {{eventName}} reminder {{reminderCount}}",
+      createdByUserId: null,
+    });
+    await activateTemplateVersion(db, { templateKey: "attendee_invite", version: version.version });
+    await insertAttendeeInvite(crypto.randomUUID(), eventId, "literal-subject@example.test");
+    await runReminderCycle(db, BASE_PAYLOAD);
+    const [queued] = await queryAll<{ subject: string; payload_json: string }>(
+      db,
+      "SELECT subject, payload_json FROM email_outbox WHERE recipient_email = 'literal-subject@example.test'",
+    );
+    expect(queued.subject).toBe("Your Summit {{reminderCount}} reminder 1");
+    expect(renderSubject("Ignored", "Fallback", JSON.parse(queued.payload_json))).toBe(queued.subject);
+  });
+
   it("includes inviter name in the queued email payload when invite_inviters exist", async () => {
     const userId = crypto.randomUUID();
     const inviterId = crypto.randomUUID();
@@ -365,6 +622,33 @@ describe("runReminderCycle", () => {
     await expect(
       queryAll<{ total: number }>(db, "SELECT COUNT(*) AS total FROM email_outbox WHERE event_id = ?", [eventId]),
     ).resolves.toEqual([{ total: 0 }]);
+  });
+
+  it("does not queue an attendee reminder after its event policy is disabled before commit", async () => {
+    const inviteId = crypto.randomUUID();
+    await insertAttendeeInvite(inviteId, eventId, "policy-race@example.test");
+    const gate = gateNextBatch(db);
+    const staleReminderRun = runInviteReminders(gate.db, {
+      appBaseUrl: BASE_URL,
+      limit: 100,
+      maxInviteReminders: 3,
+      cutoff: new Date().toISOString(),
+      now: new Date().toISOString(),
+    });
+    await gate.reached;
+    await db
+      .prepare("UPDATE events SET settings_json = ? WHERE id = ?")
+      .bind(JSON.stringify({ invitationReminders: { intervalDays: 28, maxReminders: 0 } }), eventId)
+      .run();
+    gate.release();
+
+    expect((await staleReminderRun).inviteRemindersQueued).toBe(0);
+    expect(
+      await queryAll<{ reminder_count: number }>(db, "SELECT reminder_count FROM invites WHERE id = ?", [inviteId]),
+    ).toEqual([{ reminder_count: 0 }]);
+    expect(
+      await queryAll<{ id: string }>(db, "SELECT id FROM email_outbox WHERE event_id = ?", [eventId]),
+    ).toHaveLength(0);
   });
 
   it("skips attendee invite when the event has already started", async () => {

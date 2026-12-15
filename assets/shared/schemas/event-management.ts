@@ -60,6 +60,7 @@ export const EVENT_MANAGED_SETTING_KEYS = [
   "frontend",
   "heroImageUrl",
   "invitationMessage",
+  "invitationReminders",
   "liveChat",
   "productionPartners",
   "proposal",
@@ -88,6 +89,12 @@ export const eventCustomSettingsSchema = z
 /** Zero disables attendee peer invitations; positive values bound each registered participant. */
 export const attendeeInviteLimitSchema = z.number().int().min(0).max(50);
 
+/** Event-specific cadence for automatic attendee invitation reminders. */
+export const eventInvitationRemindersSchema = z.object({
+  intervalDays: z.number().int().min(1).max(90),
+  maxReminders: z.number().int().min(0).max(24),
+});
+
 /**
  * Shared event configuration. Individual route families compose this base
  * with their own policy dialect rather than duplicating the common fields.
@@ -111,6 +118,7 @@ export const eventSettingsSchema = z.object({
   heroImageUrl: httpOrSameOriginUrlSchema.nullable().optional(),
   /** The event's own invitation wording; null restores the neutral default. */
   invitationMessage: eventInvitationMessageSchema.nullable().optional(),
+  invitationReminders: eventInvitationRemindersSchema.nullable().optional(),
   city: eventCitySchema.nullable().optional(),
   country: countryCodeSchema.nullable().optional(),
   sessionTypes: proposalSessionTypesSchema.nullable().optional(),
@@ -350,6 +358,8 @@ export const eventDetailSchema = eventResourceCoreSchema.extend({
   /** The stored production partners with each organization's current name, website and logo. */
   productionPartners: eventProductionPartnerCreditsSchema.default([]),
   settings: z.record(z.string(), z.unknown()),
+  /** Effective deployment fallback when this event has no invitation reminder schedule. */
+  inheritedInvitationReminders: z.object({ intervalDays: z.number().int(), maxReminders: z.number().int() }).optional(),
   capabilities: z.array(eventManagementCapabilitySchema).max(3),
 });
 export type EventDetail = z.infer<typeof eventDetailSchema>;

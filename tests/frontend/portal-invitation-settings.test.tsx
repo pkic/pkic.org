@@ -39,6 +39,7 @@ const event = eventDetailSchema.parse({
   registrationPath: null,
   capabilities: ["read", "write"],
   settings: {},
+  inheritedInvitationReminders: { intervalDays: 11, maxReminders: 9 },
 });
 let root: HTMLElement;
 afterEach(() => {
@@ -55,18 +56,18 @@ async function submit(panel: string) {
   });
 }
 
-async function mount() {
+async function mount(projection = event) {
   const sent: unknown[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_request, init?: RequestInit) => {
       sent.push(JSON.parse(String(init?.body)));
-      return Response.json({ event });
+      return Response.json({ event: projection });
     }),
   );
   root = document.createElement("div");
   document.body.append(root);
-  await act(async () => render(<InvitationSettingsTab event={event} onUpdated={() => {}} />, root));
+  await act(async () => render(<InvitationSettingsTab event={projection} onUpdated={() => {}} />, root));
   return sent;
 }
 
@@ -98,4 +99,40 @@ it("reads the peer invitation limit and saves a new one, refusing one above 50",
   await typeInto(limit, "0");
   await submit("Peer invitations");
   expect(eventSettingsUpdateSchema.parse(sent[0]).inviteLimitAttendee).toBe(0);
+});
+
+it("shows the automatic cadence and saves a fixed event cadence only after a change", async () => {
+  const sent = await mount();
+  expect(root.textContent).toContain("Every 11 days, up to 9 reminders");
+  await beginRecordEdit(root, "Invitation reminder actions");
+  const interval = controlFor<HTMLInputElement>(root, "Days between reminders");
+  const maximum = controlFor<HTMLInputElement>(root, "Maximum automatic reminders");
+  expect(interval.value).toBe("11");
+  expect(maximum.value).toBe("9");
+  await submit("Invitation reminders");
+  expect(sent).toHaveLength(0);
+  expect(root.textContent).toContain("Every 11 days, up to 9 reminders");
+  await beginRecordEdit(root, "Invitation reminder actions");
+  const reopenedInterval = controlFor<HTMLInputElement>(root, "Days between reminders");
+  const reopenedMaximum = controlFor<HTMLInputElement>(root, "Maximum automatic reminders");
+  await typeInto(reopenedInterval, "0");
+  await submit("Invitation reminders");
+  expect(sent).toHaveLength(0);
+  await typeInto(reopenedInterval, "30");
+  await typeInto(reopenedMaximum, "");
+  await submit("Invitation reminders");
+  expect(sent).toHaveLength(0);
+  await typeInto(reopenedMaximum, "12");
+  await submit("Invitation reminders");
+  expect(eventSettingsUpdateSchema.parse(sent[0]).invitationReminders).toEqual({ intervalDays: 30, maxReminders: 12 });
+});
+
+it("explains that a scheduled event spaces its automatic reminders toward the event", async () => {
+  await mount(
+    eventDetailSchema.parse({
+      ...event,
+      startsAt: "2027-11-16T14:00:00.000Z",
+    }),
+  );
+  expect(root.textContent).toContain("Currently about every 11 days until the event, up to 9 reminders");
 });
