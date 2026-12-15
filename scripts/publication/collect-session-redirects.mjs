@@ -1,4 +1,4 @@
-import { publicationAuthoredAgendaRoutes } from "../../assets/shared/publication-agenda-routes.ts";
+import { publicationAgendaPage, publicationAuthoredAgendaRoutes } from "../../assets/shared/publication-agenda-routes.ts";
 import { publishedSessionRoute } from "../../assets/shared/public-agenda-pages.ts";
 import {
   memberPageRedirects,
@@ -60,6 +60,18 @@ export function collectSessionRedirects(snapshot, files) {
       const previous = redirects.get(from);
       if (previous && previous.to !== to) throw new Error(`Authored agenda alias has multiple destinations: ${from}`);
       redirects.set(from, { from, to, status: 301 });
+    }
+  }
+  // The addresses above a session page (people trim the URL to find the rest) lead to that event's agenda.
+  // Temporary, so a page published at one of them later takes over.
+  for (const agenda of Object.values(snapshot.eventAgendas ?? {})) {
+    if (!agenda.occurrences.some((session) => publishedSessionRoute(agenda, session))) continue;
+    const to = publicationAgendaPage(snapshot, agenda);
+    if (!owned.has(to)) continue;
+    const base = `/events/${encodeURIComponent(agenda.eventSlug)}/`;
+    for (const from of [base, `${base}sessions/`, `${base}agenda/`]) {
+      if (from === to || owned.has(from) || redirects.has(from)) continue;
+      redirects.set(from, { from, to, status: 302 });
     }
   }
   return [...redirects.values()].sort((a, b) => a.from.localeCompare(b.from));

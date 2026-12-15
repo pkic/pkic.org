@@ -3,7 +3,7 @@ date: 2026-02-24T08:00:00Z
 title: Post-Quantum Cryptography Conference - December 1 - 3, 2026 - Amsterdam, The Netherlands
 linkTitle: Overview
 summary: |
-  The PKI Consortium's Post-Quantum Cryptography (PQC) Conference in Amsterdam was a great success. The slides are now available on the agenda, and the recordings will follow soon.
+  The PKI Consortium's Post-Quantum Cryptography (PQC) Conference in Amsterdam was a great success. The recordings and slides of all sessions are now available on the agenda.
 
 
 
@@ -22,7 +22,7 @@ params:
   eventDuration: 3
   heroHeight: 65vh
   heroButton:
-    label: "View the slides →"
+    label: "Watch the recordings →"
     link: agenda/
   heroSecondaryButton:
     label: "Next: Toronto 2027 →"
@@ -1601,16 +1601,12 @@ data:
         title: "End of day three — thank you for joining us!"
 ---
 
-> **Thank you for a great conference.** The Post-Quantum Cryptography Conference 2026 in Amsterdam was a great success. The slides are now available on [the agenda](agenda/), and the recordings will follow soon. Follow us on [LinkedIn](https://www.linkedin.com/company/pki-consortium/) or subscribe to our [YouTube channel](https://www.youtube.com/@pkiconsortium) to hear when they are online.
+> **Thank you for a great conference.** The recordings and slides of all sessions are now available. Open a session on [the agenda](agenda/) to watch it and download its slides, or watch every talk in the [YouTube playlist](https://www.youtube.com/playlist?list=PLarzICTFwD4o).
 >
 > **Join us next in Toronto.** The [Post-Quantum Cryptography Conference 2027](/events/2027/pqc-conference-toronto-ca/) takes place November 16 - 18, 2027, in Toronto, Canada, in person and online.
 {.callout-info}
 
-Quantum computers will soon break the cryptographic foundation of the modern enterprise. This is no longer a theoretical risk for cryptography experts to debate—it is an imminent business continuity crisis that every digital organisation must solve.
-
-The **PQC Conference Amsterdam 2026** is the definitive global gathering for the post-quantum transition. The rules from NIST are finalized. The deployment phase is here. The question is no longer *if* you should migrate, but *how fast* and *what breaks* along the way.
-
-This isn't just an awareness event. This is where the organisations leading the transition share **exactly how they are doing it**, what problem they have run into, and how they have addressed them. Three days of practitioner-level experience: actionable migration blueprints, off-the-record discussions, and the connections that will cut months off your delivery timeline.
+The **PQC Conference Amsterdam 2026** brought together the organizations leading the post-quantum transition. With the NIST standards finalized, the program focused on deployment: how organizations migrate, what breaks along the way, and how they address it.
 
 {{< stat-grid class="my-5" >}}
 stats:
@@ -1624,14 +1620,9 @@ stats:
     label: "Edition"
 {{< /stat-grid >}}
 
-> **Join the community.** The conference is open to every organization preparing for the quantum transition and is completely free to attend. It is not limited to members of the PKI Consortium.
-{.callout-info}
+## Two Tracks for the Entire Enterprise
 
-## A Conference Designed for the Entire Enterprise
-
-Migrating an enterprise to post-quantum cryptography requires more than just engineers writing code. It requires budget, risk mandates, policy alignment, and technology procurement.
-
-We have structured the 2026 agenda to serve the two distinct halves of a successful migration:
+Migrating an enterprise to post-quantum cryptography takes more than engineers writing code. It takes budget, risk mandates, policy alignment, and technology procurement. The 2026 agenda served both halves of a successful migration:
 
 {{< cards >}}
 card_style: bento
@@ -1641,113 +1632,49 @@ cards:
     icon: compass
     title: "The Strategic Track"
     text: |
-      For the C-Suite, Risk Officers, and PMOs. The Strategic Track focuses entirely on the *business* of migration.
-      
-      - **Regulatory Compliance:** Navigate NIS2, DORA, and evolving mandates.
-      - **Budget & Scoping:** Estimate the true cost of a multi-year migration.
-      - **Vendor Assessments:** Which platforms and HSMs are actually ready?
+      For the C-Suite, Risk Officers, and PMOs, focused on the *business* of migration.
+
+      - **Regulatory Compliance:** NIS2, DORA, and evolving mandates.
+      - **Budget & Scoping:** The true cost of a multi-year migration.
+      - **Vendor Assessments:** Which platforms and HSMs are actually ready.
       - **Timeline Strategy:** Sequencing without breaking legacy applications.
-      
+
       **Plenary / Red Hall**
   - color: "bento-darker"
     image: "photos/AME_0934.jpg"
     icon: terminal
     title: "The Technical Track"
     text: |
-      For Architects, DevOps, and Implementers. Deep-dive sessions on the actual implementation of the new NIST standards.
-      
+      For Architects, DevOps, and Implementers, with deep dives into implementing the new NIST standards.
+
       - **Crypto-Agility in CI/CD:** Pipelines that allow algorithm swapping.
       - **Hybrid Key Exchange:** Classical/PQC TLS handshakes.
-      - **Certificate Automation:** Managing the collision of PQC sizes with 47-day limits.
+      - **Certificate Automation:** PQC sizes meeting 47-day certificate lifetimes.
       - **Hands-on Tooling:** Libraries ready for use today.
-      
+
       **Parallel / Blue Hall**
 {{< /cards >}}
 
-## Why You Cannot Afford to Wait
+## Recordings and Slides
 
 {{< cards >}}
 card_style: bento
 cards:
-  - color: bento-orange-pale
-    icon: alert-triangle
-    title: "The rules are finalized"
-    text: "NIST has officially published ML-KEM, ML-DSA, and SLH-DSA. The deployment phase has begun. The blueprint is set."
   - color: bento-teal-pale
-    icon: cloud
-    title: "Harvest now, decrypt later"
-    text: "Adversaries are collecting your encrypted traffic today. Every day you delay is another day of sensitive data permanently exposed to future quantum attacks."
-  - color: bento-red-pale
-    icon: gavel
-    title: "Regulatory countdowns"
-    text: "Auditors and regulators are turning guidance into mandates. Failing to demonstrate a cryptographic agility plan risks severe penalties."
-  - color: bento-purple-pale
-    icon: cpu
-    title: "The automation collision"
-    text: "Moving to 47-day certificate lifespans while manually handling complex PQC migrations is a recipe for catastrophic infrastructure outages."
-{{< /cards >}}
-
-## Free to Attend, Supported by the Community
-
-The PKI Consortium believes that securing the world's digital infrastructure against quantum threats shouldn't be hidden behind expensive paywalls. 
-
-**Attendance to the PQC Conference—whether in-person in Amsterdam or virtual—is 100% free.**
-
-{{< cards >}}
-card_style: bento
-cards:
-  - title: "Support the Mission"
-    color: bento-green-pale
-    image: "photos/ANN04967.jpg"
-    icon: landmark
-    text: |
-      While tickets are free, running a global technical conference is not. While our main room can hold 800 attendees and the total venue many more, our total attendee capacity will depend on the available budget. If your organization finds value in our work, please consider making a voluntary donation or sponsoring the PKI Consortium.
-
-      *Please note: Donations are entirely voluntary and are strictly separated from event attendance. A donation is a contribution to our ongoing mission, not a fee or payment for conference access.*
+    icon: calendar
+    title: "The Agenda"
+    text: "Every session of the three days, with its speakers, abstract, recording and slides."
     links:
-      - text: "Donate to the Consortium →"
-        url: "/donate/"
+      - text: "Watch the recordings →"
+        url: "/events/2026/pqc-conference-amsterdam-nl/agenda/"
         class: "btn-primary shadow-sm"
-{{< /cards >}}
-
-## Registration and Format
-
-We offer two ways to experience PQC Amsterdam 2026. Register early, as our in-person capacity is strictly capped to the venue limits.
-
-{{< cards >}}
-card_style: bento
-cards:
-  - color: bento-blue-pale
-    image: "photos/AME_0009.jpg"
-    icon: users
-    title: "In-Person (Amsterdam)"
-    text: |
-      Join us at the Meervaart. **For three days, the entire venue is ours.**
-      
-      - **Full 3-day venue access**
-      - **7 capped breakout rooms** for off-the-record discussions
-      - Direct, 1:1 networking sessions with regulators and peers
-      - Catered lunches, coffee, and networking drinks
-      - *Registration is Free. Seats are strictly limited.*
+  - color: bento-orange-pale
+    icon: layers
+    title: "YouTube Playlist"
+    text: "All recorded talks, panels and keynotes of the conference in one playlist."
     links:
-      - text: "Reserve In-Person Seat →"
-        url: "register/"
-        class: "btn-primary shadow-sm"
-  - color: bento-blue-pale
-    image: "photos/ANN05834.jpg"
-    icon: globe
-    title: "Virtual / On-Demand"
-    text: |
-      Can't make it to Amsterdam? Follow the transition globally.
-      
-      - **Live global livestreams** of Plenary and Technical tracks
-      - Participate in real-time chat and Q&A
-      - Post-event access to all recorded main-stage sessions
-      - Download shared presentation decks and resources
-      - *Registration is Free. Global access.*
-    links:
-      - text: "Register for Virtual Access →"
-        url: "register/"
+      - text: "Open the playlist →"
+        url: "https://www.youtube.com/playlist?list=PLarzICTFwD4o"
         class: "btn-outline-primary"
 {{< /cards >}}
 
@@ -1760,28 +1687,3 @@ cards:
 This conference was made possible through the support of the Post-Quantum Cryptography Working Group and the following organizations:
 
 {{< figure src="organizational-support.jpg" alt="Main conference organizers" >}}
-
-## Program & Speakers
-
-We don't select speakers based on marketing budgets. We select based on **depth of implementation experience**. You will hear directly from national cybersecurity agencies, NIST/ETSI members, enterprise architects running hybrid setups, and cloud security teams.
-
-{{< cards >}}
-card_style: bento
-cards:
-  - color: bento-teal-pale
-    icon: calendar
-    title: "The Agenda"
-    text: "Our three-day agenda follows a deliberate arc: framing keynote → parallel workshops → synthesis panel. Session titles and confirmed speakers are updated progressively as the program is finalized."
-    links:
-      - text: "View the full agenda →"
-        url: "/events/2026/pqc-conference-amsterdam-nl/agenda/"
-        class: "btn-primary shadow-sm"
-  - color: bento-orange-pale
-    icon: mic
-    title: "Call for Proposals (CFP)"
-    text: "Share practical migration experience, implementation lessons, and real-world outcomes. Early submissions have a significantly higher chance of selection. All accepted speakers are subject to our strict **Zero Product Promotion Guarantee**—ensuring authentic insights, not sales pitches."
-    links:
-      - text: "Submit your proposal →"
-        url: "/events/2026/pqc-conference-amsterdam-nl/propose/"
-        class: "btn-outline-primary"
-{{< /cards >}}

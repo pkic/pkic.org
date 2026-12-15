@@ -412,7 +412,7 @@
     box-shadow: var(--pk-focus);
   }
 
-  /* What a talk's own page holds, said on its card; the card is the one link. */
+  /* What a talk's own page holds, said on its card; each note opens that page. */
   .pk-content-agenda__media-note {
     display: inline-flex;
     align-items: center;
@@ -420,6 +420,11 @@
     font-size: var(--pk-text-xs);
     font-weight: 600;
     color: var(--pk-ink-muted);
+    text-decoration: none;
+  }
+
+  .pk-content-agenda__media-note:hover {
+    color: var(--pk-accent-ink);
   }
 
   .pk-content-agenda__media-note svg {
