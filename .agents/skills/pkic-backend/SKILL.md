@@ -38,7 +38,9 @@ Apply this skill during ordinary implementation, not only performance investigat
 
 Connected chat, questions, polls, reactions, and studio controls should use Durable Object storage and WebSockets with **zero per-message D1 calls**. Do not reintroduce D1 into acknowledgments or broadcasts through authorization, graphics refresh, or enrichment helpers.
 
-Reuse [the canonical room access lease](../../../functions/_lib/services/live-session/room-access-lease.ts) and its policy, including background refresh, hard expiry, credential expiry, erasure, and admission checks. Its cached-authority window is additional to replica lag. Do not invent another cache or extend its lifetime to meet a latency budget. Verify that stalled D1 refreshes cannot stall an otherwise authorized live interaction and that expired leases refuse access.
+Reuse [the canonical room access lease](../../../functions/_lib/services/live-session/room-access-lease.ts) and its policy, including background refresh, hard expiry, credential expiry, erasure, and admission checks. Its cached-authority window is additional to replica lag. Do not invent another cache or extend its lifetime to meet a latency budget.
+
+The sign-in session is the one point of entry that decides whether a caller is authenticated; do not build a second first-level authentication beside it. Access derived from it, such as the lease's grant on a socket, is subsidiary: it is issued only after the sign-in was checked, it never outlives or bypasses that sign-in, and it ends when the sign-in is revoked or expires. A live socket is admitted by its room: the Worker verifies the sign-in's signature without reading D1, and the room checks the sign-in and the person's access in the read its concurrent joiners share, then attaches the grant. Do not add Worker-side lookups in front of that check. Verify that stalled D1 refreshes cannot stall an otherwise authorized live interaction and that expired leases refuse access.
 
 ## Prove the budget and the behavior
 

@@ -1,55 +1,45 @@
 import { z } from "zod";
-import { databaseIdSchema } from "../../../../assets/shared/schemas/identifiers";
 import { liveLocationChatDayAt } from "../../../../assets/shared/live-location-chat";
 import { liveLocationChatScopeSchema } from "../../../../assets/shared/schemas/live-location-chat";
-import { AppError } from "../../errors";
-import type { DatabaseLike, Env } from "../../types";
-import { getEventBySlug } from "../events";
+import type { DatabaseLike } from "../../types";
+import type { UserSessionTokenClaims } from "../../auth/user-session-token";
 import {
   prepareLiveLocationChatRead,
   type LiveLocationChatRecord,
   type LiveLocationChatRow,
 } from "./location-chat-read";
-import { liveRoomParticipantSchema, type LiveRoomParticipant } from "./room-admission";
-import { offeredOverlayToken, signedInLiveParticipant } from "./room-access";
 
-/** What the Worker tells a location's chat about a socket it admitted, through the room binding only. */
-export const LIVE_LOCATION_CHAT_ADMISSION_HEADER = "x-pkic-live-location-chat-admission";
+/**
+ * What the Worker tells a location's chat about a signed-in socket it has not admitted, through the room
+ * binding only: whose sign-in token it verified, and the location's day and sessions it read to find the
+ * chat. The chat decides the person in its own access read, shared by everyone joining at that moment.
+ */
+export const LIVE_LOCATION_CHAT_JOIN_HEADER = "x-pkic-live-location-chat-join";
 
-export const liveLocationChatAdmissionSchema = z
+export const liveLocationChatJoinSchema = z
   .object({
     eventId: z.string().min(1).max(200),
     scope: liveLocationChatScopeSchema,
-    participant: liveRoomParticipantSchema.extend({ locationOccurrenceIds: z.array(databaseIdSchema).optional() }),
+    /** Verified nonsecret claims, accepted only from the Worker through its private binding. */
+    sessionClaims: z.custom<UserSessionTokenClaims>((value) => typeof value === "object" && value !== null),
     readBookmark: z.string().min(1).max(1024).optional(),
   })
   .strict();
-export type LiveLocationChatAdmission = z.infer<typeof liveLocationChatAdmissionSchema>;
+export type LiveLocationChatJoin = z.infer<typeof liveLocationChatJoinSchema>;
 
 /**
- * Admits one socket to a location's chat for the day it joins at `now`: the one open now, else the next, else
- * the last. Operators join as operators; others as a speaker credited on, or an attendee with access to, any
- * of that day's sessions there. A browser source has no chat to join.
+ * The location's chat for the day a socket joins at `now`: the one open now, else the next, else the last.
+ * It is the same for every caller and names the chat's room; who may join is the chat's own decision.
  */
-export async function admitLiveLocationChatParticipant(
+export async function readLiveLocationChat(
   db: DatabaseLike,
-  env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
-  request: Request,
-  params: { eventSlug: string; roomId: string },
+  eventId: string,
+  roomId: string,
   now = Date.now(),
-): Promise<{ record: LiveLocationChatRecord; participant: LiveRoomParticipant }> {
-  if (offeredOverlayToken(request) !== null)
-    throw new AppError(403, "LIVE_LOCATION_CHAT_SOURCE", "A browser source cannot join a location's chat.");
-  const event = await getEventBySlug(db, params.eventSlug);
-  const read = prepareLiveLocationChatRead(db, event.id, params.roomId);
+): Promise<LiveLocationChatRecord> {
+  const read = prepareLiveLocationChatRead(db, eventId, roomId);
   const rows = (await read.statement.all<LiveLocationChatRow>()).results ?? [];
-  const record = read.decode(rows, (days) => liveLocationChatDayAt(days, now));
-  const participant = await signedInLiveParticipant(db, request, env, {
-    eventId: event.id,
-    occurrenceIds: record.sessions.map((session) => session.occurrenceId),
-    speakersByOccurrence: record.speakersByOccurrence,
-  });
-  return { record, participant };
+  return read.decode(rows, (days) => liveLocationChatDayAt(days, now));
 }
 
 /** The scope a chat stores and sends, from the record its admission read. */
