@@ -116,6 +116,8 @@ export function applyLiveRoomMessage(
       return { ...state, opening: message.opening };
     case "room.moved.changed":
       return { ...state, movedOn: message.movedOn };
+    case "rating.changed":
+      return { ...state, rating: message.rating };
     case "sources.changed":
       return { ...state, sources: message.sources };
     case "audience.changed":

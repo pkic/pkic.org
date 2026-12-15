@@ -157,3 +157,19 @@ export function parseLiveRoomMessage(raw: string | ArrayBuffer): LiveRoomClientM
     return null;
   }
 }
+
+/** Tells the sender why the room refused their command, naming the request it answers; the socket stays open. */
+export function refuseLiveCommand(
+  socket: WebSocket,
+  command: LiveRoomClientMessage | null,
+  refusal: { code: string; message: string },
+): void {
+  if (socket.readyState !== WebSocket.OPEN) return;
+  socket.send(
+    serializeLiveRoomMessage({
+      type: "room.refused",
+      ...refusal,
+      ...(command && "operationId" in command ? { operationId: command.operationId } : {}),
+    }),
+  );
+}

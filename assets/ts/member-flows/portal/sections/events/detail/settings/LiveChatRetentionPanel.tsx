@@ -27,7 +27,10 @@ import {
 type KeepDays = EventLiveChatSettings["keepDays"];
 
 const CHOICES: Record<KeepDays, { label: string; hint: string }> = {
-  7: { label: "1 week", hint: "Chat, reactions, individual votes, and poll answers are erased after a week." },
+  7: {
+    label: "1 week",
+    hint: "Chat, reactions, rating comments, and individual votes, poll answers, and ratings are erased after a week.",
+  },
   90: {
     label: "90 days",
     hint: "Everything stays for 90 days, so organizers have longer to download it.",
@@ -93,7 +96,7 @@ export function LiveChatRetentionPanel({
               group
               {...form.of("liveChat.keepDays")}
               label="Keep live session data after each session for"
-              help="Questions, answers, and poll results stay with the event either way. A shorter choice takes effect within a day, including for sessions that have already ended."
+              help="Questions, answers, poll results, and average ratings stay with the event either way. A shorter choice takes effect within a day, including for sessions that have already ended."
             >
               {(control) => (
                 <div class="pk-stack">

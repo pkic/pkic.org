@@ -104,6 +104,9 @@ CREATE TABLE IF NOT EXISTS session_poll_tallies (
 CREATE TABLE IF NOT EXISTS session_poll_ballots (
   poll_id TEXT NOT NULL, user_id TEXT NOT NULL, answer_json TEXT NOT NULL, PRIMARY KEY(poll_id, user_id));
 CREATE INDEX IF NOT EXISTS session_poll_ballots_user ON session_poll_ballots(user_id);
+CREATE TABLE IF NOT EXISTS session_ratings (user_id TEXT PRIMARY KEY, score INTEGER NOT NULL, rated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS session_rating_feedback (user_id TEXT PRIMARY KEY, answers_json TEXT NOT NULL, sent_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS session_rating_tallies (score INTEGER PRIMARY KEY, votes INTEGER NOT NULL, change_seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reaction_totals (reaction TEXT PRIMARY KEY, total INTEGER NOT NULL, change_seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS room_controls (name TEXT PRIMARY KEY, value_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_actions (

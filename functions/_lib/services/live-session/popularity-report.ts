@@ -21,6 +21,8 @@ interface PopularityRow {
   questions: number;
   question_votes: number;
   poll_answers: number;
+  ratings: number;
+  average_rating: number | null;
   [column: `r${number}`]: number;
 }
 
@@ -37,11 +39,13 @@ const SORTS: Readonly<Record<string, string>> = {
   questions: "questions",
   questionVotes: "question_votes",
   pollAnswers: "poll_answers",
+  ratings: "ratings",
+  averageRating: "average_rating",
 };
 
 /**
  * One row per agenda session that received any reaction, chat message,
- * question or poll answer, from the live rooms' durable copies. Questions an
+ * question, poll answer or rating, from the live rooms' durable copies. Questions an
  * operator prepared count their votes, not as asked. Each source is aggregated
  * through its event-and-session index before the join, and the page and its
  * total share one source, so sorting, search and paging stay in D1.
@@ -65,19 +69,24 @@ function prepareSessionPopularityReport(
           WHERE event_id=${scope.sql} GROUP BY occurrence_id),
         p AS (SELECT occurrence_id,SUM(respondents) AS answers FROM event_session_polls
           WHERE event_id=${scope.sql} GROUP BY occurrence_id),
+        t AS (SELECT occurrence_id,SUM(vote_count) AS ratings,ROUND(1.0*SUM(score*vote_count)/NULLIF(SUM(vote_count),0),1) AS average
+          FROM event_session_rating_tallies WHERE event_id=${scope.sql} GROUP BY occurrence_id),
         s AS (SELECT o.id,o.title,o.start_at,COALESCE(r.total,0) AS reaction_total,
           ${REACTION_COLUMNS.map(({ column }) => `COALESCE(r.${column},0) AS ${column}`).join(",")},
           COALESCE(c.messages,0) AS chat_messages,COALESCE(c.people,0) AS chat_people,
-          COALESCE(q.asked,0) AS questions,COALESCE(q.votes,0) AS question_votes,COALESCE(p.answers,0) AS poll_answers
-          FROM (SELECT occurrence_id FROM r UNION SELECT occurrence_id FROM c UNION SELECT occurrence_id FROM q UNION SELECT occurrence_id FROM p) ids
+          COALESCE(q.asked,0) AS questions,COALESCE(q.votes,0) AS question_votes,COALESCE(p.answers,0) AS poll_answers,
+          COALESCE(t.ratings,0) AS ratings,t.average AS average_rating
+          FROM (SELECT occurrence_id FROM r UNION SELECT occurrence_id FROM c UNION SELECT occurrence_id FROM q UNION SELECT occurrence_id FROM p UNION SELECT occurrence_id FROM t) ids
           JOIN event_agenda_occurrences o ON o.id=ids.occurrence_id AND o.event_id=${scope.sql}
-          LEFT JOIN r ON r.occurrence_id=o.id LEFT JOIN c ON c.occurrence_id=o.id LEFT JOIN q ON q.occurrence_id=o.id LEFT JOIN p ON p.occurrence_id=o.id)`,
-      selectSql: `SELECT o.id AS occurrence_id,o.title,o.start_at,reaction_total,${REACTION_COLUMNS.map(({ column }) => column).join(",")},chat_messages,chat_people,questions,question_votes,poll_answers`,
-      fromSql: `FROM s o WHERE (reaction_total>0 OR chat_messages>0 OR questions>0 OR poll_answers>0)${search ? ` AND ${search.sql}` : ""}`,
+          LEFT JOIN r ON r.occurrence_id=o.id LEFT JOIN c ON c.occurrence_id=o.id LEFT JOIN q ON q.occurrence_id=o.id LEFT JOIN p ON p.occurrence_id=o.id
+          LEFT JOIN t ON t.occurrence_id=o.id)`,
+      selectSql: `SELECT o.id AS occurrence_id,o.title,o.start_at,reaction_total,${REACTION_COLUMNS.map(({ column }) => column).join(",")},chat_messages,chat_people,questions,question_votes,poll_answers,ratings,average_rating`,
+      fromSql: `FROM s o WHERE (reaction_total>0 OR chat_messages>0 OR questions>0 OR poll_answers>0 OR ratings>0)${search ? ` AND ${search.sql}` : ""}`,
       bindings: [
         ...LIVE_REACTION_IDS,
         ...scope.bindings,
         JSON.stringify(LIVE_REACTION_IDS),
+        ...scope.bindings,
         ...scope.bindings,
         ...scope.bindings,
         ...scope.bindings,
@@ -108,6 +117,8 @@ function decodeSessionPopularityReport(
     questions: Number(row.questions),
     questionVotes: Number(row.question_votes),
     pollAnswers: Number(row.poll_answers),
+    ratings: Number(row.ratings),
+    averageRating: row.average_rating === null ? null : Number(row.average_rating),
   }));
   return sessionPopularityReportResponseSchema.parse({
     sessions,

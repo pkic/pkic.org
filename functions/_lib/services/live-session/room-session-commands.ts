@@ -7,6 +7,7 @@ import type { LiveRoomEngagement } from "./room-engagement";
 import type { LiveRoomParticipation } from "./room-participation";
 import type { LiveRoomPresence } from "./room-presence";
 import type { LiveRoomQuestionCommands } from "./room-question-commands";
+import type { LiveRoomRating } from "./room-rating";
 import type { LiveRoomQuestions } from "./room-questions";
 import type { LiveRoomStore } from "./room-store";
 
@@ -53,6 +54,7 @@ export class LiveSessionCommands {
     private readonly questionCommands: LiveRoomQuestionCommands,
     private readonly questions: LiveRoomQuestions,
     private readonly engagement: LiveRoomEngagement,
+    private readonly rating: LiveRoomRating,
     private readonly presence: LiveRoomPresence,
     /** An operator's desk control, applied and broadcast. */
     private readonly operate: (actor: Actor, session: LiveRoomSession, message: LiveDeskCommand) => Promise<Handled>,
@@ -114,6 +116,11 @@ export class LiveSessionCommands {
         return asking
           ? this.engagement.votePoll(actor.userId, message.pollId, message.answer, socket)
           : REFUSALS.questionsClosed;
+      case "rating.give":
+      case "rating.feedback":
+      case "rating.mode":
+        // A rating keeps its own times: it opens near the end and outlasts the questions.
+        return this.rating.handle(viewer, actor, session, message, socket);
       case "presence.update":
         if (!operator) return REFUSALS.operatorOnly;
         this.presence.update(actor, message);
