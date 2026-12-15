@@ -32,7 +32,7 @@ import { LiveChatReactionStore } from "./room-chat-reactions";
 import { LiveRoomPeople } from "./room-people";
 import { LiveRoomAuthors } from "./room-authors";
 import { LiveRoomQuestions } from "./room-questions";
-import { DurableObject } from "cloudflare:workers";
+import { SocketAdmissionObject } from "../../socket-admission";
 import { LIVE_ROOM_POLICY } from "../../../../assets/shared/live-session-policy";
 import {
   liveRoomRefusalCloseCode,
@@ -82,7 +82,7 @@ const ERASURE = { userId: "", name: "Privacy erasure" };
  * Session questions, polls, chat and controls use hibernating sockets with
  * participant attachments. The alarm owns durable D1 copies and room erasure.
  */
-export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRoomRpc {
+export class LiveSessionRoom extends SocketAdmissionObject implements LiveSessionRoomRpc {
   private readonly databaseSession: LiveRoomDatabaseSession;
   private readonly sessionEnv: Env;
   private readonly access: LiveRoomAccessLease;
@@ -387,9 +387,10 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
 
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === "/program/connect") return this.program.connect(request);
-    if (path === "/chat/connect") return this.locationChat.connect(request);
-    return connectLiveOccurrence(request, {
+    const admission = this.takeSocketAdmission(request);
+    if (path === "/program/connect") return this.program.connect(admission);
+    if (path === "/chat/connect") return this.locationChat.connect(admission);
+    return connectLiveOccurrence(admission, {
       ctx: this.ctx,
       store: this.store,
       access: this.access,

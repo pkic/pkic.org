@@ -14,8 +14,6 @@ import { liveRoomParticipantSchema, type LiveRoomParticipant } from "./room-admi
 import { offeredOverlayToken, signedInLiveParticipant } from "./room-access";
 
 /** What the Worker tells a location's chat about a socket it admitted, through the room binding only. */
-export const LIVE_LOCATION_CHAT_ADMISSION_HEADER = "x-pkic-live-location-chat-admission";
-
 export const liveLocationChatAdmissionSchema = z
   .object({
     eventId: z.string().min(1).max(200),
