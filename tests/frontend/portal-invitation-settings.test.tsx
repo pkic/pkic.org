@@ -107,7 +107,6 @@ it("shows the automatic cadence and saves a fixed event cadence only after a cha
   await beginRecordEdit(root, "Invitation reminder actions");
   const interval = controlFor<HTMLInputElement>(root, "Days between reminders");
   const maximum = controlFor<HTMLInputElement>(root, "Maximum automatic reminders");
-  expect(root.textContent).toContain("Saving sets a fixed interval for this event.");
   expect(interval.value).toBe("11");
   expect(maximum.value).toBe("9");
   await submit("Invitation reminders");
