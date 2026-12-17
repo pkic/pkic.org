@@ -20,6 +20,7 @@ The ultimate end state is a supply chain running entirely at **[Level 5 (Optimiz
 - **Define formal gates**: Establish pass/fail gates based on product categories. Require third-party assessment or PKIC Certification for critical suppliers.
 - **Prioritize and chase**: Run structured campaigns targeting your top-tier vendors—especially those providing identity, cloud architecture, hardware security, and long-term data storage.
 - **Enforce HNDL protection**: Zero tolerance for [Level 0](/wg/pqc/pqcmm/levels/0-none/) in systems transmitting or storing long-lived, highly classified, or regulated data. Exposure to **Harvest Now, Decrypt Later (HNDL)** attacks must trigger immediate escalation and remediation planning.
+- **Address Trust Now, Forge Later risk**. A device that trusts a signing key today could accept a forged firmware update in the future. Ask suppliers how they will replace vulnerable trust anchors and update signature verification on devices already in service.
 - **Build the inventory**: Maintain a comprehensive supplier inventory integrated with your Governance, Risk, and Compliance (GRC) tooling, tracking the progress of every supplier toward [Level 5](/wg/pqc/pqcmm/levels/5-optimized/).
 
 ## Buy, Evaluate, Contract, Monitor
