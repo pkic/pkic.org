@@ -30,7 +30,7 @@ async function clickDownload(name: string, respond: (path: string) => Response) 
   await act(async () => button.click());
 }
 
-it.each(["questions", "participation"])("saves the event's %s as a file", async (resource) => {
+it.each(["questions", "ratings", "participation"])("saves the event's %s as a file", async (resource) => {
   await clickDownload(`Download ${resource} (CSV)`, (path) => {
     expect(path).toBe(`/api/v1/events/event-one/agenda/${resource}/exports`);
     return new Response("Session\r\nKeynote", { headers: { "content-type": "text/csv" } });

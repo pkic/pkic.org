@@ -166,6 +166,7 @@ async function participantFromSession(
   return {
     role,
     ...(studio ? { studio } : {}),
+    ...(operator && record.speakerUserIds?.includes(userId) ? { credited: true } : {}),
     ...(locationOccurrenceIds ? { locationOccurrenceIds } : {}),
     userId,
     name: person.name,

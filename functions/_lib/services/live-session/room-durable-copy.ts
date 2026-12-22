@@ -136,7 +136,7 @@ function preparePollCopy(db: DatabaseLike, copy: LiveRoomPendingCopy, poll: Live
 /**
  * Writes a room's changes since its last copy to D1 as one atomic batch:
  * the changed questions with what the check found for them, opened or closed polls with their tallies (never who
- * voted for what), reaction and chat totals (never message text), and the audit rows for the staff actions
+ * voted for what), rating, reaction and chat totals (never message text), and the audit rows for the staff actions
  * taken meanwhile. Every statement is an upsert or an idempotent insert keyed
  * by the room's own sequence, so the room's alarm may retry a batch whose
  * outcome it never learned without duplicating anything.
@@ -155,6 +155,14 @@ export async function copyLiveRoomToD1(db: DatabaseLike, copy: LiveRoomPendingCo
            ON CONFLICT(event_id,occurrence_id,reaction) DO UPDATE SET total=excluded.total,copied_at=excluded.copied_at`,
         )
         .bind(copy.eventId, copy.occurrenceId, reaction.reaction, reaction.total, copiedAt),
+    ),
+    ...copy.ratings.map((rating) =>
+      db
+        .prepare(
+          `INSERT INTO event_session_rating_tallies(event_id,occurrence_id,score,vote_count,copied_at) VALUES(?,?,?,?,?)
+           ON CONFLICT(event_id,occurrence_id,score) DO UPDATE SET vote_count=excluded.vote_count,copied_at=excluded.copied_at`,
+        )
+        .bind(copy.eventId, copy.occurrenceId, rating.score, rating.votes, copiedAt),
     ),
     ...copy.staffActions.map((action) =>
       prepareScopedAuditLog(

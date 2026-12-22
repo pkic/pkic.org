@@ -13,7 +13,7 @@ import type { Column } from "../../../../../components/Table";
 
 const REACTION_EMOJI = new Map<string, string>(LIVE_REACTIONS.map((reaction) => [reaction.id, reaction.emoji]));
 
-type CountKey = "reactionTotal" | "chatPeople" | "questions" | "questionVotes" | "pollAnswers";
+type CountKey = "reactionTotal" | "chatPeople" | "questions" | "questionVotes" | "pollAnswers" | "ratings";
 
 function countColumn(header: string, key: CountKey): Column<SessionPopularityReportRow> {
   return {
@@ -27,7 +27,7 @@ function countColumn(header: string, key: CountKey): Column<SessionPopularityRep
 
 /**
  * How each session's audience took part, side by side: its reactions with
- * their breakdown, the chat, the questions asked and voted on, and the poll answers,
+ * their breakdown, its star rating, the chat, the questions asked and voted on, and the poll answers,
  * sorted and paged by the server so organizers can compare sessions after the
  * event. Each reaction also has its own column, hidden until a reader wants
  * to sort by it.
@@ -46,7 +46,7 @@ export function SessionPopularityReport({ slug, clock }: { slug: string; clock?:
       caption="Session popularity"
       urlState="sessionPopularity"
       searchPlaceholder="Find a session…"
-      empty="No session has reactions, chat messages, questions, or poll answers yet. They appear here shortly after a live session starts."
+      empty="No session has reactions, ratings, chat messages, questions, or poll answers yet. They appear here shortly after a live session starts."
       inset={
         <p class="pk-small pk-muted">
           Reactions count each person once per reaction every 10 seconds, so they reflect people, not clicks.
@@ -104,6 +104,24 @@ export function SessionPopularityReport({ slug, clock }: { slug: string; clock?:
           cell: (row) => formatNumber(row.reactions.find((count) => count.reaction === reaction.id)?.total ?? 0),
           sort: { asc: reaction.id, desc: `-${reaction.id}`, defaultDirection: "desc" },
         })),
+        {
+          header: "Rating",
+          align: "end",
+          width: "fit",
+          cell: (row) =>
+            row.averageRating === null ? (
+              "—"
+            ) : (
+              <>
+                <div>{formatNumber(row.averageRating)} of 5</div>
+                <div class="pk-small pk-muted">
+                  from {formatNumber(row.ratings)} {row.ratings === 1 ? "rating" : "ratings"}
+                </div>
+              </>
+            ),
+          sort: { asc: "averageRating", desc: "-averageRating", defaultDirection: "desc" },
+        },
+        { ...countColumn("Ratings", "ratings"), defaultHidden: true },
         {
           header: "Chat messages",
           align: "end",

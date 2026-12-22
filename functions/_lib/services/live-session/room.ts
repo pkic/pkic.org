@@ -1,5 +1,8 @@
 import { AppError } from "../../errors";
 import { LiveRoomEngagement } from "./room-engagement";
+import { forgetLiveParticipant } from "./room-forget";
+import { LiveRoomRating } from "./room-rating";
+import { LiveRatingStore, type LiveRoomRatings } from "./room-rating-store";
 import { LiveRoomAnswers } from "./room-answers";
 import { LiveRoomAnswerStore } from "./room-answer-store";
 import { LiveRoomModerationStore } from "./room-moderation-store";
@@ -53,7 +56,7 @@ import { LivePollStore } from "./room-poll-store";
 import { LivePreparedQuestionStore } from "./room-prepared-question-store";
 import { LiveRoomPreparedQuestions } from "./room-prepared-questions";
 import { LiveRoomPolls } from "./room-polls";
-import { parseLiveRoomMessage, serializeLiveRoomMessage } from "./room-projection";
+import { parseLiveRoomMessage, refuseLiveCommand } from "./room-projection";
 import { LiveRoomSql } from "./room-sql";
 import { LiveRoomDatabaseSession } from "./room-database-session";
 import { LiveRoomStore } from "./room-store";
@@ -74,9 +77,6 @@ const REFUSALS = {
 } satisfies Record<string, LiveRefusal>;
 
 const copyDue = (): number => Date.now() + LIVE_ROOM_POLICY.durableCopyDelaySeconds * 1000;
-
-/** Who the room names when it clears something on a person's erasure rather than an operator's action. */
-const ERASURE = { userId: "", name: "Privacy erasure" };
 
 /**
  * Session questions, polls, chat and controls use hibernating sockets with
@@ -104,6 +104,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
   private readonly decisions: LiveRoomModerationStore;
   private readonly participation: LiveRoomParticipation;
   private readonly polls: LiveRoomPolls;
+  private readonly rating: LiveRoomRating;
   private readonly broadcast: LiveRoomBroadcast;
   private readonly graphics: LiveRoomGraphics;
   private readonly outputs: LiveRoomOutputs;
@@ -126,6 +127,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     this.sessionEnv = { ...env, DB: this.databaseSession };
     this.program = new LiveRoomProgram(ctx, this.sessionEnv, (bookmark) => this.databaseSession.seedBookmark(bookmark));
     this.pollStore = new LivePollStore(this.sql);
+    const ratingStore = new LiveRatingStore(this.sql);
     const preparedStore = new LivePreparedQuestionStore(this.sql);
     this.chat = new LiveRoomChat(this.sql);
     const classifiers = new LiveRoomClassifiers(this.sessionEnv, this.store, this.location);
@@ -139,6 +141,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
         ...this.chat.authors(),
         ...this.store.questions().map((row) => row.author_user_id),
         ...this.answerStore.authors(),
+        ...ratingStore.feedbackAuthors(),
       ],
       (userId) => this.forgetParticipant(userId),
       (checked, blocked, readAt) => this.participation.eventBlocksRead(checked, blocked, readAt),
@@ -163,6 +166,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
       ctx,
       this.store,
       this.pollStore,
+      ratingStore,
       preparedStore,
       this.chatFeed,
       this.sessionEnv.DB,
@@ -275,6 +279,9 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     this.engagement = new LiveRoomEngagement(ctx, this.store, this.polls, this.broadcast, () =>
       this.scheduleAlarm(copyDue(), true),
     );
+    this.rating = new LiveRoomRating(ctx, this.store, ratingStore, this.broadcast, () =>
+      this.scheduleAlarm(copyDue(), true),
+    );
     this.desk = {
       questions: this.questions,
       preparedQuestions: this.preparedQuestions,
@@ -293,6 +300,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
       this.questionCommands,
       this.questions,
       this.engagement,
+      this.rating,
       this.presence,
       async (actor, session, message) => {
         const program = this.store.stage();
@@ -308,10 +316,13 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
   /** The studio loaded another session in this physical room, `next`, or none. */
   async endProgramSources(roomId: string, next: string | null): Promise<void> {
     closeLiveRoomProgramSources(this.ctx, roomId);
+    // The session ends first, so whoever follows the studio away already knows it did.
+    await this.rating.programLeft(roomId);
     for (const message of this.controls.programLeft(next)) await this.broadcast.all(message);
   }
 
-  async enterProgram(): Promise<void> {
+  async enterProgram(roomId: string): Promise<void> {
+    await this.rating.programEntered(roomId);
     for (const message of this.controls.programEntered()) await this.broadcast.all(message);
   }
 
@@ -440,14 +451,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
       if (!(error instanceof AppError) || error.status < 400 || error.status >= 500) throw error;
       refusal = { code: error.code, message: error.message };
     }
-    if (refusal && socket.readyState === WebSocket.OPEN)
-      socket.send(
-        serializeLiveRoomMessage({
-          type: "room.refused",
-          ...refusal,
-          ...(message && "operationId" in message ? { operationId: message.operationId } : {}),
-        }),
-      );
+    if (refusal) refuseLiveCommand(socket, message, refusal);
   }
 
   async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
@@ -478,44 +482,30 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
     });
   }
 
-  /**
-   * A person's account was anonymized: their questions leave the room, their
-   * votes and ballots are withdrawn, and their open connections end. Safe to
-   * repeat; the caller retries until it returns.
-   */
+  /** A person's account was anonymized: everything of theirs leaves the room. Safe to repeat. */
   async forgetParticipant(userId: string): Promise<void> {
     // A room already erased after its session holds nothing to forget, and must stay empty.
     if (!this.sql.holdsData()) return;
-    this.access.forget(userId);
-    const at = nowIso();
-    const changedThreads = this.answerStore.forget(userId);
-    const { removed, recounted } = this.store.forgetQuestions(userId);
-    const polls = this.pollStore.forget(userId);
-    const room = this.store.session();
-    if (room) await this.preparedQuestions.forget(room.session, userId);
-    const chat = this.chat.forget(userId);
-    this.decisions.forget(userId);
-    this.authors.prune();
-    for (const questionId of changedThreads) await this.answers.publish(questionId);
-    for (const socket of this.ctx.getWebSockets()) {
-      const viewer = socket.deserializeAttachment() as LiveRoomParticipant;
-      if (viewer.userId !== userId) continue;
-      if (!this.ctx.getTags(socket).includes(LIVE_PROGRAM_SOCKET_TAG)) await this.left(socket);
-      try {
-        socket.close(1008, "Access ended");
-      } catch {
-        // Already closed.
-      }
-    }
-    for (const removed of chat) await this.broadcast.chatRemoved(removed);
-    for (const questionId of removed) {
-      await this.broadcast.all({ type: "question.removed", questionId });
-      for (const message of this.controls.withdraw(ERASURE, "question", questionId, at))
-        await this.broadcast.all(message);
-    }
-    for (const questionId of recounted) await this.broadcast.question(questionId);
-    for (const pollId of polls) await this.broadcast.poll(pollId);
-    if (removed.length || recounted.length || chat.length) this.graphics.lists.due();
+    await forgetLiveParticipant(
+      {
+        ctx: this.ctx,
+        access: this.access,
+        answers: this.answers,
+        answerStore: this.answerStore,
+        authors: this.authors,
+        broadcast: this.broadcast,
+        chat: this.chat,
+        controls: this.controls,
+        decisions: this.decisions,
+        graphics: this.graphics,
+        pollStore: this.pollStore,
+        preparedQuestions: this.preparedQuestions,
+        rating: this.rating,
+        store: this.store,
+        left: (socket) => this.left(socket),
+      },
+      userId,
+    );
     if (this.store.hasPendingCopy() || this.location.pendingCopy()) await this.scheduleAlarm(copyDue(), true);
   }
 
@@ -531,6 +521,11 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
   async participantActivity(): Promise<LiveRoomActivityRow[]> {
     if (!this.sql.holdsData()) return [];
     return readLiveRoomActivity(this.sql, this.store.session()?.session.occurrenceId ?? null);
+  }
+
+  /** The session's counts and what attendees wrote, without who they are, for the event's ratings download. */
+  async ratings(): Promise<LiveRoomRatings | null> {
+    return this.sql.holdsData() ? this.rating.download(this.env.DB) : null;
   }
 
   /** Erases both chat channels, keeping the counts; false while the room is still open. */
@@ -551,6 +546,7 @@ export class LiveSessionRoom extends DurableObject<Env> implements LiveSessionRo
   /** The session is a week over: erase the room, unless its event keeps live sessions longer. */
   private async purge(): Promise<void> {
     this.engagement.clear();
+    this.rating.clear();
     this.onScreenLists.stop();
     const scope = liveRoomChatScope(this.store, this.location);
     const forget = (userId: string) => this.forgetParticipant(userId);

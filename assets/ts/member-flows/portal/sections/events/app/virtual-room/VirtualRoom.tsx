@@ -30,6 +30,7 @@ import { usePortalHashLocation } from "../../../../hash-location";
 import { useAgendaProgram, type AgendaProgram } from "../../detail/participation/useAgendaProgram";
 import { ROOM_PANELS, ROOM_WIDE_QUERY, VirtualRoomFrame, type RoomPanelId } from "./VirtualRoomFrame";
 import { VirtualRoomChat, VirtualRoomQuestions, VirtualRoomReactions, useRoomLive } from "./VirtualRoomPanels";
+import { LiveRatingPrompt } from "../../../../../../live-session/LiveRatingPrompt";
 import { useLocationChat } from "../../../../../../live-session/useLocationChat";
 import { VirtualRoomSponsors } from "./VirtualRoomSponsors";
 import { sessionStartsIn, VirtualRoomInRoom, VirtualRoomNowPlaying, VirtualRoomPlayer } from "./VirtualRoomPlayer";
@@ -133,6 +134,7 @@ export function VirtualRoom({
   return (
     <>
       {program.error && <ErrorAlert error={program.error} />}
+      <LiveRatingPrompt slug={slug} room={live.room} place={room.id} location={room.name} />
       <VirtualRoomFrame
         wide={wide}
         notice={

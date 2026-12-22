@@ -25,6 +25,7 @@ import { liveReactionsSections } from "./sections-live-reactions";
 import { liveCardColorSections } from "./sections-live-card-colors";
 import { liveSceneSwitchSections } from "./sections-live-scene-switch";
 import { roomScreensSections } from "./sections-room-screens";
+import { liveRatingSections } from "./sections-live-rating";
 import { virtualRoomSections } from "./sections-virtual-room";
 
 export const liveProductionSections: PreviewSection[] = [
@@ -49,4 +50,5 @@ export const liveProductionSections: PreviewSection[] = [
   ...liveCardColorSections,
   ...liveSceneSwitchSections,
   ...virtualRoomSections,
+  ...liveRatingSections,
 ];

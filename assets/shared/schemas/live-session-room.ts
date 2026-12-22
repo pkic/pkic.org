@@ -70,6 +70,7 @@ import * as stageDisplaySettings from "./live-stage-display-settings";
 import * as screenSync from "./live-screen-sync";
 import * as roomOpening from "./live-room-opening";
 import * as roomSources from "./live-room-sources";
+import * as sessionRating from "./live-session-rating";
 import { liveRoomAudienceChangedSchema } from "./live-room-audience";
 import { LIVE_GRAPHIC_THEME_DEFAULTS, liveGraphicThemeSchema } from "../live-graphic-theme";
 import { DEFAULT_LIVE_LOWER_THIRD_MOTION } from "../live-lower-third";
@@ -351,6 +352,7 @@ export const liveRoomSnapshotSchema = z
     /** Whether attendees take part on schedule, or because an operator opened or closed the room. */
     opening: roomOpening.liveRoomOpeningSnapshotSchema,
     movedOn: roomOpening.liveRoomMovedOnSnapshotSchema,
+    rating: sessionRating.liveRatingSnapshotSchema,
     /** How many sources draw each output now; operators only, zeros for everyone else. */
     sources: roomSources.liveRoomSourcesSnapshotSchema,
   })
@@ -417,6 +419,7 @@ export const liveRoomServerMessageSchema = z.discriminatedUnion("type", [
   screenSync.liveScreenSyncChangedSchema,
   roomOpening.liveRoomOpeningChangedSchema,
   roomOpening.liveRoomMovedOnChangedSchema,
+  sessionRating.liveRatingChangedSchema,
   /** Operators only: a source of one of the room's outputs connected or dropped. */
   roomSources.liveRoomSourcesChangedSchema,
   /** Operators only: Program was cleared, and this snapshot restores it. */
@@ -527,6 +530,7 @@ export const liveRoomClientMessageSchema = z.discriminatedUnion("type", [
   liveQuestionModerateSchema,
   liveQuestionRewriteSchema.extend({ type: z.literal("question.rewrite"), questionId: databaseIdSchema }),
   ...livePollClientMessageSchemas,
+  ...sessionRating.liveRatingClientMessageSchemas,
   ...livePreparedQuestionClientMessageSchemas,
   z.object({ type: z.literal("stage.question"), questionId: databaseIdSchema.nullable() }).strict(),
   z
