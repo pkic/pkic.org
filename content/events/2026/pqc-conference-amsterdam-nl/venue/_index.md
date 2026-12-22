@@ -1,4 +1,6 @@
 ---
+# The event is over: kept for links people already have, out of the event menu and search.
+robots: noindex
 title: Venue & Travel - Post-Quantum Cryptography Conference 2026 Amsterdam
 linkTitle: Venue & Travel
 weight: 15

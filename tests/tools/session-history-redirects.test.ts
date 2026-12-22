@@ -25,6 +25,18 @@ describe("archive release redirects", () => {
     ]);
     expect(collectSessionRedirects(snapshot, [])).toEqual([]);
   });
+  it("leads the addresses above a session page to the event's agenda", () => {
+    const withAgenda = [...files, "events/event/agenda/index.html"];
+    expect(collectSessionRedirects(snapshot, withAgenda)).toEqual([
+      { from: "/events/event/", to: "/events/event/agenda/", status: 302 },
+      { from: "/events/event/sessions/", to: "/events/event/agenda/", status: 302 },
+      { from: "/events/legacy/session/", to: "/events/event/sessions/session/", status: 301 },
+    ]);
+    // A page this release renders at one of those addresses keeps it.
+    expect(
+      collectSessionRedirects(snapshot, [...withAgenda, "events/event/index.html"]).map(({ from }) => from),
+    ).not.toContain("/events/event/");
+  });
   it("rejects collisions and sensitive workflow paths", () => {
     expect(() => collectSessionRedirects(snapshot, [...files, "events/legacy/session/index.html"])).toThrow(/collides/);
     expect(() =>
