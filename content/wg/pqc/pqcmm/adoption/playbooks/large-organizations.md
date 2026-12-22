@@ -20,6 +20,7 @@ The long-term objective is for all in-scope suppliers to achieve **[Level 5 (Opt
 - **Run targeted campaigns**: Actively chase assessment reports from your Tier 1 and Tier 2 suppliers first. 
 - **Set procurement floors**: Require assessment reports for all new high-risk procurements. Define minimum acceptable levels for new contracts.
 - **Address HNDL exposure**: Products protecting long-lived sensitive data (e.g., health records, financial history, state secrets) must not remain at [Level 0](/wg/pqc/pqcmm/levels/0-none/). Escalate these immediately to mitigate **Harvest Now, Decrypt Later (HNDL)** risk.
+- **Address Trust Now, Forge Later risk**. A device that trusts a signing key today could accept a forged firmware update in the future. Ask suppliers how they will replace vulnerable trust anchors and update signature verification on devices already in service.
 - **Track progress**: Add the PQCMM level, assurance method, report date, and evidence status to your central vendor-risk records to monitor the journey to [Level 5](/wg/pqc/pqcmm/levels/5-optimized/).
 
 ## Buy, Evaluate, Contract, Monitor
