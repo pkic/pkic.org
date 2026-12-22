@@ -9,13 +9,6 @@ import {
   liveRoomSessionSchema,
 } from "../../../../assets/shared/schemas/live-session-room";
 
-/**
- * What the Worker tells a room about a socket it has already admitted. The
- * room accepts admission metadata only through its binding and validates
- * live access before protected delivery.
- */
-export const LIVE_ROOM_ADMISSION_HEADER = "x-pkic-live-room-admission";
-
 export const liveRoomParticipantSchema = z
   .object({
     role: liveRoomRoleSchema,
@@ -46,7 +39,7 @@ export const liveRoomParticipantSchema = z
     if (value.role !== "overlay" && value.overlayOutput !== undefined)
       context.addIssue({ code: "custom", message: "Only read-only sources draw an output." });
   });
-/** Server-owned connection lease; never accepted in the admission header. */
+/** Server-owned connection lease; never accepted in an admission. */
 export const liveRoomAccessGrantSchema = z
   .object({
     key: z.string(),
@@ -66,6 +59,11 @@ export type LiveRoomParticipant = z.infer<typeof liveRoomParticipantSchema> & {
   questionThreadRequestId?: string;
 };
 
+/**
+ * What the Worker tells a room about a socket it has already admitted. The
+ * room accepts admission metadata only through its binding and validates
+ * live access before protected delivery.
+ */
 export const liveRoomAdmissionSchema = z
   .object({
     eventId: z.string().min(1).max(200),
