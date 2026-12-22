@@ -6,7 +6,8 @@ import { rateLimitErrorDetailsSchema } from "../../../assets/shared/schemas/api-
 import { LIVE_ROOM_FAULT_CLOSE_CODE, liveRoomRefusalCloseCode } from "../../../assets/shared/schemas/live-session-room";
 import { LIVE_ROOM_RETRY_CLOSE_CODE } from "../../../assets/shared/live-room-retry-close";
 import { isSignedLiveOverlayToken } from "../auth/live-session-overlay-token";
-import { getUserSessionToken, verifyUserSessionToken } from "../auth/user-session-token";
+import { verifyUserSessionRequest } from "../auth/user-session-request";
+import { getUserSessionToken, verifyUserSessionToken, type UserSessionTokenClaims } from "../auth/user-session-token";
 import { isTransientD1Failure } from "../dependency-failure";
 import { enforceRateLimit } from "../rate-limit";
 import { getClientIp } from "../request";
@@ -23,6 +24,18 @@ export function assertLiveSocketHandshake(request: Request, protocol: string): v
 }
 
 /**
+ * The sign-in a socket carries, verified by its signature alone. The Worker reads no D1 for it: whether the
+ * sign-in is still valid, and what the person may join, is the room's decision.
+ */
+export async function liveSocketSignIn(
+  request: Request,
+  env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
+): Promise<UserSessionTokenClaims> {
+  if (!getUserSessionToken(request)) throw new AppError(401, "AUTH_REQUIRED", "Sign in to join this session.");
+  return verifyUserSessionRequest(request, env);
+}
+
+/**
  * How long a page is asked to wait when the room's data is overloaded, when it opened too many sockets
  * itself, and when more pages are opening sockets at once than the room's data can admit.
  */
@@ -34,6 +47,11 @@ function closedLiveSocket(code: number, reason: string, protocol: string): Respo
   server.accept();
   server.close(code, reason);
   return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": protocol } });
+}
+
+/** A socket that asks its page to come back after some seconds, without refusing it. */
+export function laterLiveSocket(seconds: number, protocol: string): Response {
+  return closedLiveSocket(LIVE_ROOM_RETRY_CLOSE_CODE, String(seconds), protocol);
 }
 
 export function refusedLiveSocket(error: AppError, protocol: string): Response {

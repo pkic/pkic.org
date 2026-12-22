@@ -22,11 +22,12 @@ export async function loadLiveRoomCommandRead(
   participants: readonly LiveRoomParticipant[],
   authors: readonly LiveRoomParticipant[],
   erasureCandidates: readonly string[],
+  options: { joining?: boolean } = {},
 ): Promise<LiveRoomCommandRead> {
   const { eventId } = room;
   const reads = [];
   for (let offset = 0; offset < participants.length; offset += 512)
-    reads.push(prepareLiveRoomParticipants(db, participants.slice(offset, offset + 512), room, rooms));
+    reads.push(prepareLiveRoomParticipants(db, participants.slice(offset, offset + 512), room, rooms, options));
   const statements = reads.flatMap((read) => read.statements);
   const authorIndex = statements.length;
   const authorIds = [...new Set(authors.flatMap((author) => (author.userId ? [author.userId] : [])))];
