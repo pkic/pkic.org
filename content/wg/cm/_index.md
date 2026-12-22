@@ -56,8 +56,8 @@ deliverables:
     description: A curated list of cryptographic devices and their support for remote key attestation, enabling organizations to verify key hardware security remotely.
     url: /wg/cm/remote-key-attestation/
     status: active
-  - title: Vendor Independent Key Backup
-    description: A practical guide for securely backing up cryptographic keys in a vendor-agnostic manner, ensuring resilience and continuity in PKI operations.
+  - title: PACKeM
+    description: A platform-agnostic cryptographic key migration message format, ensuring resilience and continuity in PKI operations.
     status: development
 
 resources:
