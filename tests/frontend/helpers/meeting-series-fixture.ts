@@ -13,6 +13,7 @@ export function groupEventSeriesFixture(groupId: string, overrides: Partial<Grou
     visibility: "group_members",
     memberEligibility: "owner_group",
     guestPolicy: "occurrence_invitation",
+    reminderPolicy: { enabled: true, minutesBefore: 15, delivery: "personal" },
     meetingEntryPolicy: { authentication: "remember_browser", rememberDays: 30 },
     startsAt: "2026-09-01T15:00:00.000Z",
     recurrenceRule: "FREQ=WEEKLY;INTERVAL=1",

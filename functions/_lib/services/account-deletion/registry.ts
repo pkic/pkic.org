@@ -209,6 +209,11 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
   { table: "account_policy_acceptances", kind: "consent", links: [user("user_id")] },
   { table: "consent_acceptances", kind: "consent", links: [user("user_id")] },
   { table: "event_access_term_acceptances", kind: "consent", links: [user("user_id")] },
+  part({
+    table: "meeting_occurrence_reminders",
+    kind: "email",
+    links: [user("user_id")],
+  }),
   { table: "email_outbox", kind: "email", links: [user("recipient_user_id")] },
   part({
     table: "organization_content_review_notification_intents",
@@ -258,6 +263,12 @@ const authored = (table: string, column: string, where?: RowPredicate) =>
   rule("authored_record", table, column, { where });
 
 export const ACCOUNT_DELETION_BLOCKING_RULES: readonly AccountDeletionBlockingRule[] = [
+  rule("event_participation", "email_outbox", "id", {
+    from: "meeting_occurrence_reminders",
+    foreignKey: false,
+    key: "outbox_id",
+    where: (a) => `${a}.status = 'sending'`,
+  }),
   rule("role", "user_roles", "user_id", { where: liveRole }),
   rule("role", "organization_secondary_contact_nominations", "nominated_user_id"),
   rule("staff_access", "permission_grants", "user_id"),

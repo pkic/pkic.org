@@ -1,3 +1,5 @@
+import { MeetingReminderFields } from "./MeetingReminderFields";
+import { formatNumber } from "../../../../../shared/format-number";
 import { MEETING_CALENDAR_HELP } from "../../../../../shared/meeting-calendar-policy";
 import { useState } from "preact/hooks";
 import { useRevisionEffect } from "../../../../hooks/useRevisionEffect";
@@ -35,16 +37,21 @@ export function MeetingSeriesSettings({
   onChanged: () => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState(() => draftFromSeries(series));
+  const [reminderPolicy, setReminderPolicy] = useState(series.reminderPolicy);
   const [active, setActive] = useState(series.active);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const base = `/api/v1/groups/${encodeURIComponent(groupId)}/meetings/series/${encodeURIComponent(series.id)}`;
 
-  const form = useContractForm(eventSeriesUpdateSchema, seriesChanges(series, draft, active));
+  const form = useContractForm(eventSeriesUpdateSchema, {
+    ...seriesChanges(series, draft, active),
+    ...(JSON.stringify(reminderPolicy) !== JSON.stringify(series.reminderPolicy) ? { reminderPolicy } : {}),
+  });
   function reset() {
     setDraft(draftFromSeries(series));
     setActive(series.active);
+    setReminderPolicy(series.reminderPolicy);
     form.reset();
     setError("");
   }
@@ -53,6 +60,7 @@ export function MeetingSeriesSettings({
   useRevisionEffect(() => {
     setDraft(draftFromSeries(series));
     setActive(series.active);
+    setReminderPolicy(series.reminderPolicy);
     setEditing(false);
   }, draftRevision);
 
@@ -130,6 +138,16 @@ export function MeetingSeriesSettings({
                 meetingEntryRememberDays: form.of("policy.meetingEntryPolicy.rememberDays"),
               }}
             />
+            <MeetingReminderFields
+              policy={reminderPolicy}
+              disabled={saving}
+              onChange={setReminderPolicy}
+              fields={{
+                enabled: form.of("reminderPolicy.enabled"),
+                minutesBefore: form.of("reminderPolicy.minutesBefore"),
+                delivery: form.of("reminderPolicy.delivery"),
+              }}
+            />
             {/* A note about the whole form, not the help text of one control:
             `pk-field__help` belongs to a control inside a `pk-field`. */}
             {series.occurrenceCount > 0 && (
@@ -167,6 +185,19 @@ export function MeetingSeriesSettings({
                   series.meetingEntryPolicy.authentication === "always"
                     ? "Verify on every entry"
                     : `Remember this browser for ${String(series.meetingEntryPolicy.rememberDays)} days`,
+              },
+              {
+                term: "Meeting reminder",
+                value: series.reminderPolicy.enabled
+                  ? `${formatNumber(series.reminderPolicy.minutesBefore)} minutes before the start`
+                  : "Off",
+              },
+              {
+                term: "Reminder delivery",
+                value:
+                  series.reminderPolicy.delivery === "personal"
+                    ? "Personal meeting links"
+                    : "Shared meeting link (BCC)",
               },
               { term: "Status", value: series.active ? "Active" : "Inactive" },
             ]}

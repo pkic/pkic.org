@@ -3,6 +3,13 @@ import { IDENTITY_NOTIFICATION_EMAIL_TEMPLATE } from "../../assets/shared/email-
 export const DEFAULT_TRANSACTIONAL_EMAIL_TEMPLATES = [
   IDENTITY_NOTIFICATION_EMAIL_TEMPLATE,
   {
+    key: "meeting-starting-soon",
+    subjectTemplate: "Starting soon: {{eventName}}",
+    content: "Hello,\n\n**{{eventName}}** starts at {{startsAt}}.\n\n[Join the meeting]({{joinUrl}})\n\nSign in to join. This reminder is only for people who accepted this meeting.",
+    contentType: "markdown",
+    messageType: "transactional",
+  },
+  {
     key: "proposal_speaker_response",
     contentType: "markdown",
     messageType: "transactional",

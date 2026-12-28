@@ -41,6 +41,7 @@ import { runScheduledDueWork } from "../scheduled-due-work";
 import { runSponsorshipDueWork } from "../sponsorship-scheduled-jobs";
 import { runVotesDueWork } from "../votes-scheduled-jobs";
 import { runWeeklyWgChairDigest } from "../wg-chair-digest";
+import { runMeetingReminders } from "../event-series/reminders";
 import { runAutomaticMeetingInvitations } from "../event-series/automatic-invitations";
 import { issueContributorProfileAddresses } from "../people/profile-addresses";
 import { resolveAppBaseUrl } from "../../config";
@@ -308,6 +309,7 @@ export const SCHEDULED_JOB_DEFINITIONS: readonly ScheduledJobDefinition[] = [
     leaseSeconds: DEFAULT_LEASE_SECONDS,
     requiredPermissions: ["events:manage"],
     run: async ({ env, d1QueryBudget }) => {
+      const reminders = await runMeetingReminders(env.DB, env, resolveAppBaseUrl(env), 100, d1QueryBudget);
       const { queued } = await runAutomaticMeetingInvitations(
         env.DB,
         resolveAppBaseUrl(env),
@@ -315,7 +317,7 @@ export const SCHEDULED_JOB_DEFINITIONS: readonly ScheduledJobDefinition[] = [
         d1QueryBudget,
         { signingSecret: env.INTERNAL_SIGNING_SECRET, rsvpEmail: env.RSVP_EMAIL },
       );
-      return { summary: { queued } };
+      return { summary: { queued, reminders } };
     },
   },
   {

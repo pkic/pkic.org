@@ -1,3 +1,4 @@
+import { AppError } from "../../errors";
 import type { z } from "zod";
 import type { eventSeriesCreateSchema } from "../../../../assets/shared/schemas/event-series";
 import type { DatabaseLike } from "../../types";
@@ -61,4 +62,12 @@ export function prepareSeriesEvent(
         input.profileKey,
       ),
   ];
+}
+
+export function normalizeMeetingEventSlug(value: string): string {
+  const slug = value.trim().toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw new AppError(422, "EVENT_SLUG_INVALID", "Event slug must contain lowercase letters, numbers, and hyphens");
+  }
+  return slug;
 }

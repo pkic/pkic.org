@@ -8,6 +8,7 @@ import { profileImageBucketName } from "../profile-image-storage";
 import { prepareStorageDeletion } from "../storage-deletion-outbox";
 import { authorizedUserMutationDb } from "../user-management-authorization";
 import { prepareUserLifecyclePublication } from "../user-lifecycle-publication";
+import { prepareMeetingReminderAddressErasure } from "../event-series/reminder-erasure";
 import { readAccountDeletion } from "./preview";
 import {
   ACCOUNT_DELETION_DELETE_SQL,
@@ -113,6 +114,7 @@ export async function deleteAccount(
       removed: preview.removes,
     }),
     ...prepareAuditAddressRedactions(authorizedDb, account.id, spellings),
+    prepareMeetingReminderAddressErasure(authorizedDb, account.id, at),
     ...storageDeletions,
     ...ACCOUNT_DELETION_DELETE_SQL.map((sql) => authorizedDb.prepare(sql).bind(account.id)),
     authorizedDb.prepare("DELETE FROM users WHERE id = ?1").bind(account.id),

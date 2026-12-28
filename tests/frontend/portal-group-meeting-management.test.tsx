@@ -4,6 +4,7 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   eventOccurrenceGuestInviteSchema,
+  eventSeriesUpdateSchema,
   type EventOccurrence,
   type GroupEventSeries,
 } from "../../assets/shared/schemas/event-series";
@@ -104,6 +105,7 @@ describe("portal group meeting management", () => {
       visibility: "group_members",
       memberEligibility: "owner_group",
       guestPolicy: "occurrence_invitation",
+      reminderPolicy: { enabled: true, minutesBefore: 15, delivery: "personal" },
       meetingEntryPolicy: { authentication: "remember_browser", rememberDays: 30 },
       startsAt: "2026-09-01T13:00:00.000Z",
       recurrenceRule: "FREQ=WEEKLY;INTERVAL=1",
@@ -169,9 +171,43 @@ describe("portal group meeting management", () => {
         expectedUpdatedAt: series.updatedAt,
       },
     });
+    eventSeriesUpdateSchema.parse(requests[0].body);
     expect(requests[0].body).not.toHaveProperty("startsAt");
     expect(requests[0].body).not.toHaveProperty("recurrenceRule");
     expect(onChanged).toHaveBeenCalledOnce();
+  });
+
+  it("validates reminder settings through the update contract and saves the selected delivery", async () => {
+    const series = baseSeries();
+    const fetch = vi.fn(async (_input: unknown, init: RequestInit) => {
+      eventSeriesUpdateSchema.parse(JSON.parse(String(init.body)));
+      return json({ series: { ...series, reminderPolicy: { enabled: true, minutesBefore: 30, delivery: "bcc" } } });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const container = mount(<MeetingSeriesSettings groupId={GROUP_ID} series={series} onChanged={() => {}} />);
+    await beginRecordEdit(container, "Meeting actions");
+    const minutes = controlFor(container, "Minutes before the meeting");
+    await typeInto(minutes, "0");
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(minutes.getAttribute("aria-invalid")).toBe("true");
+    await typeInto(minutes, "30");
+    const delivery = controlFor(container, "Reminder delivery");
+    delivery.value = "bcc";
+    await act(async () => {
+      delivery.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(eventSeriesUpdateSchema.parse(JSON.parse(String(fetch.mock.calls[0][1].body))).reminderPolicy).toEqual({
+      enabled: true,
+      minutesBefore: 30,
+      delivery: "bcc",
+    });
   });
 
   it("adds the first encrypted provider URL without copying an inherited location into the override", async () => {
@@ -459,7 +495,7 @@ describe("portal group meeting management", () => {
 
     // All three parts, or the browser draws its own box in its own accent —
     // which no gate can see and which looks like a bug beside our controls.
-    const active = container.querySelector<HTMLLabelElement>("label.pk-check")!;
+    const active = container.querySelector<HTMLInputElement>(`#meeting-series-active-${series.id}`)!.closest("label")!;
     expect(active.querySelector("input.pk-check__input")).not.toBeNull();
     expect(active.querySelector("span.pk-check__label")?.textContent).toBe("Active series");
     expect(container.querySelector<HTMLInputElement>(`#meeting-series-active-${series.id}`)).not.toBeNull();

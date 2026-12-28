@@ -27,7 +27,7 @@ function referencedTemplateKeys(): Map<string, string> {
   const note = (key: string, file: string) => {
     if (!references.has(key)) references.set(key, relative(root, file));
   };
-  for (const file of sourceFiles(join(root, "functions"))) {
+  for (const file of [...sourceFiles(join(root, "functions")), ...sourceFiles(join(root, "assets/shared"))]) {
     const source = readFileSync(file, "utf8");
     for (const [, expression] of source.matchAll(/\btemplateKey\s*[:=]\s*([^,;\n]+)/g))
       for (const [, key] of expression!.matchAll(/(?:^|[?:])\s*["']([a-z][a-z0-9_-]+)["']/g)) note(key!, file);

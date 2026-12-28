@@ -1,5 +1,6 @@
 /** Shared event-profile, recurrence, occurrence, guest, and meeting-entry contracts. */
 import { z } from "zod";
+import { meetingReminderPolicySchema } from "./meeting-reminders";
 import { isMeetingLocationUrl } from "../meeting-calendar-policy";
 import {
   booleanQueryFlagSchema,
@@ -143,6 +144,7 @@ export const eventSeriesSchema = z.object({
   memberEligibility: eventProfilePolicySchema.shape.memberEligibility.optional(),
   guestPolicy: eventGuestPolicySchema.optional(),
   meetingEntryPolicy: meetingEntryPolicySchema,
+  reminderPolicy: meetingReminderPolicySchema,
   startsAt: utcInstantSchema,
   recurrenceRule: recurrenceRuleSchema,
   timezone: timeZoneSchema,
@@ -176,6 +178,7 @@ export const meetingLocationSchema = trimmedString(0, 500)
   .refine((value) => !isMeetingLocationUrl(value), "Use the private meeting destination field for URLs");
 
 export const eventSeriesCreateSchema = z.object({
+  reminderPolicy: meetingReminderPolicySchema.optional(),
   existingEventId: eventIdSchema.optional(),
   eventName: trimmedString(1, 200),
   eventSlug: z.string().trim().min(1).max(200),

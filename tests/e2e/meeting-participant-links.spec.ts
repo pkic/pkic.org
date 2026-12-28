@@ -140,6 +140,8 @@ for (const broadcast of [false, true]) {
       await expect(page.getByLabel(label)).toBeDisabled();
     }
     await page.getByLabel("Physical location", { exact: true }).fill("Online meeting room");
+    await page.getByLabel("Minutes before the meeting").fill("30");
+    await page.getByLabel("Reminder delivery").selectOption("bcc");
     const savedSeries = page.waitForResponse(
       (response) =>
         response.url().endsWith(`/meetings/series/${created.seriesId!}`) && response.request().method() === "PATCH",
@@ -149,6 +151,8 @@ for (const broadcast of [false, true]) {
     await expect(page.getByLabel("Meeting name")).toHaveCount(0);
     await page.reload();
     await expect(page.getByText("Online meeting room", { exact: true })).toBeVisible();
+    await expect(page.getByText("30 minutes before the start", { exact: true })).toBeVisible();
+    await expect(page.getByText("Shared meeting link (BCC)", { exact: true })).toBeVisible();
     await editSeries();
     await expect(page.getByLabel("Physical location", { exact: true })).toHaveValue("Online meeting room");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();

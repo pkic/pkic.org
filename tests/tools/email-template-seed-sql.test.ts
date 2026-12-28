@@ -28,6 +28,7 @@ const EXPECTED_BASELINE_TEMPLATE_KEYS = [
   "donation_thank_you",
   "email_layout",
   "event_proposal_verify",
+  "meeting-starting-soon",
   "membership-participation-warning",
   "membership-workflow-review-digest",
   "msg_attendee_inperson_check_plans",
