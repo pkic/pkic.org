@@ -18,6 +18,7 @@ import {
  * supersedes an earlier one, and a CANCEL under the same UID removes it.
  */
 import type { CalendarPayload } from "../../email/outbox-queue";
+import { CALENDAR_ORGANIZER_NAME } from "../../email/rsvp";
 import { meetingCalendarFilename } from "./calendar-filename";
 
 export interface OccurrenceInvite {
@@ -92,7 +93,7 @@ export function buildOccurrenceInviteIcs(
   ];
   const publicLocation = outboundMeetingLocation(invite.location);
   if (publicLocation) lines.push(`LOCATION:${escapeIcs(publicLocation)}`);
-  if (invite.organizerEmail) lines.push(`ORGANIZER;CN=PKI Consortium:mailto:${invite.organizerEmail}`);
+  if (invite.organizerEmail) lines.push(`ORGANIZER;CN=${CALENDAR_ORGANIZER_NAME}:mailto:${invite.organizerEmail}`);
   if (invite.attendeeEmail)
     lines.push(`ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${invite.attendeeEmail}`);
   if (!cancelled) {

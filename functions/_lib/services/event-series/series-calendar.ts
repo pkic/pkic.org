@@ -10,6 +10,7 @@ import { buildCalendarTimezone } from "./calendar-timezone";
 import { expandStarts } from "./recurrence-expansion";
 import { meetingCalendarFilename } from "./calendar-filename";
 import type { CalendarPayload } from "../../email/outbox-queue";
+import { CALENDAR_ORGANIZER_NAME } from "../../email/rsvp";
 
 export interface SeriesCalendarOccurrence {
   id: string;
@@ -104,7 +105,10 @@ export function buildSeriesCalendarPayload(
     item.addPropertyWithValue("status", cancelled ? "CANCELLED" : "CONFIRMED");
     const publicLocation = outboundMeetingLocation(location);
     if (publicLocation) item.addPropertyWithValue("location", publicLocation);
-    if (options.organizerEmail) item.addPropertyWithValue("organizer", `mailto:${options.organizerEmail}`);
+    if (options.organizerEmail) {
+      const organizer = item.addPropertyWithValue("organizer", `mailto:${options.organizerEmail}`);
+      organizer.setParameter("cn", CALENDAR_ORGANIZER_NAME);
+    }
     if (options.attendeeEmail) {
       const attendee = item.addPropertyWithValue("attendee", `mailto:${options.attendeeEmail}`);
       attendee.setParameter("role", "REQ-PARTICIPANT");

@@ -308,6 +308,9 @@ describe("recurring meeting calendars", () => {
     expect(
       (await verifySignedRsvpAddressFull(organizer, env.INTERNAL_SIGNING_SECRET!, env.RSVP_EMAIL))?.registrationId,
     ).toBe(series.id);
+    // Without a name, mail clients show the recipient the signed address.
+    for (const entry of calendars[0].getAllSubcomponents("vevent"))
+      expect(entry.getFirstProperty("organizer")?.getParameter("cn")).toBe("PKI Consortium");
     expect(await dispatch(series.id)).toEqual({ queued: 0 });
   });
 
