@@ -3,7 +3,7 @@ import { AppError } from "../errors";
 import ICAL from "ical.js";
 import type { EventRecord } from "../services/events";
 import { resolveEventVenue } from "../services/events";
-import { generateSignedRsvpAddress } from "../email/rsvp";
+import { CALENDAR_ORGANIZER_NAME, generateSignedRsvpAddress } from "../email/rsvp";
 import {
   eventAttendanceAccessMode,
   type EventAttendanceAccessMode,
@@ -102,7 +102,7 @@ function buildEventComponent(event: CalendarEvent): InstanceType<typeof ICAL.Com
 
   if (event.organizerEmail) {
     const org = new ICAL.Property("organizer");
-    org.setParameter("cn", "PKI Consortium Events");
+    org.setParameter("cn", CALENDAR_ORGANIZER_NAME);
     org.setValue(`mailto:${event.organizerEmail}`);
     component.addProperty(org);
   }

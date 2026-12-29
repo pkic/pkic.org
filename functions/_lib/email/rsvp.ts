@@ -3,6 +3,12 @@ import { parseBaseEmailAddress, parseTaggedInboundAddress } from "./tagged-addre
 
 const RSVP_MAC_TOKEN_LENGTH = 8;
 
+/**
+ * The name shown for the signed address that organizes every calendar
+ * invitation. Without it, mail clients show the recipient the raw address.
+ */
+export const CALENDAR_ORGANIZER_NAME = "PKI Consortium";
+
 async function rsvpMacToken(secret: string, payload: string): Promise<string> {
   const hex = (await hmacSha256Hex(secret, payload)).slice(0, 12);
   const bytes = new Uint8Array(hex.match(/.{2}/g)!.map((byte) => Number.parseInt(byte, 16)));
