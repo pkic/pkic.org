@@ -16,6 +16,7 @@ import {
   ownEmailVerificationRequestedResponseSchema,
   ownEmailAddressesListResponseSchema,
 } from "../../assets/shared/schemas/own-email-addresses";
+import { userEmailAddResponseSchema } from "../../assets/shared/schemas/user-emails";
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
 import { answerAccountOrganizationStep } from "./helpers/account-organization";
 import { e2eAdminEmail } from "../helpers/e2e-admin";
@@ -119,6 +120,7 @@ test("verified addresses sign in to one account, revoke when removed, and capabi
     data: { email: `waiting-${uniqueSuffix()}@example.test` },
   });
   expect(waiting.status(), await waiting.text()).toBe(201);
+  const waitingAddress = userEmailAddResponseSchema.parse(await waiting.json()).email;
 
   // A verified address signs in to the same account, and its session ends when the address is removed.
   const path = `/api/v1/users/current/emails/${added.id}`;
@@ -135,7 +137,10 @@ test("verified addresses sign in to one account, revoke when removed, and capabi
     await expect(addressesPanel.getByText(aliasEmail, { exact: true })).toBeVisible();
     await expect(addressesPanel.getByText("Can sign in", { exact: false }).first()).toBeVisible();
     await expect(
-      addressesPanel.getByText("Not verified. Choose Resend verification in its menu.", { exact: true }),
+      addressesPanel
+        .getByRole("listitem")
+        .filter({ hasText: waitingAddress.email })
+        .getByText("Not verified. Choose Resend verification in its menu.", { exact: true }),
     ).toBeVisible();
     await aliasPage.setViewportSize({ width: 1440, height: 1000 });
     await aliasPage.screenshot({ path: info.outputPath("email-addresses-desktop.png"), fullPage: true });
@@ -148,6 +153,8 @@ test("verified addresses sign in to one account, revoke when removed, and capabi
     expect((await page.request.get("/api/v1/auth/session")).status()).toBe(200);
   } finally {
     await aliasContext.close();
+    const removedWaiting = await page.request.delete(`/api/v1/users/current/emails/${waitingAddress.id}`);
+    expect(removedWaiting.status(), await removedWaiting.text()).toBe(200);
   }
 });
 
