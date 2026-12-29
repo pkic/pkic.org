@@ -5,6 +5,10 @@
  * and notices to organizers leave them out. Delivery fills the event's sponsor image, and
  * the block hides itself when the site build published none.
  */
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { readD1Migrations } from "@cloudflare/vitest-plugin";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TEMPLATES } from "../../scripts/seed-email-templates.mjs";
 
@@ -28,6 +32,29 @@ describe("event email sponsors", () => {
         namesTheEvent(template) && !WITHOUT_SPONSORS.has(template.key) && !template.content?.includes(SPONSORS),
     ).map((template) => template.key);
     expect(missing).toEqual([]);
+  });
+
+  it("installs the reminder template and checksum consistently with the seeded default", async () => {
+    const migrations = await readD1Migrations(resolve(import.meta.dirname, "../../migrations"));
+    const db = new DatabaseSync(":memory:");
+    try {
+      for (const migration of migrations) {
+        for (const query of migration.queries) db.exec(query);
+      }
+      const template = DEFAULT_TEMPLATES.find((candidate) => candidate.key === "meeting-starting-soon")!;
+      expect(
+        db
+          .prepare(`SELECT subject_template, body, checksum_sha256 FROM email_template_versions
+          WHERE template_key = ? AND status = 'active'`)
+          .get(template.key),
+      ).toEqual({
+        subject_template: template.subjectTemplate,
+        body: template.content,
+        checksum_sha256: createHash("sha256").update(template.content!).digest("hex"),
+      });
+    } finally {
+      db.close();
+    }
   });
 
   it("leaves the sponsors out of sign-in, verification and organizer emails", () => {

@@ -1,8 +1,16 @@
-import type { MeetingReminderPolicy } from "../../../../../shared/schemas/meeting-reminders";
+import {
+  meetingReminderPolicySchema,
+  type MeetingReminderPolicy,
+} from "../../../../../shared/schemas/meeting-reminders";
 import type { FieldPresentation } from "../../../../hooks/useContractForm";
 import { Checkbox } from "../../../../ui/Checkbox";
 import { Field } from "../../../../ui/Field";
 import { Select, TextInput } from "../../../../ui/TextControl";
+
+const DELIVERY_LABELS: Record<MeetingReminderPolicy["delivery"], string> = {
+  personal: "Personal meeting links",
+  bcc: "Shared meeting link (BCC)",
+};
 
 /** Native form controls follow the existing meeting settings composition. */
 export function MeetingReminderFields({
@@ -61,11 +69,17 @@ export function MeetingReminderFields({
               value={policy.delivery}
               disabled={disabled || !policy.enabled}
               onChange={(event) =>
-                onChange({ ...policy, delivery: event.currentTarget.value as MeetingReminderPolicy["delivery"] })
+                onChange({
+                  ...policy,
+                  delivery: meetingReminderPolicySchema.shape.delivery.parse(event.currentTarget.value),
+                })
               }
             >
-              <option value="personal">Personal meeting links</option>
-              <option value="bcc">Shared meeting link (BCC)</option>
+              {meetingReminderPolicySchema.shape.delivery.options.map((delivery) => (
+                <option key={delivery} value={delivery}>
+                  {DELIVERY_LABELS[delivery]}
+                </option>
+              ))}
             </Select>
           )}
         </Field>

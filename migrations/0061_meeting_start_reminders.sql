@@ -216,10 +216,12 @@ SET subject_template = 'Starting soon: {{eventName}}',
 
 [Join the meeting]({{joinUrl}})
 
-Sign in to join. This reminder is only for people who accepted this meeting.',
+Sign in to join. This reminder is only for people who accepted this meeting.
+
+{{> sponsors_block}}',
     content_type = 'markdown',
     r2_object_key = NULL,
-    checksum_sha256 = '5e7e6a1933ea88840f5456419dcad06835a6bbab4c234b3983deaf1f96014875'
+    checksum_sha256 = 'c84f21bdd410bef0c53b113b1d24a7f7c753dc1175be9593ab75576fc3e8b0d1'
 WHERE template_key = 'meeting-starting-soon'
   AND version = 1
   AND status = 'active'
@@ -242,10 +244,12 @@ SELECT
 
 [Join the meeting]({{joinUrl}})
 
-Sign in to join. This reminder is only for people who accepted this meeting.',
+Sign in to join. This reminder is only for people who accepted this meeting.
+
+{{> sponsors_block}}',
   'markdown',
   NULL,
-  '5e7e6a1933ea88840f5456419dcad06835a6bbab4c234b3983deaf1f96014875',
+  'c84f21bdd410bef0c53b113b1d24a7f7c753dc1175be9593ab75576fc3e8b0d1',
   'active',
   (SELECT id FROM users WHERE normalized_email = '' LIMIT 1),
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
