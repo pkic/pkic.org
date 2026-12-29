@@ -1,0 +1,59 @@
+import { render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DeviceSignInRequest } from "../../assets/ts/components/sign-in/DeviceSignInRequest";
+
+let host: HTMLDivElement;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+});
+afterEach(async () => {
+  await act(() => render(null, host));
+  host.remove();
+  vi.unstubAllGlobals();
+});
+const created = { success: true, code: "ABCD2345", expiresAt: "2099-01-01T00:00:00.000Z" };
+
+it("requires approval before announcing sign-in and stops on decline", async () => {
+  const onSignedIn = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path) =>
+      Response.json(String(path).endsWith("/collection") ? { success: true, status: "declined" } : created),
+    ),
+  );
+  await act(async () => render(<DeviceSignInRequest onSignedIn={onSignedIn} onCancel={() => {}} />, host));
+  await vi.waitFor(() => expect(host.querySelector("[role='alert']")).toBeTruthy());
+  expect(onSignedIn).not.toHaveBeenCalled();
+  expect(host.querySelector("svg")).toBeNull();
+  expect([...host.querySelectorAll("button")].some((button) => button.textContent === "Get a new code")).toBe(true);
+});
+
+it("cancels an in-flight collection without continuing sign-in from its late response", async () => {
+  const onSignedIn = vi.fn(),
+    onCancel = vi.fn();
+  let release!: (response: Response) => void;
+  const collection = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const fetchMock = vi.fn(async (path) =>
+    String(path).endsWith("/collection")
+      ? collection
+      : Response.json(String(path).endsWith("/cancellation") ? { success: true } : created),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  await act(async () => render(<DeviceSignInRequest onSignedIn={onSignedIn} onCancel={onCancel} />, host));
+  await vi.waitFor(() =>
+    expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/collection"))).toBe(true),
+  );
+  await act(async () =>
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Cancel device sign-in")!.click(),
+  );
+  await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
+  await act(async () => {
+    release(Response.json({ success: true, status: "approved" }));
+    await collection;
+  });
+  expect(onSignedIn).not.toHaveBeenCalled();
+});

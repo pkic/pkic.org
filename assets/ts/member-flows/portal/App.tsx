@@ -66,6 +66,7 @@ import { useSessionActivity } from "./use-session-activity";
 import { applyRememberedActingIdentity } from "./acting-identity";
 import { ActingIdentitySwitcher } from "./shell/ActingIdentitySwitcher";
 import { PasskeyOffer, passkeyOfferDue } from "./shell/PasskeyOffer";
+import { DeviceSignInApproval } from "../../components/sign-in/DeviceSignInApproval";
 import { AccountOrganizationStep } from "./shell/AccountOrganizationStep";
 import { SignedInHeaderMenu } from "./shell/SignedInHeaderMenu";
 import { sessionActingIdentityChoiceRequired } from "../../../shared/session-acting-identity";
@@ -433,6 +434,14 @@ export function App() {
     );
 
   if (isAuthed.value) {
+    if (portalPath === "/devices/approve")
+      return (
+        <>
+          <SignedInHeaderMenu session={portalSession.value!} />
+          <DeviceSignInApproval key={portalSession.value!.sessionId} />
+          <ConfirmDialogHost />
+        </>
+      );
     if (isMcpAuthorization) return <McpAuthorization onSessionExpired={() => loadPortalSession()} />;
     const meetingDestination = meetingEntryReturnUrl(window.location.hash);
     if (meetingDestination) return <MeetingEntryReturn destination={meetingDestination} />;

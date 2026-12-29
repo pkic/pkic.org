@@ -31,7 +31,7 @@ import type { UserSessionLiveData } from "./user-session-live-data";
 
 export const USER_SESSIONS: SessionTableConfig = { table: "sessions", subjectColumn: "user_id" };
 
-function activityAtOrCreatedAt(activityAt: number | undefined, createdAt: string): number {
+export function activityAtOrCreatedAt(activityAt: number | undefined, createdAt: string): number {
   if (activityAt !== undefined) return activityAt;
   const createdAtSeconds = Math.floor(new Date(createdAt).getTime() / 1000);
   if (!Number.isSafeInteger(createdAtSeconds)) {

@@ -81,6 +81,7 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
   part({ table: "event_participant_source_revisions", kind: "registration", links: [user("user_id")] }),
   part({ table: "event_participant_source_revision_guards", kind: "registration", links: [user("user_id")] }),
   { table: "sessions", kind: "sign_in", links: [user("user_id")] },
+  part({ table: "device_sign_ins", kind: "sign_in", links: [user("user_id")] }),
   { table: "passkey_credentials", kind: "sign_in", links: [user("user_id")] },
   { table: "identities", kind: "identity", links: [user("user_id")] },
   part({ table: "person_profile_slugs", kind: "identity", links: [user("user_id")] }),
@@ -478,6 +479,9 @@ export const ACCOUNT_DELETION_BLOCKING_RULES: readonly AccountDeletionBlockingRu
  * refuses the delete and staff see that the account is in use.
  */
 export const ACCOUNT_DELETION_COVERED_REFERENCES: readonly AccountDeletionCoveredReference[] = [
+  { table: "device_sign_ins", column: "source_session_id", references: "sessions" },
+  { table: "device_sign_ins", column: "session_id", references: "sessions" },
+  { table: "device_sign_ins", column: "acting_identity_id", references: "identities" },
   { table: "proposal_speakers", column: "acting_identity_id", references: "identities" },
   { table: "group_memberships", column: "identity_id", references: "identities" },
   { table: "identities", column: "predecessor_identity_id", references: "identities" },

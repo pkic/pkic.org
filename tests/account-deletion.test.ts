@@ -166,6 +166,15 @@ describe("account deletion", () => {
         "INSERT INTO user_emails (id, user_id, email, normalized_email, created_at) VALUES (?, ?, ?, ?, ?)",
       ).bind(crypto.randomUUID(), userId, "second@example.test", "second@example.test", at),
       env.DB.prepare("UPDATE users SET headshot_r2_key = ? WHERE id = ?").bind(`headshots/${userId}/a.png`, userId),
+      env.DB.prepare(`INSERT INTO device_sign_ins (id, browser_hash, code_hash, device, created_at, expires_at, status, user_id)
+        VALUES (?, ?, ?, 'Browser on another device', ?, ?, 'declined', ?)`).bind(
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+        at,
+        at,
+        userId,
+      ),
     ]);
 
     const deletion = await preview(userId);
@@ -176,6 +185,7 @@ describe("account deletion", () => {
     expect(response.status).toBe(200);
     expect(await accountExists(userId)).toBe(false);
     expect(await queryAll(env.DB, "SELECT 1 FROM user_emails WHERE user_id = ?", [userId])).toEqual([]);
+    expect(await queryAll(env.DB, "SELECT 1 FROM device_sign_ins WHERE user_id = ?", [userId])).toEqual([]);
 
     const [audit] = await queryAll<{ details_json: string }>(
       env.DB,

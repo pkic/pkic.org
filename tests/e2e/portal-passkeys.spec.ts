@@ -22,6 +22,35 @@ import { acceptConfirmDialog } from "./helpers/confirm-dialog";
 const PASSKEY_EMAIL = e2eAdminEmail("portal-passkeys");
 const DEVICE_NAME = "E2E virtual authenticator";
 
+test("a signed-in device can approve and later end a phone sign-in", async ({ page, browser }, testInfo) => {
+  await signInToPortal(page, e2eAdminEmail("portal-device-sign-in"));
+  const origin = new URL(page.url()).origin;
+  const phone = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const target = await phone.newPage();
+  try {
+    await target.goto(`${origin}/portal/`);
+    await target.getByRole("button", { name: "Sign in from another device", exact: true }).click();
+    const displayedCode = target.locator('[aria-label^="Device sign-in code "]');
+    await expect(displayedCode).toBeVisible();
+    const code = (await displayedCode.getAttribute("aria-label"))!.replace("Device sign-in code ", "");
+    await target.screenshot({ path: testInfo.outputPath("device-request-phone.png"), fullPage: true });
+    await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Sign in another device", exact: true }).click();
+    await page.getByLabel("Device sign-in code").fill(code);
+    await page.getByRole("button", { name: "Review device", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Approve this device", exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("device-approval-desktop.png"), fullPage: true });
+    await page.getByRole("button", { name: "Approve this device", exact: true }).click();
+    await expect.poll(async () => (await target.request.get(`${origin}/api/v1/auth/session`)).status()).toBe(200);
+    await page.reload();
+    await page.getByRole("button", { name: "End this device’s sign-in", exact: true }).click();
+    await acceptConfirmDialog(page, "End sign-in");
+    await expect.poll(async () => (await target.request.get(`${origin}/api/v1/auth/session`)).status()).toBe(401);
+  } finally {
+    await phone.close();
+  }
+});
+
 for (const transport of ["internal", "usb"] as const) {
   test(`a ${transport} passkey can be registered, used to sign in, and removed`, async ({ page }, testInfo) => {
     await attachVirtualAuthenticator(page, transport);
