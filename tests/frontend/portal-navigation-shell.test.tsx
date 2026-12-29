@@ -457,7 +457,7 @@ describe("portal navigation shell", () => {
     void act(() => userButton.click());
     await settle();
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
-    expect(items).toEqual(["Portal", "My profile", "My applications", "Sign out"]);
+    expect(items).toEqual(["Portal", "My profile", "Sign in another device", "My applications", "Sign out"]);
   });
 
   it("nests subgroups beneath their listed parent and names an absent parent as context", async () => {
@@ -544,7 +544,14 @@ describe("portal navigation shell", () => {
     void act(() => userButton.click());
     await settle();
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
-    expect(items).toEqual(["Portal", "My profile", "My applications", "Example Trust Services", "Sign out"]);
+    expect(items).toEqual([
+      "Portal",
+      "My profile",
+      "Sign in another device",
+      "My applications",
+      "Example Trust Services",
+      "Sign out",
+    ]);
   });
 
   it("shows the headshot in the user button when one is available", async () => {

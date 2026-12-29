@@ -57,3 +57,26 @@ it("cancels an in-flight collection without continuing sign-in from its late res
   });
   expect(onSignedIn).not.toHaveBeenCalled();
 });
+
+it("returns to other sign-in methods when the browser capability has expired", async () => {
+  const onCancel = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path) =>
+      Response.json(
+        String(path).endsWith("/cancellation")
+          ? { error: { code: "DEVICE_SIGN_IN_UNAVAILABLE", message: "This code expired" } }
+          : String(path).endsWith("/collection")
+            ? { success: true, status: "expired" }
+            : created,
+        { status: String(path).endsWith("/cancellation") ? 409 : 200 },
+      ),
+    ),
+  );
+  await act(async () => render(<DeviceSignInRequest onSignedIn={() => {}} onCancel={onCancel} />, host));
+  await vi.waitFor(() => expect(host.querySelector("[role='alert']")).toBeTruthy());
+  await act(async () =>
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Cancel device sign-in")!.click(),
+  );
+  await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
+});

@@ -25,6 +25,7 @@ export function DeviceSignInApproval() {
   const [preview, setPreview] = useState<ReturnType<typeof devicePreviewResponseSchema.parse> | null>(null);
   const [done, setDone] = useState<"approve" | "decline" | "ended" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const form = useContractForm(deviceLookupSchema, { code });
   useEffect(() => {
@@ -44,6 +45,7 @@ export function DeviceSignInApproval() {
     }
     let current = true;
     setBusy(true);
+    setError(null);
     void getJson(`/api/v1/auth/devices/${encodeURIComponent(approvedDevice)}`, ownedDeviceResponseSchema)
       .then((record) => {
         if (current) {
@@ -60,7 +62,7 @@ export function DeviceSignInApproval() {
     return () => {
       current = false;
     };
-  }, [approvedDevice, linkedCode]);
+  }, [approvedDevice, linkedCode, recoveryAttempt]);
 
   async function lookup(event: Event) {
     event.preventDefault();
@@ -91,7 +93,9 @@ export function DeviceSignInApproval() {
       if (decision === "approve") setApprovedDevice(preview.id);
     } catch (reason) {
       setError(friendlyErrorMessage(reason));
-      setPreview(null);
+      // A lost response can hide a committed approval. Keep its owner reference even if reconciliation is offline too.
+      if (decision === "approve") setApprovedDevice(preview.id);
+      else setPreview(null);
     } finally {
       setBusy(false);
     }
@@ -133,7 +137,7 @@ export function DeviceSignInApproval() {
               ? "Approved. Keep the other device’s sign-in page open to finish."
               : done === "decline"
                 ? "Device sign-in declined."
-                : "This device’s sign-in has ended."}
+                : "This device is no longer signed in."}
           </Alert>
           {done === "approve" && (
             <p class="pk-small pk-muted">Bookmark this page to end {preview?.device}’s sign-in later.</p>
@@ -145,6 +149,16 @@ export function DeviceSignInApproval() {
           )}
           <ButtonLink href="#/" variant="primary">
             Continue to portal
+          </ButtonLink>
+        </div>
+      ) : approvedDevice ? (
+        <div class="pk-stack">
+          <p>Check whether this device was approved before trying another code. You can return to this page later.</p>
+          <Button variant="primary" loading={busy} onClick={() => setRecoveryAttempt((value) => value + 1)}>
+            Check device sign-in
+          </Button>
+          <ButtonLink href="#/devices/approve" variant="secondary">
+            Review another code
           </ButtonLink>
         </div>
       ) : preview ? (

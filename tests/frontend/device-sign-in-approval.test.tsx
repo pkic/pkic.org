@@ -68,3 +68,61 @@ it("lets an owner confirm ending the device they just approved", async () => {
   window.location.hash = "#/devices/approve";
   await vi.waitFor(() => expect(button("Review device")).toBeTruthy());
 });
+
+it.each([true, false, "missing"] as const)(
+  "keeps uncertain approval recoverable when the eventual owner state is %s",
+  async (active) => {
+    const session = portalSessionFixture({});
+    const id = "00000000-0000-4000-8000-000000000098";
+    const record = {
+      success: true,
+      id,
+      device: "Safari on iPhone",
+      account: session.identity.email,
+      approvingSessionId: session.sessionId,
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      active: true,
+    };
+    let online = false;
+    window.location.hash = "#/devices/approve?code=ABCD2345";
+    fetchMock.mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path.endsWith("/auth/session")) return Response.json(session);
+      if (path.endsWith("/users/current")) return Response.json(portalProfileFixture(session));
+      if (path.endsWith("/devices/preview")) {
+        deviceLookupSchema.parse(JSON.parse(String(init?.body)));
+        const { active: _active, ...preview } = record;
+        return Response.json(preview);
+      }
+      if (path.endsWith("/decision")) {
+        deviceDecisionSchema.parse(JSON.parse(String(init?.body)));
+        throw new TypeError("Response lost after commit");
+      }
+      if (path.endsWith(`/devices/${id}`)) {
+        if (!online) throw new TypeError("Still offline");
+        return active === "missing"
+          ? Response.json({ error: { code: "NOT_FOUND", message: "Device sign-in not found" } }, { status: 404 })
+          : Response.json({ ...record, active });
+      }
+      return Response.json({ success: true });
+    });
+    const button = (name: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.trim() === name)!;
+    await mount();
+    await vi.waitFor(() => expect(button("Review device")).toBeTruthy());
+    await act(async () => button("Review device").click());
+    await vi.waitFor(() => expect(button("Approve this device")).toBeTruthy());
+    await act(async () => button("Approve this device").click());
+    await vi.waitFor(() => expect(window.location.hash).toContain(`approvedDevice=${id}`));
+    await vi.waitFor(() => expect(button("Check device sign-in")?.disabled).toBe(false));
+    expect(button("End this device’s sign-in")).toBeUndefined();
+    online = true;
+    await act(async () => button("Check device sign-in").click());
+    if (active === true) await vi.waitFor(() => expect(button("End this device’s sign-in")).toBeTruthy());
+    else {
+      await vi.waitFor(() => expect(button("Check device sign-in")?.disabled ?? false).toBe(false));
+      expect(button("End this device’s sign-in")).toBeUndefined();
+    }
+    expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/decision"))).toHaveLength(1);
+  },
+);
