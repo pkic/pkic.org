@@ -8,9 +8,21 @@ import { accountAddressSignsInSql, liveAccountSql } from "../auth/email-sign-in-
 export const emailDeliveryGuardSchema = z
   .object({ id: databaseIdSchema, version: z.number().int().nonnegative() })
   .strict();
+/** Template policy also protects queued records created before recipient markers existed. */
+const SIGN_IN_RECIPIENT_TEMPLATES: ReadonlySet<string> = new Set(["agenda_session_invitation"]);
+
 /** Infrastructure consumes a declarative database policy, without importing domain services. */
-export async function validateEmailDeliveryGuard(db: DatabaseLike, payload: Record<string, unknown>) {
-  if (payload.__currentRecipient !== undefined) {
+export async function validateEmailDeliveryGuard(
+  db: DatabaseLike,
+  payload: Record<string, unknown>,
+  envelope?: { template_key: string; recipient_user_id: string | null; recipient_email: string },
+) {
+  // The claimed envelope is authoritative: a stored marker cannot weaken its template's policy.
+  const recipientPolicy =
+    envelope && SIGN_IN_RECIPIENT_TEMPLATES.has(envelope.template_key)
+      ? { userId: envelope.recipient_user_id, email: envelope.recipient_email, requireSignIn: true }
+      : payload.__currentRecipient;
+  if (recipientPolicy !== undefined) {
     const recipient = z
       .object({
         userId: databaseIdSchema,
@@ -19,7 +31,7 @@ export async function validateEmailDeliveryGuard(db: DatabaseLike, payload: Reco
         requireSignIn: z.boolean().optional(),
       })
       .strict()
-      .safeParse(payload.__currentRecipient);
+      .safeParse(recipientPolicy);
     if (!recipient.success)
       throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
     // Still one of the person's addresses: the primary (under its proof rule), or a verified added one,

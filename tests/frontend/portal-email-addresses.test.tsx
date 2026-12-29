@@ -152,6 +152,17 @@ describe("email addresses on the user record", () => {
     expect(host.textContent).toContain("Can sign in");
   });
 
+  it("does not promise sign-in for an unverified address whose representation may have ended", async () => {
+    stub(() => json({ success: true }));
+    const host = mount(<EmailAddressesPanel userId={USER_ID} isSelf primaryEmail="ana@gmail.com" />);
+    await settle();
+    const waiting = Array.from(host.querySelectorAll("li")).find((row) =>
+      row.textContent?.includes("ana@waiting.example"),
+    )!;
+    expect(waiting.textContent).toContain("Not verified. Choose Resend verification in its menu.");
+    expect(waiting.textContent).not.toContain("Verify this address to sign in");
+  });
+
   it("identifies sign-in mailboxes and gives the verification action for a waiting address", async () => {
     stub(() => json({ success: true }));
     const container = mount(<EmailAddressesPanel userId={USER_ID} isSelf primaryEmail="ana@gmail.com" />);
@@ -159,7 +170,7 @@ describe("email addresses on the user record", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(container.textContent).toContain("Can sign in");
-    expect(container.textContent).toContain("Verify this address to sign in");
+    expect(container.textContent).toContain("Not verified. Choose Resend verification");
     expect(container.textContent).toContain("Resend verification");
   });
 
@@ -173,7 +184,7 @@ describe("email addresses on the user record", () => {
     await settle();
     // Expected states are plain text: a verified address wears a quiet mark, a waiting one says so.
     expect(host.textContent).toContain("Primary");
-    expect(host.textContent).toContain("Verify this address to sign in");
+    expect(host.textContent).toContain("Not verified. Choose Resend verification");
     expect(host.querySelectorAll('svg[role="img"][aria-label="Verified"]')).toHaveLength(2);
     expect(host.querySelector(".pk-badge")).toBeNull();
     // The primary address has no commands of its own.

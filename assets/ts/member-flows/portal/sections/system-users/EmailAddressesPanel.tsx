@@ -70,7 +70,7 @@ function rowMeta(address: AddressRow): string | undefined {
       ? [
           address.primary
             ? "Cannot sign in. Make a verified address primary, then choose Resend verification for this address."
-            : "Verify this address to sign in. Choose Resend verification in its menu.",
+            : "Not verified. Choose Resend verification in its menu.",
         ]
       : []),
     ...(address.signIn === "representation_ended"

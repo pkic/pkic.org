@@ -1,3 +1,8 @@
+import {
+  addedEmailSignInAllowedSql,
+  liveAccountSql,
+  primaryEmailSignInAllowedSql,
+} from "../../auth/email-sign-in-policy";
 import { prepareScopedAuditLogAfterOneChange, isAuditChangeGuardFailure } from "../audit";
 import { sessionInvitationCalendarContextSchema } from "../../../../assets/shared/schemas/event-session-rsvp";
 import { prepareSessionInvitationCalendar, sessionInvitationContextSql } from "./session-invitation-calendar";
@@ -13,6 +18,11 @@ import { prepareEventBookingNotifications } from "./booking-notifications";
 import { preparePersonalCalendarEntries } from "./calendar-entries";
 import { prepareParticipationWork } from "./reconciliation";
 import { publishedSessionsSql } from "./published-schedule";
+/** Preserve primary delivery when it can reply; otherwise choose one stable eligible alias. */
+const sessionInvitationRecipientEmailSql = `CASE WHEN ${primaryEmailSignInAllowedSql("person")} THEN person.email
+  ELSE (SELECT address.email FROM user_emails address WHERE address.user_id=person.id
+    AND ${addedEmailSignInAllowedSql("address")} ORDER BY address.created_at,address.id LIMIT 1) END`;
+
 export async function setSessionInvitation(
   db: DatabaseLike,
   eventId: string,
@@ -35,16 +45,18 @@ export async function setSessionInvitation(
     sequence: number;
   }>(
     db,
-    `SELECT ${sessionInvitationContextSql} AS context,(SELECT json_extract(room.value,'$.name') FROM event_agenda_publications publication JOIN event_agenda_state state ON state.event_id=publication.event_id AND state.published_revision=publication.revision JOIN json_each(publication.snapshot_json,'$.rooms') room WHERE publication.event_id=s.event_id AND json_extract(room.value,'$.id')=s.room_id) AS room_name,(SELECT email FROM users WHERE id=? AND active=1) AS email,MAX(COALESCE((SELECT current.reply_sequence+1 FROM agenda_session_invitations current WHERE current.occurrence_id=s.id AND current.user_id=?),0),COALESCE((SELECT entry.sequence+1 FROM agenda_calendar_entries entry WHERE entry.event_id=s.event_id AND entry.occurrence_id=s.id AND entry.user_id=?),0)) AS sequence FROM (${publishedSessionsSql}) s WHERE s.id=? AND s.event_id=?`,
+    `SELECT ${sessionInvitationContextSql} AS context,(SELECT json_extract(room.value,'$.name') FROM event_agenda_publications publication JOIN event_agenda_state state ON state.event_id=publication.event_id AND state.published_revision=publication.revision JOIN json_each(publication.snapshot_json,'$.rooms') room WHERE publication.event_id=s.event_id AND json_extract(room.value,'$.id')=s.room_id) AS room_name,(SELECT ${sessionInvitationRecipientEmailSql} FROM users person WHERE person.id=? AND ${liveAccountSql("person")}) AS email,MAX(COALESCE((SELECT current.reply_sequence+1 FROM agenda_session_invitations current WHERE current.occurrence_id=s.id AND current.user_id=?),0),COALESCE((SELECT entry.sequence+1 FROM agenda_calendar_entries entry WHERE entry.event_id=s.event_id AND entry.occurrence_id=s.id AND entry.user_id=?),0)) AS sequence FROM (${publishedSessionsSql}) s WHERE s.id=? AND s.event_id=?`,
     [input.userId, input.userId, input.userId, occurrenceId, eventId],
   );
   if (!session) throw new AppError(404, "SESSION_NOT_FOUND", "Session not found.");
+  if (input.action === "invite" && !session.email)
+    throw new AppError(409, "SESSION_INVITATION_CONFLICT", "Choose an attendee with an address that can sign in.");
   if (input.action === "invite" && session.email) {
     const current = await first<{ id: string; reply_sequence: number }>(
       db,
       `SELECT id,reply_sequence FROM agenda_session_invitations WHERE event_id=? AND occurrence_id=? AND user_id=?
        AND revoked_at IS NULL AND reply_context_json=? AND reply_mode=? AND reason_code=?
-       AND EXISTS(SELECT 1 FROM email_outbox delivery WHERE delivery.idempotency_key='agenda-invitation:'||agenda_session_invitations.id AND delivery.recipient_email=?)`,
+       AND EXISTS(SELECT 1 FROM email_outbox delivery WHERE delivery.idempotency_key='agenda-invitation:'||agenda_session_invitations.id AND delivery.recipient_email=? AND delivery.status<>'cancelled')`,
       [eventId, occurrenceId, input.userId, session.context, input.attendanceMode, input.reasonCode, session.email],
     );
     if (current) {
@@ -57,8 +69,9 @@ export async function setSessionInvitation(
           .prepare(
             `UPDATE agenda_session_invitations SET id=id WHERE id=? AND event_id=? AND occurrence_id=? AND user_id=?
          AND revoked_at IS NULL AND reply_context_json=? AND reply_mode=? AND reason_code=? AND reply_sequence=?
-         AND EXISTS(SELECT 1 FROM users person WHERE person.id=? AND person.active=1 AND person.email=?)
-         AND EXISTS(SELECT 1 FROM (${publishedSessionsSql}) s WHERE s.event_id=? AND s.id=? AND ${sessionInvitationContextSql}=?)`,
+         AND EXISTS(SELECT 1 FROM users person WHERE person.id=? AND ${liveAccountSql("person")} AND (${sessionInvitationRecipientEmailSql})=?)
+         AND EXISTS(SELECT 1 FROM (${publishedSessionsSql}) s WHERE s.event_id=? AND s.id=? AND ${sessionInvitationContextSql}=?)
+         AND EXISTS(SELECT 1 FROM email_outbox delivery WHERE delivery.idempotency_key='agenda-invitation:'||agenda_session_invitations.id AND delivery.recipient_email=? AND delivery.status<>'cancelled')`,
           )
           .bind(
             current.id,
@@ -74,6 +87,7 @@ export async function setSessionInvitation(
             eventId,
             occurrenceId,
             session.context,
+            session.email,
           ),
       ]);
       if (!retry.meta?.changes)
@@ -106,7 +120,7 @@ export async function setSessionInvitation(
       ? db
           .prepare(
             `INSERT INTO agenda_session_invitations(id,event_id,occurrence_id,user_id,invited_by,reason_code,created_at,reply_context_json,reply_mode,reply_revision,reply_sequence)
-  SELECT ?,s.event_id,s.id,?,?,?,?,?,?,0,? FROM (${publishedSessionsSql}) s JOIN users person ON person.id=? AND person.active=1 WHERE s.id=? AND s.event_id=? AND ${sessionInvitationContextSql}=? AND MAX(COALESCE((SELECT current.reply_sequence+1 FROM agenda_session_invitations current WHERE current.occurrence_id=s.id AND current.user_id=?),0),COALESCE((SELECT entry.sequence+1 FROM agenda_calendar_entries entry WHERE entry.event_id=s.event_id AND entry.occurrence_id=s.id AND entry.user_id=?),0))=?
+  SELECT ?,s.event_id,s.id,?,?,?,?,?,?,0,? FROM (${publishedSessionsSql}) s JOIN users person ON person.id=? AND ${liveAccountSql("person")} AND (${sessionInvitationRecipientEmailSql})=? WHERE s.id=? AND s.event_id=? AND ${sessionInvitationContextSql}=? AND MAX(COALESCE((SELECT current.reply_sequence+1 FROM agenda_session_invitations current WHERE current.occurrence_id=s.id AND current.user_id=?),0),COALESCE((SELECT entry.sequence+1 FROM agenda_calendar_entries entry WHERE entry.event_id=s.event_id AND entry.occurrence_id=s.id AND entry.user_id=?),0))=?
   ON CONFLICT(occurrence_id,user_id) DO UPDATE SET id=excluded.id,invited_by=excluded.invited_by,reason_code=excluded.reason_code,created_at=excluded.created_at,revoked_at=NULL,reply_context_json=excluded.reply_context_json,reply_mode=excluded.reply_mode,reply_revision=0,reply_sequence=excluded.reply_sequence`,
           )
           .bind(
@@ -119,6 +133,7 @@ export async function setSessionInvitation(
             input.attendanceMode,
             session.sequence,
             input.userId,
+            session.email,
             occurrenceId,
             eventId,
             session.context,
@@ -172,12 +187,25 @@ export async function setSessionInvitation(
       db
         .prepare(
           `INSERT INTO email_outbox(id,event_id,template_key,recipient_user_id,recipient_email,subject,payload_json,message_type,provider,status,attempts,send_after,created_at,updated_at,idempotency_key)
-   SELECT ?,s.event_id,'agenda_session_invitation',person.id,person.email,'Session invitation',json_patch(json_object('eventName',event.name,'sessionTitle',s.title,'__deliveryGuard',json_object('id',invite.id,'version',0)),json(?)),'transactional','sendgrid','queued',0,?,?,?,'agenda-invitation:'||invite.id
+   SELECT ?,s.event_id,'agenda_session_invitation',person.id,?,'Session invitation',json_patch(json_object('eventName',event.name,'sessionTitle',s.title,'__deliveryGuard',json_object('id',invite.id,'version',0)),json(?)),'transactional','sendgrid','queued',0,?,?,?,'agenda-invitation:'||invite.id
    FROM agenda_session_invitations invite JOIN users person ON person.id=invite.user_id AND person.active=1 JOIN (${publishedSessionsSql}) s ON s.id=invite.occurrence_id JOIN events event ON event.id=s.event_id
    WHERE invite.event_id=? AND invite.occurrence_id=? AND invite.user_id=? AND invite.revoked_at IS NULL
    ON CONFLICT(idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
         )
-        .bind(crypto.randomUUID(), JSON.stringify(calendar), now, now, now, eventId, occurrenceId, input.userId),
+        .bind(
+          crypto.randomUUID(),
+          session.email,
+          JSON.stringify({
+            ...calendar,
+            __currentRecipient: { userId: input.userId, email: session.email, requireSignIn: true },
+          }),
+          now,
+          now,
+          now,
+          eventId,
+          occurrenceId,
+          input.userId,
+        ),
     );
   else
     statements.push(

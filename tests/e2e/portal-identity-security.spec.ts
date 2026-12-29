@@ -114,6 +114,12 @@ test("verified addresses sign in to one account, revoke when removed, and capabi
   const added = addresses.emails.find((address) => address.email === aliasEmail)!;
   expect(added).toMatchObject({ verifiedAt: expect.any(String), signIn: "signs_in" });
 
+  // Staff can reserve an unverified additional address; its recovery guidance must not promise sign-in.
+  const waiting = await page.request.post(`/api/v1/users/${owner.identity.id}/emails`, {
+    data: { email: `waiting-${uniqueSuffix()}@example.test` },
+  });
+  expect(waiting.status(), await waiting.text()).toBe(201);
+
   // A verified address signs in to the same account, and its session ends when the address is removed.
   const path = `/api/v1/users/current/emails/${added.id}`;
   const aliasContext = await context.browser()!.newContext({ baseURL: new URL(page.url()).origin });
@@ -128,6 +134,9 @@ test("verified addresses sign in to one account, revoke when removed, and capabi
     const addressesPanel = aliasPage.getByRole("region", { name: "Email addresses", exact: true });
     await expect(addressesPanel.getByText(aliasEmail, { exact: true })).toBeVisible();
     await expect(addressesPanel.getByText("Can sign in", { exact: false }).first()).toBeVisible();
+    await expect(
+      addressesPanel.getByText("Not verified. Choose Resend verification in its menu.", { exact: true }),
+    ).toBeVisible();
     await aliasPage.setViewportSize({ width: 1440, height: 1000 });
     await aliasPage.screenshot({ path: info.outputPath("email-addresses-desktop.png"), fullPage: true });
     await aliasPage.setViewportSize({ width: 375, height: 812 });
