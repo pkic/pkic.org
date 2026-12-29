@@ -74,7 +74,7 @@ function rowMeta(address: AddressRow): string | undefined {
         ]
       : []),
     ...(address.signIn === "representation_ended"
-      ? ["Cannot sign in because its representation ended. Use another address marked Can sign in."]
+      ? ["Cannot sign in because its representation ended. Use another address marked Can sign in, or a passkey."]
       : []),
     ...(address.usedBy.length ? [`Used by ${formatConjunction(address.usedBy, undefined)}`] : []),
   ];

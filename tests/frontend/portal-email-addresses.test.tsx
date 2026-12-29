@@ -435,6 +435,7 @@ describe("email address delivery warnings", () => {
     const ended = rows.filter((row) => row.textContent?.includes("Cannot sign in because its representation ended"));
     expect(ended).toHaveLength(1);
     expect(ended[0].textContent).toContain("ana@work.example");
+    expect(ended[0].textContent).toContain("or a passkey");
   });
 
   it("shows staff the primary address's failure from the user record", async () => {
