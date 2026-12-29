@@ -16,6 +16,7 @@ import {
   namedGroup,
   typeInto,
 } from "./helpers/labeled-control";
+import { groupEventSeriesFixture } from "./helpers/meeting-series-fixture";
 import { rowActionControlNames, runRowAction } from "./helpers/row-actions";
 
 const navigate = vi.fn();
@@ -119,33 +120,12 @@ afterEach(() => {
 
 describe("portal group management resources", () => {
   const SERIES_ID = "60000000-0000-4000-8000-000000000001";
-  const MEETING_SERIES = {
+  const MEETING_SERIES = groupEventSeriesFixture(GROUP_ID, {
     id: SERIES_ID,
     eventId: "70000000-0000-4000-8000-000000000001",
-    ownerGroupId: GROUP_ID,
-    eventName: "Architecture call",
-    eventSlug: "architecture-call",
-    profileKey: "meeting",
-    registrationPolicy: "no_registration",
-    visibility: "group_members",
-    memberEligibility: "owner_group",
-    guestPolicy: "occurrence_invitation",
-    meetingEntryPolicy: { authentication: "remember_browser", rememberDays: 30 },
-    startsAt: "2026-09-01T15:00:00.000Z",
-    recurrenceRule: "FREQ=WEEKLY;INTERVAL=1",
-    timezone: "Europe/Amsterdam",
-    durationMinutes: 60,
     location: "https://meet.example.test/architecture",
-    providerType: null,
-    providerConfigured: false,
-    active: true,
-    inviteWindow: { startsAt: null, endsAt: null, timezone: "Europe/Amsterdam" },
-    nextOccurrenceAt: "2026-09-01T15:00:00.000Z",
-    createdAt: "2026-08-01T00:00:00.000Z",
-    updatedAt: "2026-08-01T00:00:00.000Z",
     capabilities: ["view", "register", "attend", "manage_attendance", "manage"],
-    occurrenceCount: 0,
-  } as const;
+  });
   const SERIES_PAGE = { limit: 25, offset: 0, total: 1, hasMore: false };
 
   function requestUrl(input: RequestInfo | URL): URL {

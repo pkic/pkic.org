@@ -14,6 +14,7 @@ import { render, type ComponentChild, type ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { GroupEventSeries } from "../../assets/shared/schemas/event-series";
 import { ApplicationDocumentsCard } from "../../assets/ts/member-flows/portal/sections/membership-applications/ApplicationDocumentsCard";
 import { EventFormLinkSelect } from "../../assets/ts/member-flows/portal/sections/events/detail/settings/EventFormLinkSelect";
 import { GroupForms } from "../../assets/ts/member-flows/portal/sections/management/GroupForms";
@@ -22,6 +23,7 @@ import { GroupMembersRoster } from "../../assets/ts/member-flows/portal/sections
 import { GroupVotes } from "../../assets/ts/member-flows/portal/sections/management/GroupVotes";
 import { ProposalPrograms } from "../../assets/ts/member-flows/portal/sections/management/ProposalPrograms";
 import { controlFor } from "./helpers/labeled-control";
+import { groupEventSeriesFixture } from "./helpers/meeting-series-fixture";
 
 import { isCurrentTab, tabNamed, tabNames } from "./helpers/tabs";
 
@@ -129,25 +131,17 @@ describe("the participant roster", () => {
 });
 
 describe("the meeting series list", () => {
-  function series(overrides: Record<string, unknown> = {}) {
-    return {
+  function series(overrides: Partial<GroupEventSeries> = {}) {
+    return groupEventSeriesFixture(GROUP_ID, {
       id: SERIES_ID,
       eventId: EVENT_ID,
-      ownerGroupId: GROUP_ID,
       eventName: "Monthly sync",
       eventSlug: "monthly-sync",
-      profileKey: "meeting",
       registrationPolicy: "optional",
-      visibility: "group_members",
-      meetingEntryPolicy: { authentication: "remember_browser", rememberDays: 30 },
       startsAt: NOW,
       recurrenceRule: "FREQ=MONTHLY",
       timezone: "UTC",
-      durationMinutes: 60,
       location: "Room 1",
-      providerType: null,
-      providerConfigured: false,
-      active: true,
       inviteWindow: { startsAt: null, endsAt: null, timezone: "UTC" },
       nextOccurrenceAt: NOW,
       createdAt: NOW,
@@ -155,7 +149,7 @@ describe("the meeting series list", () => {
       capabilities: ["view"],
       occurrenceCount: 3,
       ...overrides,
-    };
+    });
   }
 
   function listResponse(rows: unknown[]) {
