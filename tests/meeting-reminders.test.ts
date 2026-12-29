@@ -19,6 +19,7 @@ import { runAutomaticMeetingInvitations } from "../functions/_lib/services/event
 import { readAccountDeletion } from "../functions/_lib/services/account-deletion/preview";
 import { prepareMeetingReminderAddressErasure } from "../functions/_lib/services/event-series/reminder-erasure";
 import { runMeetingReminders } from "../functions/_lib/services/event-series/reminders";
+import { requirePersonalMeetingLink } from "../functions/_lib/services/event-series/personal-entry-links";
 import { recordOccurrenceRsvp } from "../functions/_lib/services/event-series/rsvps";
 import { processOutboxById } from "../functions/_lib/email/outbox";
 import { activateTemplateVersion, createTemplateVersion } from "../functions/_lib/email/templates";
@@ -87,6 +88,21 @@ async function reminders() {
     "SELECT id,recipient_email,payload_json,status FROM email_outbox WHERE template_key='meeting-starting-soon' ORDER BY rowid",
   );
 }
+async function acceptedGuest({ admin, series, occurrences }: Awaited<ReturnType<typeof fixture>>) {
+  const email = "accepted-guest@example.test";
+  const { guest } = await inviteOccurrenceGuest(
+    env.DB,
+    admin,
+    GROUP,
+    series.id,
+    occurrences[0].id,
+    { email, name: "Reminder Guest", affiliation: null },
+    BASE,
+    SETTINGS.INTERNAL_SIGNING_SECRET,
+  );
+  await answer(occurrences[0].id, email, "accepted");
+  return guest;
+}
 const run = () => runMeetingReminders(env.DB, SETTINGS, BASE);
 beforeEach(() => resetDb());
 afterEach(() => vi.unstubAllGlobals());
@@ -111,6 +127,8 @@ describe("accepted meeting reminders", () => {
     expect(profiled.summary().roundTrips).toBe(3);
     const report = await profiled.report();
     expect(JSON.stringify(report.plans[0]?.plan)).not.toContain("agenda_");
+    expect(JSON.stringify(report.plans)).not.toContain("AUTOMATIC PARTIAL COVERING INDEX (active=?)");
+    expect(JSON.stringify(report.plans)).toContain("SEARCH active_user USING INDEX sqlite_autoindex_users_1 (id=?)");
     expect(
       report.plans.some(({ plan }) => JSON.stringify(plan).includes("idx_meeting_participant_invitation_occurrence")),
     ).toBe(true);
@@ -268,6 +286,162 @@ describe("accepted meeting reminders", () => {
     expect(await run()).toEqual({ queued: 2 });
     expect((await reminders())[0].status).toBe("cancelled");
   });
+
+  it.each(["guest policy", "owner group"])(
+    "stops queued guest reminders when the %s withdraws access",
+    async (change) => {
+      const context = await fixture();
+      const guest = await acceptedGuest(context);
+      await run();
+      const [row] = await reminders();
+      if (change === "guest policy") {
+        await env.DB.prepare(
+          "UPDATE events SET settings_json=json_set(settings_json,'$.guestPolicy','none') WHERE id=?",
+        )
+          .bind(context.series.eventId)
+          .run();
+      } else {
+        await env.DB.prepare("UPDATE groups SET active=0 WHERE id=?").bind(GROUP).run();
+      }
+      try {
+        expect(
+          await queryAll(env.DB, "SELECT 1 FROM current_event_occurrence_subject_eligibility WHERE guest_id=?", [
+            guest.id,
+          ]),
+        ).toEqual([]);
+        const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+        vi.stubGlobal("fetch", fetch);
+        await expect(processOutboxById(env.DB, deliveryEnv, row.id)).rejects.toMatchObject({
+          code: "CAPABILITY_RESOURCE_STALE",
+        });
+        expect(fetch).not.toHaveBeenCalled();
+        expect(await run()).toEqual({ queued: 0 });
+        expect((await reminders())[0].status).toBe("cancelled");
+      } finally {
+        // Groups are shared reference fixtures that resetDb deliberately preserves.
+        if (change === "owner group") await env.DB.prepare("UPDATE groups SET active=1 WHERE id=?").bind(GROUP).run();
+      }
+    },
+  );
+
+  it("rebuilds a queued guest reminder after reissuing the invitation and sends a current personal link", async () => {
+    const context = await fixture();
+    const guest = await acceptedGuest(context);
+    await run();
+    const [old] = await reminders();
+    await inviteOccurrenceGuest(
+      env.DB,
+      context.admin,
+      GROUP,
+      context.series.id,
+      context.occurrences[0].id,
+      { email: guest.email, name: "Reminder Guest", affiliation: null },
+      BASE,
+      SETTINGS.INTERNAL_SIGNING_SECRET,
+    );
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(processOutboxById(env.DB, deliveryEnv, old.id)).rejects.toMatchObject({
+      code: "CAPABILITY_RESOURCE_STALE",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await run()).toEqual({ queued: 1 });
+    const current = (await reminders())[1];
+    const url = JSON.parse(current.payload_json).joinUrl;
+    expect(url).not.toBe(JSON.parse(old.payload_json).joinUrl);
+    const token = new URLSearchParams(new URL(url).hash.slice(1)).get("token")!;
+    expect((await requirePersonalMeetingLink(env.DB, token, SETTINGS.INTERNAL_SIGNING_SECRET)).guest_id).toBe(guest.id);
+    expect(await processOutboxById(env.DB, deliveryEnv, current.id)).toBe(true);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await run()).toEqual({ queued: 0 });
+  });
+
+  it("rolls back an enqueue when a guest invitation changes after the recipient read", async () => {
+    const context = await fixture();
+    const guest = await acceptedGuest(context);
+    const db = mutateBeforeNextBatch(env.DB, () =>
+      inviteOccurrenceGuest(
+        env.DB,
+        context.admin,
+        GROUP,
+        context.series.id,
+        context.occurrences[0].id,
+        { email: guest.email, name: "Reminder Guest", affiliation: null },
+        BASE,
+        SETTINGS.INTERNAL_SIGNING_SECRET,
+      ),
+    );
+    expect(await runMeetingReminders(db, SETTINGS, BASE)).toEqual({ queued: 0 });
+    expect(await reminders()).toEqual([]);
+    expect(await queryAll(env.DB, "SELECT 1 FROM meeting_occurrence_reminders")).toEqual([]);
+    expect(await run()).toEqual({ queued: 1 });
+  });
+
+  it("binds the version to the selected invitation when a guest has both occurrence and series invitations", async () => {
+    const context = await fixture();
+    const guest = await acceptedGuest(context);
+    const invite = (seriesWide: boolean) =>
+      inviteOccurrenceGuest(
+        env.DB,
+        context.admin,
+        GROUP,
+        context.series.id,
+        context.occurrences[0].id,
+        { email: guest.email, name: "Reminder Guest", affiliation: null, seriesWide },
+        BASE,
+        SETTINGS.INTERNAL_SIGNING_SECRET,
+      );
+    await invite(true);
+    const [selected] = await queryAll<{ id: string; occurrence_id: string | null }>(
+      env.DB,
+      "SELECT id,occurrence_id FROM event_occurrence_guests WHERE normalized_email=? ORDER BY id",
+      [guest.email],
+    );
+    await invite(selected.occurrence_id === null);
+    expect(await run()).toEqual({ queued: 1 });
+    const [receipt] = await queryAll<{ guest_id: string; guest_invitation_version: number }>(
+      env.DB,
+      "SELECT guest_id,guest_invitation_version FROM meeting_occurrence_reminders",
+    );
+    expect(receipt).toEqual({ guest_id: selected.id, guest_invitation_version: 2 });
+    await invite(selected.occurrence_id === null);
+    const [old] = await reminders();
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(processOutboxById(env.DB, deliveryEnv, old.id)).rejects.toMatchObject({
+      code: "CAPABILITY_RESOURCE_STALE",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await run()).toEqual({ queued: 1 });
+  });
+
+  it.each(["personal", "bcc"] as const)(
+    "erases historical BCC addresses after rebuilding with %s delivery",
+    async (delivery) => {
+      const { people, occurrences, series } = await fixture({ delivery: "bcc" });
+      for (const person of people) await answer(occurrences[0].id, person.email, "accepted");
+      await run();
+      const [old] = await reminders();
+      await env.DB.prepare(
+        "UPDATE events SET settings_json=json_set(settings_json,'$.meetingReminderPolicy.delivery',?,'$.meetingReminderPolicy.minutesBefore',20) WHERE id=?",
+      )
+        .bind(delivery, series.eventId)
+        .run();
+      expect(await run()).toEqual({ queued: people.length });
+      expect((await reminders())[0].status).toBe("cancelled");
+      // All receipts now point to replacements, so the historical envelope has no current ownership link.
+      expect(await queryAll(env.DB, "SELECT 1 FROM meeting_occurrence_reminders WHERE outbox_id=?", [old.id])).toEqual(
+        [],
+      );
+      await prepareMeetingReminderAddressErasure(env.DB, people[0].userId, at(0)).run();
+      const rows = await reminders();
+      expect(JSON.parse(rows[0].payload_json).__bccRecipients).toEqual(people.slice(1).map((person) => person.email));
+      for (const row of rows) {
+        const bcc = JSON.parse(row.payload_json).__bccRecipients;
+        if (bcc) expect(bcc).not.toContain(people[0].email);
+      }
+    },
+  );
 
   it("refuses reminder setting changes by a participant and invalid settings through the mounted router", async () => {
     const { people, series } = await fixture();

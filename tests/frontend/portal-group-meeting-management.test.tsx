@@ -210,6 +210,35 @@ describe("portal group meeting management", () => {
     });
   });
 
+  it("keeps an invalid reminder lead time editable after reminders are switched off", async () => {
+    const series = baseSeries();
+    const fetch = vi.fn(async (_input: unknown, _init: RequestInit) => json({ series }));
+    vi.stubGlobal("fetch", fetch);
+    const container = mount(<MeetingSeriesSettings groupId={GROUP_ID} series={series} onChanged={() => {}} />);
+    await beginRecordEdit(container, "Meeting actions");
+    const minutes = controlFor(container, "Minutes before the meeting");
+    await typeInto(minutes, "");
+    const toggle = controlFor<HTMLInputElement>(container, "Remind people who accepted");
+    await act(async () => toggle.click());
+    expect(toggle.checked).toBe(false);
+    expect(minutes.disabled).toBe(false);
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(minutes.getAttribute("aria-invalid")).toBe("true");
+    await typeInto(minutes, "30");
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(eventSeriesUpdateSchema.parse(JSON.parse(String(fetch.mock.calls[0][1]?.body))).reminderPolicy).toEqual({
+      enabled: false,
+      minutesBefore: 30,
+      delivery: "personal",
+    });
+  });
+
   it("adds the first encrypted provider URL without copying an inherited location into the override", async () => {
     const requests: Array<{ body?: unknown }> = [];
     const occurrence: EventOccurrence = {

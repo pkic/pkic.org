@@ -6,6 +6,7 @@ CREATE TABLE meeting_occurrence_reminders (
   outbox_id TEXT NOT NULL,
   user_id TEXT REFERENCES users(id),
   guest_id TEXT REFERENCES event_occurrence_guests(id),
+  guest_invitation_version INTEGER,
   starts_at TEXT NOT NULL,
   reminder_minutes INTEGER NOT NULL,
   delivery TEXT NOT NULL,
@@ -13,6 +14,76 @@ CREATE TABLE meeting_occurrence_reminders (
 );
 CREATE INDEX idx_meeting_occurrence_reminders_outbox ON meeting_occurrence_reminders(outbox_id);
 CREATE INDEX idx_meeting_occurrence_reminders_user ON meeting_occurrence_reminders(user_id,outbox_id) WHERE user_id IS NOT NULL;
+
+-- Match the TEXT affinity of both subject columns across UNION branches so SQLite
+-- can push recipient predicates into the canonical eligibility view instead of
+-- materializing every active account for every scheduled occurrence. Policy is unchanged.
+DROP VIEW current_event_occurrence_subject_eligibility;
+CREATE VIEW current_event_occurrence_subject_eligibility AS
+SELECT occurrence.id AS occurrence_id, event.id AS event_id,
+       active_user.id AS user_id, CAST(NULL AS TEXT) AS guest_id
+  FROM event_occurrences occurrence
+  JOIN event_series series ON series.id = occurrence.series_id AND series.active = 1
+  JOIN events event ON event.id = series.event_id
+  JOIN groups owner_group ON owner_group.id = event.owner_group_id AND owner_group.active = 1
+  JOIN users active_user ON active_user.active = 1
+ WHERE occurrence.status = 'scheduled'
+   AND (
+     COALESCE(json_extract(event.settings_json, '$.memberEligibility'), 'owner_group') = 'public'
+     OR EXISTS (
+       SELECT 1 FROM group_memberships membership
+        JOIN groups membership_group ON membership_group.id = membership.group_id AND membership_group.active = 1
+        WHERE membership.user_id = active_user.id
+          AND membership.left_at IS NULL
+          AND (
+            membership.group_id = event.owner_group_id
+            OR (
+              json_extract(event.settings_json, '$.memberEligibility') = 'shared_groups'
+              AND EXISTS (
+                SELECT 1 FROM event_group_grants grant_row
+                 WHERE grant_row.event_id = event.id
+                   AND grant_row.group_id = membership.group_id
+                   AND grant_row.capability = 'attend'
+              )
+            )
+          )
+     )
+   )
+   AND (
+     event.registration_mode NOT IN ('required', 'public')
+     OR EXISTS (
+       SELECT 1 FROM registrations registration
+        WHERE registration.event_id = event.id
+          AND registration.user_id = active_user.id
+          AND registration.status = 'registered'
+     )
+   )
+UNION ALL
+SELECT occurrence.id AS occurrence_id, event.id AS event_id,
+       CAST(NULL AS TEXT) AS user_id, guest.id AS guest_id
+  FROM event_occurrences occurrence
+  JOIN event_series series ON series.id = occurrence.series_id AND series.active = 1
+  JOIN events event ON event.id = series.event_id
+  JOIN groups owner_group ON owner_group.id = event.owner_group_id AND owner_group.active = 1
+  JOIN event_occurrence_guests guest
+    ON guest.series_id = occurrence.series_id
+   AND (guest.occurrence_id IS NULL OR guest.occurrence_id = occurrence.id)
+ WHERE occurrence.status = 'scheduled'
+   AND guest.revoked_at IS NULL
+   AND unixepoch(guest.expires_at) > unixepoch()
+   AND unixepoch(
+         CASE WHEN guest.occurrence_id IS NULL THEN event.starts_at ELSE occurrence.starts_at END
+       ) IS NOT NULL
+   AND unixepoch(
+         CASE WHEN guest.occurrence_id IS NULL THEN event.ends_at ELSE occurrence.ends_at END
+       ) > unixepoch(
+         CASE WHEN guest.occurrence_id IS NULL THEN event.starts_at ELSE occurrence.starts_at END
+       )
+   AND unixepoch(
+         CASE WHEN guest.occurrence_id IS NULL THEN event.ends_at ELSE occurrence.ends_at END
+       ) > unixepoch()
+   AND COALESCE(json_extract(event.settings_json, '$.guestPolicy'), 'none')
+       IN ('occurrence_invitation', 'public_registration', 'invitation_only');
 
 -- Calendar replies to one occurrence override the reply to its recurring master.
 -- Only a live invited participant or an unrevoked guest can receive a reminder.
@@ -32,47 +103,47 @@ CREATE VIEW meeting_occurrence_invitations AS
 
 CREATE VIEW meeting_reminder_recipients AS
  WITH invited AS (
-  SELECT invitation.occurrence_id, invitation.recipient_email, MIN(invitation.user_id) AS user_id, NULL AS guest_id
+  SELECT invitation.occurrence_id, invitation.recipient_email, invitation.user_id, NULL AS guest_id
   FROM meeting_occurrence_invitations invitation
   JOIN event_occurrences occurrence ON occurrence.id=invitation.occurrence_id
-  JOIN event_series series ON series.id=occurrence.series_id
-  JOIN events event ON event.id=series.event_id
   JOIN users person ON person.id=invitation.user_id AND person.active=1
     AND person.pii_redacted_at IS NULL AND person.merged_into_user_id IS NULL
   WHERE occurrence.status='scheduled' AND occurrence.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
     AND occurrence.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day')
+    AND EXISTS (SELECT 1 FROM current_event_occurrence_subject_eligibility eligibility
+      WHERE eligibility.occurrence_id=occurrence.id AND eligibility.user_id=invitation.user_id)
     AND (person.normalized_email=invitation.recipient_email OR EXISTS (
     SELECT 1 FROM user_emails address WHERE address.user_id=person.id
       AND address.normalized_email=invitation.recipient_email AND address.verified_at IS NOT NULL))
-    AND EXISTS (SELECT 1 FROM group_memberships membership
-      JOIN identities identity ON identity.id=membership.identity_id
-        AND identity.started_at IS NOT NULL AND identity.ended_at IS NULL AND identity.blocked_at IS NULL
-      JOIN members member ON member.id=membership.member_id AND member.status='active'
-      WHERE membership.group_id=event.owner_group_id AND membership.user_id=person.id AND membership.left_at IS NULL)
-  GROUP BY invitation.occurrence_id, invitation.recipient_email
   UNION ALL
   SELECT occurrence.id, guest.normalized_email, NULL, guest.id
   FROM event_occurrences occurrence JOIN event_occurrence_guests guest
     ON guest.series_id=occurrence.series_id AND (guest.occurrence_id=occurrence.id OR guest.occurrence_id IS NULL)
   WHERE occurrence.status='scheduled' AND occurrence.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
     AND occurrence.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day')
-    AND guest.revoked_at IS NULL AND guest.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    AND EXISTS (SELECT 1 FROM current_event_occurrence_subject_eligibility eligibility
+      WHERE eligibility.occurrence_id=occurrence.id AND eligibility.guest_id=guest.id)
+ ), recipients AS (
+  SELECT occurrence_id, recipient_email, MIN(user_id) AS user_id,
+    CASE WHEN MIN(user_id) IS NULL THEN MIN(guest_id) ELSE NULL END AS guest_id
+  FROM invited GROUP BY occurrence_id, recipient_email
  )
- SELECT occurrence.id AS occurrence_id, invited.recipient_email, MIN(invited.user_id) AS user_id,
-   MIN(invited.guest_id) AS guest_id, series.id AS series_id, series.event_id,
+ SELECT occurrence.id AS occurrence_id, invited.recipient_email, invited.user_id,
+   invited.guest_id, guest.invitation_version AS guest_invitation_version,
+   series.id AS series_id, series.event_id,
    occurrence.starts_at, event.name AS event_name, series.timezone,
    COALESCE(json_extract(event.settings_json,'$.meetingReminderPolicy.minutesBefore'),15) AS reminder_minutes,
    COALESCE(json_extract(event.settings_json,'$.meetingReminderPolicy.delivery'),'personal') AS delivery
- FROM invited JOIN event_occurrences occurrence ON occurrence.id=invited.occurrence_id
+ FROM recipients invited JOIN event_occurrences occurrence ON occurrence.id=invited.occurrence_id
  JOIN event_series series ON series.id=occurrence.series_id
  JOIN events event ON event.id=series.event_id
+ LEFT JOIN event_occurrence_guests guest ON guest.id=invited.guest_id
  LEFT JOIN event_occurrence_rsvps rsvp ON rsvp.occurrence_id=occurrence.id AND rsvp.attendee_email=invited.recipient_email
  LEFT JOIN event_series_rsvps master ON master.series_id=series.id AND master.attendee_email=invited.recipient_email
  WHERE series.active=1 AND occurrence.status='scheduled'
    AND occurrence.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
    AND COALESCE(rsvp.response_status,master.response_status)='accepted'
-   AND COALESCE(json_extract(event.settings_json,'$.meetingReminderPolicy.enabled'),1)=1
- GROUP BY occurrence.id, invited.recipient_email;
+   AND COALESCE(json_extract(event.settings_json,'$.meetingReminderPolicy.enabled'),1)=1;
 
 CREATE INDEX idx_meeting_reminder_outbox_due ON email_outbox(status,created_at,id)
  WHERE template_key='meeting-starting-soon';
@@ -88,6 +159,7 @@ CREATE VIEW meeting_reminder_delivery_guards AS
     WHERE reminder.outbox_id=outbox.id AND (
       eligible.occurrence_id IS NULL OR eligible.user_id IS NOT reminder.user_id
       OR eligible.guest_id IS NOT reminder.guest_id OR eligible.starts_at<>reminder.starts_at
+      OR eligible.guest_invitation_version IS NOT reminder.guest_invitation_version
       OR eligible.reminder_minutes<>reminder.reminder_minutes OR eligible.delivery<>reminder.delivery
       OR eligible.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','+' || reminder.reminder_minutes || ' minutes')
     )

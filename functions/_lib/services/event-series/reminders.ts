@@ -25,6 +25,7 @@ interface Recipient {
   recipient_email: string;
   user_id: string | null;
   guest_id: string | null;
+  guest_invitation_version: number | null;
   link_secret: string | null;
   invitation_secret: string | null;
   previous_outbox_id: string | null;
@@ -55,7 +56,8 @@ export async function runMeetingReminders(
     db,
     `SELECT eligible.occurrence_id,eligible.series_id,eligible.event_id,
       eligible.event_name,eligible.timezone,eligible.starts_at,eligible.reminder_minutes,eligible.delivery,
-      eligible.recipient_email,eligible.user_id,eligible.guest_id,person.link_secret,guest.invitation_secret,
+      eligible.recipient_email,eligible.user_id,eligible.guest_id,eligible.guest_invitation_version,
+      person.link_secret,guest.invitation_secret,
       reminder.outbox_id AS previous_outbox_id
     FROM meeting_reminder_recipients eligible
     LEFT JOIN users person ON person.id=eligible.user_id
@@ -148,6 +150,7 @@ export async function runMeetingReminders(
         LEFT JOIN email_outbox previous ON previous.id=reminder.outbox_id
         WHERE eligible.occurrence_id IS NULL OR eligible.user_id IS NOT json_extract(requested.value,'$.user_id')
           OR eligible.guest_id IS NOT json_extract(requested.value,'$.guest_id')
+          OR eligible.guest_invitation_version IS NOT json_extract(requested.value,'$.guest_invitation_version')
           OR eligible.starts_at<>json_extract(requested.value,'$.starts_at')
           OR eligible.reminder_minutes<>json_extract(requested.value,'$.reminder_minutes')
           OR eligible.delivery<>json_extract(requested.value,'$.delivery')
@@ -171,11 +174,13 @@ export async function runMeetingReminders(
       ...prepareBulkQueueEmailChunkStatements(db, deliveries, now).map((chunk) => chunk.statement),
       db
         .prepare(`INSERT INTO meeting_occurrence_reminders
-        (occurrence_id,recipient_email,outbox_id,user_id,guest_id,starts_at,reminder_minutes,delivery)
+        (occurrence_id,recipient_email,outbox_id,user_id,guest_id,guest_invitation_version,starts_at,reminder_minutes,delivery)
         SELECT json_extract(value,'$.occurrence_id'),json_extract(value,'$.recipient_email'),json_extract(value,'$.outbox_id'),json_extract(value,'$.user_id'),json_extract(value,'$.guest_id'),
+          json_extract(value,'$.guest_invitation_version'),
           json_extract(value,'$.starts_at'),json_extract(value,'$.reminder_minutes'),json_extract(value,'$.delivery')
         FROM json_each(?) WHERE 1 ON CONFLICT(occurrence_id,recipient_email) DO UPDATE SET
-          outbox_id=excluded.outbox_id,user_id=excluded.user_id,guest_id=excluded.guest_id,starts_at=excluded.starts_at,reminder_minutes=excluded.reminder_minutes,delivery=excluded.delivery`)
+          outbox_id=excluded.outbox_id,user_id=excluded.user_id,guest_id=excluded.guest_id,guest_invitation_version=excluded.guest_invitation_version,
+          starts_at=excluded.starts_at,reminder_minutes=excluded.reminder_minutes,delivery=excluded.delivery`)
         .bind(snapshot),
     ]);
   } catch (error) {

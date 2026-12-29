@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { accountDeletionPreviewResponseSchema } from "../assets/shared/schemas/account-deletion";
 import { accountDeletionEmailHash, deleteAccount } from "../functions/_lib/services/account-deletion/delete";
+import { queueEmail } from "../functions/_lib/email/outbox-queue";
 import { readAccountDeletion } from "../functions/_lib/services/account-deletion/preview";
 import {
   ACCOUNT_DELETION_BLOCKING_RULES,
@@ -191,6 +192,38 @@ describe("account deletion", () => {
         `headshots/${userId}/a.png`,
       ]),
     ).toHaveLength(1);
+  });
+
+  it("erases primary and secondary addresses from historical BCC reminders without current receipts", async () => {
+    const email = "historical-reminder@example.test";
+    const alias = "historical-alias@example.test";
+    const remaining = "remaining-recipient@example.test";
+    const userId = await insertUser(env.DB, email);
+    await env.DB.prepare("INSERT INTO user_emails (id,user_id,email,normalized_email,created_at) VALUES (?,?,?,?,?)")
+      .bind(crypto.randomUUID(), userId, alias, alias, nowIso())
+      .run();
+    const ids: string[] = [];
+    for (const status of ["cancelled", "sent", "queued"]) {
+      const id = await queueEmail(env.DB, {
+        templateKey: "meeting-starting-soon",
+        recipientEmail: "noreply@example.test",
+        messageType: "transactional",
+        data: { __bccRecipients: status === "queued" ? [remaining] : [email, alias, remaining] },
+      });
+      ids.push(id);
+      await env.DB.prepare("UPDATE email_outbox SET status=? WHERE id=?").bind(status, id).run();
+    }
+    const deletion = await preview(userId);
+    expect(deletion.deletable).toBe(true);
+    expect((await request(`/api/v1/users/${userId}?revision=${deletion.revision}`, "DELETE")).status).toBe(200);
+    expect(await accountExists(userId)).toBe(false);
+    const rows = await queryAll<{ id: string; payload_json: string; status: string }>(
+      env.DB,
+      "SELECT id,payload_json,status FROM email_outbox WHERE template_key='meeting-starting-soon'",
+    );
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(JSON.parse(row.payload_json).__bccRecipients).toEqual([remaining]);
+    expect(ids.map((id) => rows.find((row) => row.id === id)?.status)).toEqual(["cancelled", "sent", "queued"]);
   });
 
   it("deletes a withdrawn proposal, a cancelled registration, and ended group history with the account", async () => {

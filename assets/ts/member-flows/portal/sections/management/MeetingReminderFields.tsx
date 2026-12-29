@@ -44,7 +44,7 @@ export function MeetingReminderFields({
               min={1}
               max={1440}
               value={policy.minutesBefore}
-              disabled={disabled || !policy.enabled}
+              disabled={disabled}
               onInput={(event) => onChange({ ...policy, minutesBefore: Number(event.currentTarget.value) })}
             />
           )}
