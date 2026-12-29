@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   deviceLookupSchema,
   devicePreviewResponseSchema,
@@ -6,6 +6,8 @@ import {
   ownedDeviceResponseSchema,
 } from "../../../shared/schemas/device-sign-in";
 import { successResponseSchema } from "../../../shared/schemas/api-common";
+import { useData } from "../../hooks/useData";
+import { useResetKeyEffect } from "../../hooks/useResetKeyEffect";
 import { useContractForm } from "../../hooks/useContractForm";
 import { useHashQueryParam } from "../../hooks/useHashQueryParam";
 import { deleteJson, getJson, postJson } from "../../shared/api-client";
@@ -22,104 +24,120 @@ export function DeviceSignInApproval() {
   const [linkedCode] = useHashQueryParam("code", "");
   const [approvedDevice, setApprovedDevice] = useHashQueryParam("approvedDevice", "");
   const [code, setCode] = useState(linkedCode);
-  const [preview, setPreview] = useState<ReturnType<typeof devicePreviewResponseSchema.parse> | null>(null);
-  const [done, setDone] = useState<"approve" | "decline" | "ended" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const [lookupPreview, setLookupPreview] = useState<ReturnType<typeof devicePreviewResponseSchema.parse> | null>(null);
+  const [lastDecision, setLastDecision] = useState<{ id: string; decision: "approve" | "decline" } | null>(null);
+  const [endedId, setEndedId] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const form = useContractForm(deviceLookupSchema, { code });
-  useEffect(() => {
+  const mounted = useRef(true);
+  const routeContext = useRef({ hash: window.location.hash });
+  function captureContext() {
+    if (routeContext.current.hash !== window.location.hash) routeContext.current = { hash: window.location.hash };
+    return routeContext.current;
+  }
+  captureContext();
+  const isCurrent = (context: { hash: string }) => mounted.current && captureContext() === context;
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
+  const deciding = Boolean(approvedDevice && pendingId === approvedDevice);
+  // Reuse the canonical read controller: a different device never retains the previous device's controls.
+  const owned = useData(
+    () =>
+      approvedDevice && !deciding
+        ? getJson(`/api/v1/auth/devices/${encodeURIComponent(approvedDevice)}`, ownedDeviceResponseSchema)
+        : Promise.resolve(null),
+    [approvedDevice, deciding],
+  );
+  const resetting = useResetKeyEffect(`${linkedCode}\0${approvedDevice}`, () => {
     setCode(linkedCode);
-    setPreview(null);
-    setDone(null);
+    setLookupPreview(null);
     setError(null);
-  }, [linkedCode]);
-  useEffect(() => {
-    if (!approvedDevice) {
-      setCode(linkedCode);
-      setPreview(null);
-      setDone(null);
-      setError(null);
-      setBusy(false);
-      return;
-    }
-    let current = true;
-    setBusy(true);
-    setError(null);
-    void getJson(`/api/v1/auth/devices/${encodeURIComponent(approvedDevice)}`, ownedDeviceResponseSchema)
-      .then((record) => {
-        if (current) {
-          setPreview(record);
-          setDone(record.active ? "approve" : "ended");
-        }
-      })
-      .catch((reason) => {
-        if (current) setError(friendlyErrorMessage(reason));
-      })
-      .finally(() => {
-        if (current) setBusy(false);
-      });
-    return () => {
-      current = false;
-    };
-  }, [approvedDevice, linkedCode, recoveryAttempt]);
+    setWorking(false);
+  });
+  const preview = approvedDevice ? owned.data : resetting ? null : lookupPreview;
+  const done =
+    approvedDevice && preview
+      ? endedId === approvedDevice
+        ? "ended"
+        : owned.data?.active
+          ? "approve"
+          : lastDecision?.id === approvedDevice && lastDecision.decision === "decline"
+            ? "decline"
+            : "ended"
+      : null;
+  const busy = working || deciding || Boolean(approvedDevice && (owned.loading || owned.refreshing));
+  const displayError = error ?? owned.error;
+  const form = useContractForm(deviceLookupSchema, { code });
 
   async function lookup(event: Event) {
     event.preventDefault();
     const checked = form.submit();
     if (!checked.data || busy) return;
-    setBusy(true);
+    const context = captureContext();
+    setWorking(true);
     setError(null);
     try {
-      setPreview(await postJson("/api/v1/auth/devices/preview", checked.data, devicePreviewResponseSchema));
+      const record = await postJson("/api/v1/auth/devices/preview", checked.data, devicePreviewResponseSchema);
+      if (isCurrent(context)) setLookupPreview(record);
     } catch (reason) {
-      form.refuse(reason);
-      setError(friendlyErrorMessage(reason));
+      if (isCurrent(context)) {
+        form.refuse(reason);
+        setError(friendlyErrorMessage(reason));
+      }
     } finally {
-      setBusy(false);
+      if (isCurrent(context)) setWorking(false);
     }
   }
   async function decide(decision: "approve" | "decline") {
     if (!preview || busy) return;
-    setBusy(true);
+    const reviewed = preview;
+    const body = deviceDecisionSchema.parse({ code, decision, expectedSessionId: reviewed.approvingSessionId });
+    // Persist before dispatch: a reload can happen after commit but before any response or catch runs.
+    setPendingId(reviewed.id);
+    setWorking(true);
     setError(null);
+    setApprovedDevice(reviewed.id);
+    const context = captureContext();
     try {
-      await postJson(
-        `/api/v1/auth/devices/${preview.id}/decision`,
-        deviceDecisionSchema.parse({ code, decision, expectedSessionId: preview.approvingSessionId }),
-        successResponseSchema,
-      );
-      setDone(decision);
-      if (decision === "approve") setApprovedDevice(preview.id);
-    } catch (reason) {
-      setError(friendlyErrorMessage(reason));
-      // A lost response can hide a committed approval. Keep its owner reference even if reconciliation is offline too.
-      if (decision === "approve") setApprovedDevice(preview.id);
-      else setPreview(null);
+      await postJson(`/api/v1/auth/devices/${reviewed.id}/decision`, body, successResponseSchema);
+      if (isCurrent(context)) setLastDecision({ id: reviewed.id, decision });
+    } catch {
+      // The owner read resolves an uncertain decision, including a committed response that never arrived.
     } finally {
-      setBusy(false);
+      // Reconcile only after this command settles; a pending request is not yet an owned approval.
+      if (mounted.current) setPendingId((current) => (current === reviewed.id ? null : current));
+      if (isCurrent(context)) setWorking(false);
     }
   }
   async function end() {
     if (!preview || busy) return;
+    const reviewed = preview;
+    const context = captureContext();
     if (
       !(await confirmAction({
         title: "End this device’s sign-in?",
-        body: `${preview.device} will need to sign in again.`,
+        body: `${reviewed.device} will need to sign in again.`,
         confirmLabel: "End sign-in",
         tone: "danger",
-      }))
+      })) ||
+      !isCurrent(context)
     )
       return;
-    setBusy(true);
+    setWorking(true);
     setError(null);
     try {
-      await deleteJson(`/api/v1/auth/devices/${preview.id}`, successResponseSchema);
-      setDone("ended");
+      await deleteJson(`/api/v1/auth/devices/${reviewed.id}`, successResponseSchema);
+      if (isCurrent(context)) setEndedId(reviewed.id);
     } catch (reason) {
-      setError(friendlyErrorMessage(reason));
+      if (isCurrent(context)) setError(friendlyErrorMessage(reason));
     } finally {
-      setBusy(false);
+      if (isCurrent(context)) setWorking(false);
     }
   }
   return (
@@ -129,7 +147,7 @@ export function DeviceSignInApproval() {
       lede="Check the code on the device you want to sign in."
       busy={busy}
     >
-      {error && <Alert tone="danger">{error}</Alert>}
+      {displayError && <Alert tone="danger">{displayError}</Alert>}
       {done ? (
         <div class="pk-stack">
           <Alert tone="ok">
@@ -154,7 +172,7 @@ export function DeviceSignInApproval() {
       ) : approvedDevice ? (
         <div class="pk-stack">
           <p>Check whether this device was approved before trying another code. You can return to this page later.</p>
-          <Button variant="primary" loading={busy} onClick={() => setRecoveryAttempt((value) => value + 1)}>
+          <Button variant="primary" loading={busy} onClick={() => void owned.reload()}>
             Check device sign-in
           </Button>
           <ButtonLink href="#/devices/approve" variant="secondary">

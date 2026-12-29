@@ -99,43 +99,6 @@ it("returns to a personal meeting link when its sign-in link opened twice alread
   expect(host.textContent).not.toContain("Magic link already used");
 });
 
-it("returns to the meeting after signing in from another device", async () => {
-  const meetingToken = `m2.${"A".repeat(22)}.${"B".repeat(22)}.0.${"C".repeat(22)}`;
-  window.location.hash = `#/meeting-link/${meetingToken}`;
-  const session = portalSessionFixture({});
-  let approved = false;
-  fetchMock.mockImplementation(async (input) => {
-    const path = String(input);
-    if (path === "/api/v1/auth/devices")
-      return Response.json({ success: true, code: "ABCD2345", expiresAt: "2099-01-01T00:00:00.000Z" });
-    if (path.endsWith("/devices/collection")) {
-      approved = true;
-      return Response.json({ success: true, status: "approved" });
-    }
-    if (path === "/api/v1/users/current") return Response.json(portalProfileFixture(session));
-    return approved ? Response.json(session) : refusal(401, "Sign in required");
-  });
-  await mount();
-  await vi.waitFor(() =>
-    expect(
-      [...host.querySelectorAll("button")].some(
-        (button) => button.textContent?.includes("Sign in from another device") && !button.disabled,
-      ),
-    ).toBe(true),
-  );
-  await act(async () =>
-    [...host.querySelectorAll("button")]
-      .find((button) => button.textContent?.includes("Sign in from another device"))!
-      .click(),
-  );
-  await vi.waitFor(() =>
-    expect(host.querySelector("[data-meeting-return]")?.getAttribute("data-meeting-return")).toBe(
-      `/m/#token=${meetingToken}`,
-    ),
-  );
-  expect(fetchMock.mock.calls.some(([path]) => String(path).includes("request-link"))).toBe(false);
-});
-
 it("keeps online failure and retry in the card without entering the offline scanner", async () => {
   fetchMock.mockResolvedValueOnce(refusal(503, "Temporarily unavailable"));
   await mount();

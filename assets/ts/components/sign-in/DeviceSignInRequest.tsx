@@ -113,7 +113,10 @@ export function DeviceSignInRequest({
       // An expired browser capability cannot collect again. Returning to sign-in does not claim session revocation.
       if (reason instanceof ApiClientError && reason.status === 409 && reason.code === "DEVICE_SIGN_IN_UNAVAILABLE")
         onCancel();
-      else setError(friendlyErrorMessage(reason));
+      else {
+        setTerminal(true);
+        setError(friendlyErrorMessage(reason));
+      }
     } finally {
       setCanceling(false);
     }

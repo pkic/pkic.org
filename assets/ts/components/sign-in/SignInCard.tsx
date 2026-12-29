@@ -71,7 +71,7 @@ export function SignInCard({
   destination: pageDestination = null,
   embedded,
 }: {
-  onSignedIn: () => void | Promise<void>;
+  onSignedIn: (method?: "device" | "passkey") => void | Promise<void>;
   onAttempt?: () => void;
   copy?: PortalLoginCopy;
   busy?: boolean;
@@ -183,7 +183,7 @@ export function SignInCard({
     setPasskeySubmitting(true);
     try {
       await signInWithPasskey();
-      await onSignedIn();
+      await onSignedIn("passkey");
     } catch (err) {
       magicLink.setError(err instanceof Error ? friendlyErrorMessage(err) : "Verification failed. Please try again.");
     } finally {
@@ -283,7 +283,7 @@ export function SignInCard({
     >
       {deviceOpen && (
         <DeviceSignInRequest
-          onSignedIn={onSignedIn}
+          onSignedIn={() => onSignedIn("device")}
           onCancel={() => {
             setDeviceOpen(false);
             pendingFocus.current = "sign-in";

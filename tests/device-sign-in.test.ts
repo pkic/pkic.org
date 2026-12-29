@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { callApi } from "./helpers/app";
 import { resetDb } from "./helpers/reset-db";
+import { recordPersonalAddressAnswer } from "./helpers/account-organization";
+import { signInWithPasskey } from "./helpers/passkey-sign-in";
 import { createAdminSession } from "./helpers/auth";
 import { grantAdministrator } from "./helpers/administrator";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
@@ -467,4 +469,19 @@ describe("device sign-in", () => {
     await invoke(request(`${endpoint}/${view.id}`, undefined, actor.token, undefined, "GET"), 1);
     await invoke(request(`${endpoint}/${view.id}`, undefined, actor.token, undefined, "DELETE"), 2);
   });
+});
+
+it("does not transfer a real source passkey ceremony to the approved browser", async () => {
+  const actor = await user();
+  await recordPersonalAddressAnswer(env.DB, actor.id);
+  const source = await signInWithPasskey(environment(), actor.token);
+  expect(source.authentication.credentialId).toBe(source.credentialId);
+  const pending = await start();
+  await approve(pending.code, { ...actor, token: source.token, sessionId: source.session.sessionId });
+  const result = await collected(pending.cookie);
+  expect(result.status).toBe(200);
+  const token = decodeURIComponent(result.headers.get("set-cookie")!.split(";")[0].split("=")[1]);
+  const verified = await verifyUserSessionToken(secret, token);
+  expect(verified.ok).toBe(true);
+  expect(verified.ok && verified.claims.passkeyAuthentication).toBeUndefined();
 });

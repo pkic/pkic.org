@@ -119,10 +119,106 @@ it.each([true, false, "missing"] as const)(
     online = true;
     await act(async () => button("Check device sign-in").click());
     if (active === true) await vi.waitFor(() => expect(button("End this device’s sign-in")).toBeTruthy());
-    else {
-      await vi.waitFor(() => expect(button("Check device sign-in")?.disabled ?? false).toBe(false));
+    else if (active === "missing") {
+      await vi.waitFor(() => expect(button("Check device sign-in")?.disabled).toBe(false));
+      expect(window.location.hash).toContain(`approvedDevice=${id}`);
+      expect(button("End this device’s sign-in")).toBeUndefined();
+    } else {
+      await vi.waitFor(() => expect(host.textContent).toContain("This device is no longer signed in."));
+      expect(button("Check device sign-in")).toBeUndefined();
       expect(button("End this device’s sign-in")).toBeUndefined();
     }
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/decision"))).toHaveLength(1);
+  },
+);
+
+const recoveryA = "00000000-0000-4000-8000-000000000091";
+const recoveryB = "00000000-0000-4000-8000-000000000092";
+const ownerRecord = (id = recoveryA) => ({
+  success: true,
+  id,
+  device: `Device ${id}`,
+  account: "ada@example.com",
+  approvingSessionId: portalSessionFixture({}).sessionId,
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+const namedButton = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.trim() === name);
+function serveApproval(extra: (path: string, init?: RequestInit) => Promise<Response>) {
+  const session = portalSessionFixture({});
+  fetchMock.mockImplementation(async (input, init) => {
+    const path = String(input);
+    if (path.endsWith("/auth/session")) return Response.json(session);
+    if (path.endsWith("/users/current")) return Response.json(portalProfileFixture(session));
+    return extra(path, init);
+  });
+}
+it("hides the previous device controls when a different recovery reference fails", async () => {
+  window.location.hash = `#/devices/approve?approvedDevice=${recoveryA}`;
+  serveApproval(async (path) => {
+    if (path.endsWith(recoveryA)) return Response.json({ ...ownerRecord(), active: true });
+    throw new TypeError("Device B read unavailable");
+  });
+  await mount();
+  await vi.waitFor(() => expect(namedButton("End this device’s sign-in")).toBeTruthy());
+  window.location.hash = `#/devices/approve?approvedDevice=${recoveryB}`;
+  await vi.waitFor(() => expect(namedButton("Check device sign-in")?.disabled).toBe(false));
+  expect(namedButton("End this device’s sign-in")).toBeUndefined();
+  expect(host.textContent).not.toContain(`Device ${recoveryA}`);
+});
+it.each(["WXYZ2345", "ABCD2345&view=other"])("ignores a code lookup after navigation to %s", async (next) => {
+  window.location.hash = "#/devices/approve?code=ABCD2345";
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  serveApproval(async (_path, init) => {
+    deviceLookupSchema.parse(JSON.parse(String(init?.body)));
+    return pending;
+  });
+  await mount();
+  await vi.waitFor(() => expect(namedButton("Review device")).toBeTruthy());
+  await act(async () => namedButton("Review device")!.click());
+  window.location.hash = `#/devices/approve?code=${next}`;
+  await vi.waitFor(() => expect(host.querySelector("input")?.value).toBe(next.split("&")[0]));
+  await act(async () => {
+    release(Response.json(ownerRecord()));
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(namedButton("Approve this device")).toBeUndefined();
+  expect(namedButton("Review device")?.disabled).toBe(false);
+  expect(host.textContent).not.toContain(`Device ${recoveryA}`);
+});
+it.each(["approve", "decline"] as const)(
+  "persists the owner reference before the %s response arrives",
+  async (decision) => {
+    window.location.hash = "#/devices/approve?code=ABCD2345";
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    serveApproval(async (path, init) => {
+      if (path.endsWith("/preview")) {
+        deviceLookupSchema.parse(JSON.parse(String(init?.body)));
+        return Response.json(ownerRecord());
+      }
+      if (path.endsWith("/decision")) {
+        deviceDecisionSchema.parse(JSON.parse(String(init?.body)));
+        return pending;
+      }
+      return Response.json({ ...ownerRecord(), active: decision === "approve" });
+    });
+    await mount();
+    await vi.waitFor(() => expect(namedButton("Review device")).toBeTruthy());
+    await act(async () => namedButton("Review device")!.click());
+    await vi.waitFor(() => expect(namedButton("Approve this device")).toBeTruthy());
+    await act(async () => namedButton(decision === "approve" ? "Approve this device" : "Decline")!.click());
+    try {
+      expect(window.location.hash).toContain(`approvedDevice=${recoveryA}`);
+      expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith(recoveryA))).toHaveLength(0);
+    } finally {
+      await act(async () => release(Response.json({ success: true })));
+    }
   },
 );

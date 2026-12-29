@@ -80,3 +80,30 @@ it("returns to other sign-in methods when the browser capability has expired", a
   );
   await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
 });
+
+it("shows stopped polling and a new-code action after cancellation fails", async () => {
+  const onCancel = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path) =>
+      Response.json(
+        String(path).endsWith("/cancellation")
+          ? { error: { code: "DEPENDENCY_FAILURE", message: "Cancellation unavailable" } }
+          : String(path).endsWith("/collection")
+            ? { success: true, status: "pending" }
+            : created,
+        { status: String(path).endsWith("/cancellation") ? 503 : 200 },
+      ),
+    ),
+  );
+  await act(async () => render(<DeviceSignInRequest onSignedIn={() => {}} onCancel={onCancel} />, host));
+  await vi.waitFor(() => expect(host.querySelector("svg")).toBeTruthy());
+  await act(async () =>
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Cancel device sign-in")!.click(),
+  );
+  await vi.waitFor(() =>
+    expect([...host.querySelectorAll("button")].some((button) => button.textContent === "Get a new code")).toBe(true),
+  );
+  expect(host.querySelector("svg")).toBeNull();
+  expect(onCancel).not.toHaveBeenCalled();
+});

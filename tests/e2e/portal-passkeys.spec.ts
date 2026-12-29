@@ -27,6 +27,14 @@ test("a signed-in device can approve and later end a phone sign-in", async ({ pa
   const origin = new URL(page.url()).origin;
   const phone = await browser.newContext({ viewport: { width: 375, height: 800 } });
   const target = await phone.newPage();
+  let releaseDecision = () => {};
+  const heldResponse = new Promise<void>((resolve) => {
+    releaseDecision = resolve;
+  });
+  let recordCommit = () => {};
+  const committed = new Promise<void>((resolve) => {
+    recordCommit = resolve;
+  });
   try {
     await target.goto(`${origin}/portal/`);
     await target.getByRole("button", { name: "Sign in from another device", exact: true }).click();
@@ -40,13 +48,25 @@ test("a signed-in device can approve and later end a phone sign-in", async ({ pa
     await page.getByRole("button", { name: "Review device", exact: true }).click();
     await expect(page.getByRole("button", { name: "Approve this device", exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("device-approval-desktop.png"), fullPage: true });
+    await page.route("**/api/v1/auth/devices/*/decision", async (route) => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      recordCommit();
+      await heldResponse;
+      // Reload deliberately abandons the committed response before the page can receive it.
+      await route.abort("failed").catch(() => {});
+    });
     await page.getByRole("button", { name: "Approve this device", exact: true }).click();
-    await expect.poll(async () => (await target.request.get(`${origin}/api/v1/auth/session`)).status()).toBe(200);
+    await committed;
     await page.reload();
+    releaseDecision();
+    await expect.poll(async () => (await target.request.get(`${origin}/api/v1/auth/session`)).status()).toBe(200);
+    await expect(target.getByRole("button", { name: "Create a passkey", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "End this device’s sign-in", exact: true }).click();
     await acceptConfirmDialog(page, "End sign-in");
     await expect.poll(async () => (await target.request.get(`${origin}/api/v1/auth/session`)).status()).toBe(401);
   } finally {
+    releaseDecision();
     await phone.close();
   }
 });

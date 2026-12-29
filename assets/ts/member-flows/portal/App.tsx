@@ -29,7 +29,7 @@ import {
   saveProfile,
   clearMemberProfile,
   clearAuth,
-  signedInWithLink,
+  passkeyOfferRequested,
   logoutNotice,
 } from "./state";
 import { Login } from "./shell/Login";
@@ -246,7 +246,7 @@ export function App() {
           // Recorded before the redirect below rewrites the hash: after that
           // there is nothing left on the page saying this session began with a
           // link rather than with a passkey.
-          signedInWithLink.value = true;
+          passkeyOfferRequested.value = true;
           if (!leaveVerifyRoute(session)) return;
           // Token removal owns the canonical session refresh in the next effect.
           setVerifying(false);
@@ -361,7 +361,7 @@ export function App() {
         onSignedIn={async (established) => {
           const session = await establishLinkSession(established, () => true);
           if (!session) return;
-          signedInWithLink.value = true;
+          passkeyOfferRequested.value = true;
           setOrganizationStep(null);
           leaveVerifyRoute(session);
         }}
@@ -373,7 +373,8 @@ export function App() {
       <Login
         busy
         status={verifying ? "Verifying your sign-in link…" : "Checking your sign-in…"}
-        onSignedIn={async () => {
+        onSignedIn={async (method) => {
+          if (method === "device") passkeyOfferRequested.value = true;
           await loadPortalSession();
         }}
       />
@@ -414,7 +415,8 @@ export function App() {
             </Button>
           </Alert>
         }
-        onSignedIn={async () => {
+        onSignedIn={async (method) => {
+          if (method === "device") passkeyOfferRequested.value = true;
           await loadPortalSession();
         }}
       />
@@ -427,7 +429,8 @@ export function App() {
           setSessionError(null);
           logoutNotice.value = null;
         }}
-        onSignedIn={async () => {
+        onSignedIn={async (method) => {
+          if (method === "device") passkeyOfferRequested.value = true;
           await loadPortalSession();
         }}
       />
@@ -458,13 +461,13 @@ export function App() {
           />
         </>
       );
-    if (signedIn && passkeyOfferDue(signedInWithLink.value))
+    if (signedIn && passkeyOfferDue(passkeyOfferRequested.value))
       return (
         <>
           <SignedInHeaderMenu session={signedIn} />
           <PasskeyOffer
             onDone={() => {
-              signedInWithLink.value = false;
+              passkeyOfferRequested.value = false;
             }}
           />
         </>
@@ -500,7 +503,8 @@ export function App() {
         setVerifyError(null);
         logoutNotice.value = null;
       }}
-      onSignedIn={async () => {
+      onSignedIn={async (method) => {
+        if (method === "device") passkeyOfferRequested.value = true;
         await loadPortalSession();
       }}
     />
