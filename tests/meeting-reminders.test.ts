@@ -17,6 +17,7 @@ import { callApi } from "./helpers/app";
 import { createAdminSession } from "./helpers/auth";
 import { runAutomaticMeetingInvitations } from "../functions/_lib/services/event-series/automatic-invitations";
 import { readAccountDeletion } from "../functions/_lib/services/account-deletion/preview";
+import { anonymizeUser } from "../functions/_lib/services/user-anonymization";
 import { prepareMeetingReminderAddressErasure } from "../functions/_lib/services/event-series/reminder-erasure";
 import { runMeetingReminders } from "../functions/_lib/services/event-series/reminders";
 import { requirePersonalMeetingLink } from "../functions/_lib/services/event-series/personal-entry-links";
@@ -442,6 +443,50 @@ describe("accepted meeting reminders", () => {
       }
     },
   );
+
+  it("erases reminder history and receipts through account anonymization", async () => {
+    const { admin, people, occurrences, series } = await fixture({ delivery: "bcc" });
+    for (const person of people) await answer(occurrences[0].id, person.email, "accepted");
+    await run();
+    await env.DB.prepare(
+      "UPDATE events SET settings_json=json_set(settings_json,'$.meetingReminderPolicy.delivery','personal') WHERE id=?",
+    )
+      .bind(series.eventId)
+      .run();
+    await run();
+    const token = await createAdminSession(env.DB, admin.id, "reminder-anonymization-test");
+    const response = await callApi(env, `/api/v1/users/${people[0].userId}/anonymize`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(await reminders())).not.toContain(people[0].email);
+    expect(
+      await queryAll(env.DB, "SELECT 1 FROM meeting_occurrence_reminders WHERE user_id=?", [people[0].userId]),
+    ).toEqual([]);
+    expect(await run()).toEqual({ queued: 0 });
+  });
+
+  it("rolls back anonymization when a reminder is claimed during the commit race", async () => {
+    const { admin, people, occurrences } = await fixture({ delivery: "bcc" });
+    await answer(occurrences[0].id, people[0].email, "accepted");
+    await run();
+    const [row] = await reminders();
+    const profiled = profileD1Flow(env.DB);
+    const db = mutateBeforeNextBatch(profiled.db, () =>
+      env.DB.prepare("UPDATE email_outbox SET status='sending' WHERE id=?").bind(row.id).run(),
+    );
+    await expect(anonymizeUser(db, admin, people[0].userId)).rejects.toMatchObject({ code: "ANONYMIZATION_CONFLICT" });
+    expect(profiled.summary().roundTrips).toBe(2);
+    expect((await reminders())[0].payload_json).toBe(row.payload_json);
+    const [person] = await queryAll<{ active: number; pii_redacted_at: string | null }>(
+      env.DB,
+      "SELECT active,pii_redacted_at FROM users WHERE id=?",
+      [people[0].userId],
+    );
+    expect(person).toEqual({ active: 1, pii_redacted_at: null });
+    expect(await queryAll(env.DB, "SELECT 1 FROM audit_log WHERE action='user_anonymized'")).toEqual([]);
+  });
 
   it("refuses reminder setting changes by a participant and invalid settings through the mounted router", async () => {
     const { people, series } = await fixture();

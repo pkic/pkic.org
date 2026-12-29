@@ -12,6 +12,8 @@ import { prepareRotateUserProposalSpeakerManageSecrets } from "./registrations/m
 import { authorizedUserMutationDb } from "./user-management-authorization";
 import { prepareAffiliationRedaction } from "./identities/affiliation-redaction";
 import { prepareLiveSessionAnonymization } from "./live-session/room-erasure";
+import { prepareMeetingReminderAnonymization } from "./event-series/reminder-erasure";
+import { isStateGuardFailure } from "../db/authorization-guard";
 
 interface AnonymizeUserRow {
   id: string;
@@ -37,6 +39,7 @@ export async function anonymizeUser(db: DatabaseLike, actor: UserBackedAuthAdmin
   const authorizedDb = authorizedUserMutationDb(db, actor, ["users:anonymize"]);
   const statements: StatementLike[] = [
     prepareUserLifecyclePublication(authorizedDb, user.id, at, "anonymize"),
+    ...prepareMeetingReminderAnonymization(authorizedDb, user.id, at),
     authorizedDb
       .prepare(
         `UPDATE users
@@ -109,6 +112,9 @@ export async function anonymizeUser(db: DatabaseLike, actor: UserBackedAuthAdmin
   try {
     await authorizedDb.batch(statements);
   } catch (error) {
+    if (isStateGuardFailure(error)) {
+      throw new AppError(409, "ANONYMIZATION_CONFLICT", "A meeting reminder is being sent. Try again shortly.");
+    }
     if (!isAuditChangeGuardFailure(error)) throw error;
     const current = await first<{ pii_redacted_at: string | null }>(
       db,

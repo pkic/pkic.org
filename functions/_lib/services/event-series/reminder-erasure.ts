@@ -1,5 +1,24 @@
 import type { DatabaseLike, StatementLike } from "../../types";
 import { MEETING_REMINDER_TEMPLATE_KEY } from "../../../../assets/shared/schemas/meeting-reminders";
+import { prepareStateGuard } from "../../db/authorization-guard";
+
+/** Remove reminder PII inside the anonymization command, before account addresses are overwritten. */
+export function prepareMeetingReminderAnonymization(db: DatabaseLike, userId: string, at: string): StatementLike[] {
+  return [
+    prepareStateGuard(db, {
+      sql: `SELECT 1 WHERE NOT EXISTS (
+        SELECT 1 FROM email_outbox outbox WHERE outbox.template_key=? AND outbox.status='sending'
+          AND (outbox.recipient_user_id=? OR outbox.id IN (
+            SELECT outbox_id FROM meeting_occurrence_reminders WHERE user_id=?)))`,
+      bindings: [MEETING_REMINDER_TEMPLATE_KEY, userId, userId],
+    }),
+    prepareMeetingReminderAddressErasure(db, userId, at),
+    db
+      .prepare("DELETE FROM email_outbox WHERE template_key=? AND recipient_user_id=?")
+      .bind(MEETING_REMINDER_TEMPLATE_KEY, userId),
+    db.prepare("DELETE FROM meeting_occurrence_reminders WHERE user_id=?").bind(userId),
+  ];
+}
 
 /** Erase historical BCC envelopes too: reconciliation can replace a receipt's outbox owner. */
 export function prepareMeetingReminderAddressErasure(db: DatabaseLike, userId: string, at: string): StatementLike {
