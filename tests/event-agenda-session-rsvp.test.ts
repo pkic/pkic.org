@@ -128,6 +128,9 @@ describe("Signed recipient session calendar replies", () => {
     expect((await verifySignedRsvpAddressFull(payload.__replyTo, secret))?.registrationId).toBe(id);
     expect(await verifySignedRsvpAddressFull(payload.__replyTo, secret + "wrong")).toBeNull();
     const calendar = new ICAL.Component(ICAL.parse(payload.__calendarInvite.inlineContent));
+    expect(calendar.getFirstSubcomponent("vevent")?.getFirstProperty("organizer")?.getParameter("cn")).toBe(
+      "PKI Consortium",
+    );
     expect(calendar.getFirstPropertyValue("method")).toBe("REQUEST");
     expect(calendar.getFirstSubcomponent("vevent")!.getFirstPropertyValue("location")).toBe("Selected room");
     const input = reply(id);

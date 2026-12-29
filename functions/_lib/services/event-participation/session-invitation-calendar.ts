@@ -1,6 +1,6 @@
 import { agendaOccurrenceCalendarUid } from "../../../../assets/shared/event-agenda-calendar-identity";
 import ICAL from "ical.js";
-import { generateSignedRsvpAddress } from "../../email/rsvp";
+import { CALENDAR_ORGANIZER_NAME, generateSignedRsvpAddress } from "../../email/rsvp";
 import type { SessionInvitationCalendarContext } from "../../../../assets/shared/schemas/event-session-rsvp";
 /** Material identity excludes unrelated publication revisions and mutable room display names. */
 export const sessionInvitationContextSql = `json_object('title',s.title,'startAt',s.start_at,'endAt',s.end_at,'timeZone',s.timezone,'roomId',s.room_id,'additionalRoomIds',json(s.additional_room_ids_json),'admissionPolicy',s.admission_policy,'accessPolicy',s.access_policy,'visibility',s.visibility,'bookingOpensAt',s.booking_opens_at,'bookingClosesAt',s.booking_closes_at)`;
@@ -38,7 +38,8 @@ export async function prepareSessionInvitationCalendar(input: {
       : "Accept to request participation. Event registration, approval and capacity requirements apply.",
   );
   if (input.mode === "physical" && input.roomName) event.updatePropertyWithValue("location", input.roomName);
-  event.updatePropertyWithValue("organizer", `mailto:${address}`);
+  const organizer = event.updatePropertyWithValue("organizer", `mailto:${address}`);
+  organizer.setParameter("cn", CALENDAR_ORGANIZER_NAME);
   const attendee = new ICAL.Property("attendee");
   attendee.setValue(`mailto:${input.recipientEmail}`);
   attendee.setParameter("rsvp", "TRUE");

@@ -115,6 +115,7 @@ describe("personal event calendar", () => {
     expect(String(invitation.getFirstPropertyValue("uid"))).toContain(registrationId);
     expect(String(invitation.getFirstPropertyValue("attendee"))).toContain(attendeeEmail);
     expect(String(invitation.getFirstPropertyValue("organizer"))).toContain("rsvp");
+    expect(invitation.getFirstProperty("organizer")?.getParameter("cn")).toBe("PKI Consortium");
 
     await env.DB.prepare("UPDATE registrations SET status = 'cancelled' WHERE id = ?").bind(registrationId).run();
     expect((await download(registrationId, attendeeToken)).status).toBe(404);
