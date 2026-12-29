@@ -1,3 +1,4 @@
+import { accountAddressSignsInSql, liveAccountSql } from "../../auth/email-sign-in-policy";
 import { agendaOccurrenceCalendarUid } from "../../../../assets/shared/event-agenda-calendar-identity";
 import { prepareAuthorizationGuard, isAuthorizationGuardFailure } from "../../db/authorization-guard";
 import { instantToDateTimeLocal } from "../../../../assets/shared/timezone";
@@ -15,7 +16,7 @@ interface Target {
   event_id: string;
   occurrence_id: string;
   user_id: string;
-  email: string;
+  recipient_allowed: number;
   revoked_at: string | null;
   active: number;
   reply_revision: number;
@@ -35,16 +36,16 @@ export async function recordSessionInvitationRsvp(db: DatabaseLike, raw: unknown
   const input = sessionRsvpReplySchema.parse(raw);
   const target = await first<Target>(
     db,
-    `SELECT invite.event_id,invite.occurrence_id,invite.user_id,person.email,person.active,invite.revoked_at,invite.reply_revision,invite.reply_sequence,invite.reply_context_json,invite.reply_mode,invite.created_at,
+    `SELECT invite.event_id,invite.occurrence_id,invite.user_id,CASE WHEN ${liveAccountSql("person")} AND ${accountAddressSignsInSql("person.id", "mailbox.email")} THEN 1 ELSE 0 END AS recipient_allowed,person.active,invite.revoked_at,invite.reply_revision,invite.reply_sequence,invite.reply_context_json,invite.reply_mode,invite.created_at,
  ${sessionInvitationContextSql} AS live_context,s.admission_policy,s.end_at,p.status AS prior_status,
  (SELECT MAX(claimed_reply_at) FROM agenda_session_rsvp_receipts receipt WHERE receipt.invitation_id=invite.id AND receipt.disposition IN ('applied','tentative')) AS last_claimed_reply_at,
  (SELECT response_status FROM agenda_session_rsvp_receipts receipt WHERE receipt.invitation_id=invite.id AND receipt.disposition IN ('applied','tentative') ORDER BY receipt.decision_revision DESC LIMIT 1) AS last_response
- FROM agenda_session_invitations invite JOIN users person ON person.id=invite.user_id LEFT JOIN (${publishedSessionsSql}) s ON s.id=invite.occurrence_id AND s.event_id=invite.event_id
+ FROM agenda_session_invitations invite JOIN users person ON person.id=invite.user_id CROSS JOIN (SELECT ? AS email) mailbox LEFT JOIN (${publishedSessionsSql}) s ON s.id=invite.occurrence_id AND s.event_id=invite.event_id
  LEFT JOIN agenda_session_participations p ON p.occurrence_id=invite.occurrence_id AND p.user_id=invite.user_id WHERE invite.id=?`,
-    [input.invitationId],
+    [input.attendeeEmail, input.invitationId],
   );
   if (!target) return null;
-  if (!target.active || target.revoked_at || target.email.toLowerCase() !== input.attendeeEmail)
+  if (!target.active || target.revoked_at || !target.recipient_allowed)
     throw new AppError(
       403,
       "SESSION_RSVP_RECIPIENT_INVALID",
@@ -111,14 +112,14 @@ export async function recordSessionInvitationRsvp(db: DatabaseLike, raw: unknown
   const guard = (requireMaterial: boolean, eligibility: "required" | "invalid" | "ignore" = "required") => {
     const checkEligibility = requireMaterial && input.responseStatus === "accepted" && eligibility !== "ignore";
     return prepareAuthorizationGuard(db, {
-      sql: `SELECT 1 FROM agenda_session_invitations invite JOIN users person ON person.id=invite.user_id LEFT JOIN (${publishedSessionsSql}) s ON s.id=invite.occurrence_id AND s.event_id=invite.event_id
- WHERE invite.id=? AND invite.reply_revision=? AND invite.revoked_at IS NULL AND person.active=1 AND lower(person.email)=? AND invite.reply_context_json IS ? AND invite.reply_mode=?
+      sql: `SELECT 1 FROM agenda_session_invitations invite JOIN users person ON person.id=invite.user_id CROSS JOIN (SELECT ? AS email) mailbox LEFT JOIN (${publishedSessionsSql}) s ON s.id=invite.occurrence_id AND s.event_id=invite.event_id
+ WHERE invite.id=? AND invite.reply_revision=? AND invite.revoked_at IS NULL AND ${liveAccountSql("person")} AND ${accountAddressSignsInSql("person.id", "mailbox.email")} AND invite.reply_context_json IS ? AND invite.reply_mode=?
  ${requireMaterial ? `AND ${sessionInvitationContextSql}=invite.reply_context_json AND s.end_at>?` : ""}
  ${checkEligibility ? `AND ${eligibility === "invalid" ? "NOT" : ""} ${eligibleRegistrationSql}` : ""}`,
       bindings: [
+        input.attendeeEmail,
         input.invitationId,
         target.reply_revision,
-        input.attendeeEmail,
         target.reply_context_json,
         target.reply_mode,
         ...(requireMaterial ? [now] : []),

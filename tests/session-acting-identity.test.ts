@@ -375,7 +375,7 @@ describe("member context follows the acting identity", () => {
     expect(await ownUserRecord(back.headers.get("x-user-token")!)).toBe(200);
   });
 
-  it("signs in a member with several identities, but gives no member context until they choose", async () => {
+  it("signs in as the matching nonmember representation without borrowing the personal membership", async () => {
     await seedEventAndAdmin(env.DB);
     const person = await individualMemberWithNonmemberEmployer();
     const [{ email }] = await queryAll<{ email: string }>(env.DB, "SELECT email FROM users WHERE id = ?", [
@@ -384,7 +384,7 @@ describe("member context follows the acting identity", () => {
 
     const token = await signInWithLink(email);
     const session = await currentSession(token);
-    expect(session.actingIdentityId).toBeNull();
+    expect(session.actingIdentityId).toBe(person.affiliationId);
     expect(session.member).toBeUndefined();
     expect(await ownUserRecord(token)).toBe(200);
   });

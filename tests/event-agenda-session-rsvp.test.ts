@@ -6,6 +6,8 @@ import { sessionBookings } from "../functions/_lib/services/event-participation/
 import type { Env } from "../functions/_lib/types";
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
+import { requireCalendarRsvpEmailRecipient } from "../functions/_lib/services/calendar-rsvp-email-identity";
+import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import ICAL from "ical.js";
 import { resetDb } from "./helpers/reset-db";
 import { clearSessionAttendanceDays, seedSessionAttendanceDays } from "./helpers/session-attendance-days";
@@ -117,6 +119,51 @@ describe("Signed recipient session calendar replies", () => {
       .bind(crypto.randomUUID(), eventId, JSON.stringify(snapshot), userId, now)
       .run();
   });
+  it("accepts a verified added mailbox through both RSVP gates, then refuses it after removal", async () => {
+    const id = await invite();
+    const alias = "calendar-alias@example.test";
+    const emailId = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,'staff',?)`)
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    await expect(requireCalendarRsvpEmailRecipient(env.DB, id, alias, "accepted")).resolves.toBeUndefined();
+    const input = { ...reply(id), attendeeEmail: alias };
+    expect(await recordSessionInvitationRsvp(env.DB, input)).toMatchObject({ disposition: "applied" });
+    expect(await status()).toBe("reserved");
+    await env.DB.prepare("DELETE FROM user_emails WHERE id=?").bind(emailId).run();
+    await expect(requireCalendarRsvpEmailRecipient(env.DB, id, alias, "accepted")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(recordSessionInvitationRsvp(env.DB, input)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("rolls back an alias reply if verification is lost between reading and committing", async () => {
+    const id = await invite();
+    const alias = "calendar-race@example.test";
+    const emailId = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,'staff',?)`)
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    const db = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("authorization_guards"),
+      () => env.DB.prepare("UPDATE user_emails SET verified_at=NULL WHERE id=?").bind(emailId).run(),
+    );
+    await expect(recordSessionInvitationRsvp(db, { ...reply(id), attendeeEmail: alias })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await status()).toBe("saved");
+    expect(
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS count FROM agenda_session_rsvp_receipts WHERE invitation_id=?")
+          .bind(id)
+          .first<{ count: number }>()
+      )?.count,
+    ).toBe(0);
+  });
+
   it("emits signed REQUEST, dispatches recipient reply, handles repeat and legitimate decline without feed authority", async () => {
     const id = await invite();
     const row = await env.DB.prepare(

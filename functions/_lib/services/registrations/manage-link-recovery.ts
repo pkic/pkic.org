@@ -1,13 +1,11 @@
+import { accountAddressSignsInSql, emailAccountIdsSql, liveAccountSql } from "../../auth/email-sign-in-policy";
 import { buildEventEmailVariables } from "../../email/event-email-variables";
 import { first } from "../../db/queries";
 import { prepareQueueEmailStatementWhen } from "../../email/outbox";
 import type { DatabaseLike } from "../../types";
 import { type EventRecord } from "../events";
 import { normalizeEmail } from "../../validation";
-import {
-  REGISTRATION_RECOVERY_RECIPIENT_EMAIL_SQL,
-  REGISTRATION_RECOVERY_NORMALIZED_EMAIL_SQL,
-} from "./recipient-email";
+import { REGISTRATION_RECOVERY_RECIPIENT_EMAIL_SQL } from "./recipient-email";
 import { registrationManageCapability } from "./capability-urls";
 import { myAgendaPageUrl } from "../frontend-links";
 
@@ -31,16 +29,14 @@ export async function queueRegistrationManageLinkRecovery(
   appBaseUrl: string,
 ): Promise<string | null> {
   const normalizedEmail = normalizeEmail(email);
-  // Recovery may go to the account's login mailbox or this registration's recipient.
+  // Any eligible mailbox can find the account; deliver to its established recovery recipient.
   const inputSql = "input(email) AS (VALUES (?))";
-  const matchSql = `(u.normalized_email = input.email OR ${REGISTRATION_RECOVERY_NORMALIZED_EMAIL_SQL} = input.email)`;
+  const matchSql = `${liveAccountSql("u")} AND ${accountAddressSignsInSql("u.id", "input.email")}`;
   const recoveryEmailSql = `CASE WHEN u.normalized_email = input.email THEN u.email ELSE ${REGISTRATION_RECOVERY_RECIPIENT_EMAIL_SQL} END`;
   const registration = await first<RegistrationManageLinkMatch>(
     db,
     `WITH ${inputSql}, candidate_users AS (
-       SELECT id FROM users WHERE normalized_email = (SELECT email FROM input)
-       UNION
-       SELECT user_id AS id FROM user_emails WHERE normalized_email = (SELECT email FROM input) AND verified_at IS NOT NULL
+       ${emailAccountIdsSql("(SELECT email FROM input)")}
      ) SELECT
        r.id AS registration_id,
        r.status AS registration_status,
@@ -77,6 +73,7 @@ export async function queueRegistrationManageLinkRecovery(
       capabilityLinkValues: [manageUrl],
       data: {
         ...buildEventEmailVariables(event, appBaseUrl),
+        __currentRecipient: { userId: registration.user_id, email: registration.email, requireSignIn: true },
         firstName: registration.first_name ?? "",
         lastName: registration.last_name ?? "",
         email: registration.email,
@@ -90,7 +87,7 @@ export async function queueRegistrationManageLinkRecovery(
               FROM registrations r
               JOIN users u ON u.id = r.user_id CROSS JOIN input
              WHERE r.id = ? AND r.event_id = ? AND r.updated_at = ?
-               AND u.id = ? AND u.updated_at = ?
+               AND u.id = ? AND u.updated_at = ? AND r.manage_link_secret = ?
                AND ${matchSql}
                AND ${recoveryEmailSql} = ?`,
       bindings: [
@@ -100,6 +97,7 @@ export async function queueRegistrationManageLinkRecovery(
         registration.registration_updated_at,
         registration.user_id,
         registration.user_updated_at,
+        registration.manage_link_secret,
         registration.email,
       ],
     },
