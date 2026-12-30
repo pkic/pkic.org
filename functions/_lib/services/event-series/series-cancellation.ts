@@ -26,7 +26,7 @@ export async function cancelGroupEventSeries(
 ): Promise<{ series: EventSeries; cancelledOccurrences: number }> {
   const { series: existing, context } = await getManagedGroupEventSeries(db, actor, groupIdOrSlug, seriesId);
   if (existing.updatedAt !== expectedUpdatedAt) {
-    throw new AppError(409, "EVENT_SERIES_CHANGED", "The meeting series changed; reload before cancelling");
+    throw new AppError(409, "EVENT_SERIES_CHANGED", "The meeting series changed; reload before canceling");
   }
   const now = nowIso();
   // Preserve date identity and monotonic recipient and calendar revisions.
@@ -86,7 +86,7 @@ export async function cancelGroupEventSeries(
   } catch (error) {
     rethrowMeetingAgendaScheduleFailure(error);
     if (isAuthorizationGuardFailure(error) || isAuditChangeGuardFailure(error)) {
-      throw new AppError(409, "EVENT_SERIES_CHANGED", "The meeting series changed while it was being cancelled");
+      throw new AppError(409, "EVENT_SERIES_CHANGED", "The meeting series changed while it was being canceled");
     }
     throw error;
   }
