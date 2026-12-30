@@ -817,10 +817,12 @@ test("attendee manages a registration and downloads a personal event calendar", 
   await expect(eventLink).toHaveCSS("color", "rgb(255, 255, 255)");
   await eventLink.click();
   await page.getByRole("link", { name: "Manage registration", exact: true }).click();
-  // The registration opens read-only: its details are facts, not fields (the invitation link is a read-only copy field).
+  // Registration details open as facts; editing is an explicit action.
   const registration = page.getByRole("region", { name: "Registration", exact: true });
+  const details = registration.getByRole("region", { name: "Your details", exact: true });
   await expect(registration.getByText(email, { exact: true })).toBeVisible();
-  await expect(registration.locator("input:not([readonly]):not([type=hidden]), textarea, select")).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await expect(details.locator("input, textarea, select")).toHaveCount(0);
   await registration.getByRole("button", { name: "Edit details", exact: true }).click();
   await expect(page.getByLabel("Email address", { exact: true })).toHaveCount(0);
   await expect(registration.getByText(email, { exact: true })).toBeVisible();
@@ -846,7 +848,8 @@ test("attendee manages a registration and downloads a personal event calendar", 
   registrationManageUpdateResponseSchema.parse(await saved.json());
   await expect(page.getByText("Registration updated.", { exact: true })).toBeVisible();
   await expect(registration.getByText(/Updated-Attendee/)).toBeVisible();
-  await expect(registration.locator("input:not([readonly]):not([type=hidden]), textarea, select")).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await expect(details.locator("input, textarea, select")).toHaveCount(0);
   await page.reload();
   await expect(registration.getByText(/Updated-Attendee/)).toBeVisible();
   // Discarding an edit sends nothing and returns to the saved facts.

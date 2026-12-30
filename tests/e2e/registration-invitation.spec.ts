@@ -18,9 +18,10 @@ test("cancelled attendees can restore registration without stale badge or invita
   page,
 }, info) => {
   const email = ownDomainEmail("cancel-restore");
+  const organization = `Synthetic Attendee Services ${Date.now()}`;
   const submitted = await registerInBrowser(page, email, undefined, undefined, {
     // An organization name belongs to the domain that first claimed it, so each run names its own.
-    organization: `Synthetic Attendee Services ${Date.now()}`,
+    organization,
     attendanceLabel: "In-person",
   });
   await expect(page.getByRole("heading", { name: /You're registered/ })).toBeVisible();
@@ -69,7 +70,7 @@ test("cancelled attendees can restore registration without stale badge or invita
   await expect(codeViewer).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(codeViewer.getByText("Event Attendee", { exact: true })).toBeVisible();
   await expect(codeViewer.getByText("Conference attendee", { exact: true })).toBeVisible();
-  await expect(codeViewer.getByText("Synthetic Attendee Services", { exact: true })).toBeVisible();
+  await expect(codeViewer.getByText(organization, { exact: true })).toBeVisible();
   expect(
     (await page.getByRole("img", { name: "Your check-in QR code", exact: true }).boundingBox())?.width,
   ).toBeGreaterThan(320);
