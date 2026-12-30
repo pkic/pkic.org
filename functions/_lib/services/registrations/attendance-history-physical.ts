@@ -1,4 +1,4 @@
-import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
+import { eventDayOptionAccessSql } from "../../db/event-attendance-options";
 
 /** Attendance transitions use configured access modes, independently of option identifiers. */
 export function physicalAttendanceTransitionSql(direction: "left" | "joined", history: string, day: string): string {

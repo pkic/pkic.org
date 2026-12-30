@@ -20,7 +20,7 @@ import {
   eventDayOptionAccessSql,
   waitlistAlternativeOptionSql,
   registrationDayHoldsOptionSql,
-} from "./event-attendance-option-sql";
+} from "../db/event-attendance-options";
 
 // Open-ended: any string that matches a configured attendance option value.
 export type DayAttendanceType = string;

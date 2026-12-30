@@ -1,7 +1,7 @@
 import type { DatabaseLike, D1StatementResult } from "../../types";
 import { batchRows, batchFirst } from "../../db/pagination";
 import { nowIso } from "../../utils/time";
-import { registrationDayHoldsOptionSql } from "../event-attendance-option-sql";
+import { registrationDayHoldsOptionSql } from "../../db/event-attendance-options";
 import { registrationReadIdSql, type RegistrationReadSelection } from "./selection";
 import type { DayWaitlistRow } from "./day-waitlist-types";
 

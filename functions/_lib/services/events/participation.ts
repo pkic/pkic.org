@@ -9,7 +9,7 @@ import { eventReadSelectionSql, type EventReadSelection } from "./read-selection
 import type { DatabaseLike } from "../../types";
 import { firstReferralCodeForOwnerSql } from "../referral-code-projection";
 import { personalPromotionSharePath } from "../../../../assets/shared/personal-promotion-image";
-import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
+import { eventDayOptionAccessSql } from "../../db/event-attendance-options";
 import { heldEventInvitationConditions, heldEventInvitationExistsSql } from "../held-event-invitation";
 import { groupEventRegistrationAccessExistsSql } from "../registrations/authorization";
 

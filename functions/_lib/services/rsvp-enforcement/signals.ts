@@ -6,14 +6,18 @@ import {
   RSVP_NEAR_EVENT_LEAD_HOURS,
   RSVP_WARNING_DELAY_HOURS,
 } from "../../../../assets/shared/constants/rsvp-enforcement";
-import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
 import { prepareQueueEmailStatement } from "../../email/outbox";
 import type { DatabaseLike, Env, StatementLike } from "../../types";
-import { nowIso } from "../../utils/time";
+import { addHours, nextIsoRevision, nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareAuditLogAfterOneChange } from "../audit";
 import { registrationManagementEmailData } from "../registrations/capability-urls";
 import type { RsvpEnforcementCandidate } from "./candidates";
-import { HAS_NEWER_ACCEPT_SQL, rsvpOutboxId, rsvpOutboxKey } from "../../db/calendar-rsvp-policy";
+import {
+  HAS_NEWER_ACCEPT_SQL,
+  rsvpOutboxId,
+  rsvpOutboxKey,
+  rsvpPhysicalAttendanceSql,
+} from "../../db/calendar-rsvp-policy";
 import { resolveAppBaseUrl } from "../../config";
 import { first } from "../../db/queries";
 
@@ -42,7 +46,7 @@ function actionDueAt(candidate: RsvpEnforcementCandidate, warningSentAt: string)
       : leadHours > RSVP_NEAR_EVENT_LEAD_HOURS
         ? RSVP_MID_ACTION_DELAY_HOURS
         : RSVP_NEAR_ACTION_DELAY_HOURS;
-  return new Date(warningTime + delayHours * 3_600_000).toISOString();
+  return addHours(warningSentAt, delayHours);
 }
 
 export async function ignoreRsvpCandidate(
@@ -62,12 +66,7 @@ export async function ignoreRsvpCandidate(
     )`;
   }
   if (reason === "ignored_no_longer_in_person") {
-    extraPredicate = `event_day_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM registration_day_attendance rda JOIN event_days ed ON ed.id=rda.event_day_id
-      WHERE rda.registration_id = calendar_rsvp_events.registration_id
-        AND rda.event_day_id = calendar_rsvp_events.event_day_id
-        AND ${eventDayOptionAccessSql("ed", "rda.attendance_type")} = 'physical'
-    )`;
+    extraPredicate = `NOT (${rsvpPhysicalAttendanceSql("calendar_rsvp_events")})`;
   }
   const at = nowIso();
   const bindings =
@@ -154,7 +153,7 @@ export async function sendRsvpWarning(
      ORDER BY idempotency_key DESC LIMIT 1`,
     [prefix, `${prefix};`],
   );
-  const at = new Date(Math.max(Date.now(), previous ? Date.parse(previous.created_at) + 1 : 0)).toISOString();
+  const at = previous ? nextIsoRevision(previous.created_at) : nowIso();
   const dueAt = actionDueAt(candidate, at);
   const management = await managementEmailData(candidate, env);
   const queued = prepareQueueEmailStatement(
@@ -186,6 +185,7 @@ export async function sendRsvpWarning(
          WHERE id = ?
            AND action_executed_at IS NULL
            AND warning_sent_at IS NULL
+           AND ${rsvpPhysicalAttendanceSql("calendar_rsvp_events")}
            AND received_at = ? AND response_status = ? AND event_day_id = ?
            AND event_day_id IS NOT NULL
            AND response_status IN ('declined', 'tentative')

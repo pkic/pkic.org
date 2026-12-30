@@ -1,3 +1,5 @@
+import { getRegistrationById } from "../functions/_lib/services/registrations/queries";
+import { buildRegistrationUpdate } from "../functions/_lib/services/registrations/update-plan";
 import { sendRsvpWarning } from "../functions/_lib/services/rsvp-enforcement/signals";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { env } from "cloudflare:workers";
@@ -73,6 +75,37 @@ async function makeDue(registrationId: string, status = "sent", sentAt = hoursFr
   return queued;
 }
 
+async function leavePhysicalAttendance(f: Awaited<ReturnType<typeof fixture>>, change: "cancel" | "leave-day") {
+  const registration = await getRegistrationById(env.DB, f.registrationId);
+  const update = await buildRegistrationUpdate(
+    env.DB,
+    registration,
+    change === "cancel"
+      ? { action: "cancel" }
+      : {
+          action: "update",
+          dayAttendance: [
+            { dayDate: f.dayOneDate, attendanceType: "on_demand" },
+            { dayDate: f.dayTwoDate, attendanceType: "in_person" },
+          ],
+        },
+  );
+  await env.DB.batch(update.statements);
+}
+
+async function makeHistoricalWarning(registrationId: string, outboxId: string) {
+  const [row] = await queryAll<{ id: string }>(
+    env.DB,
+    "SELECT id FROM calendar_rsvp_events WHERE registration_id=?",
+    registrationId,
+  );
+  await env.DB.prepare(
+    "UPDATE email_outbox SET payload_json=json_remove(payload_json,'$.__rsvpWarning','$.__currentRecipient'),idempotency_key=? WHERE id=?",
+  )
+    .bind(rsvpOutboxKey("warning", row.id), outboxId)
+    .run();
+}
+
 async function attendance(registrationId: string, dayId: string) {
   return queryAll(
     env.DB,
@@ -83,6 +116,106 @@ async function attendance(registrationId: string, dayId: string) {
 }
 
 describe("RSVP warnings before attendance enforcement", () => {
+  it.each([false, true])(
+    "restores a registration without reviving terminal warning work: %s",
+    async (processedWhileCanceled) => {
+      const f = await fixture();
+      await env.DB.prepare("UPDATE registrations SET confirmed_at=? WHERE id=?")
+        .bind(hoursFromNow(-4), f.registrationId)
+        .run();
+      await runRsvpEnforcer(env.DB, testEnv());
+      const queued = await warning(f.registrationId);
+      await leavePhysicalAttendance(f, "cancel");
+      if (processedWhileCanceled) {
+        await expect(processOutboxById(env.DB, testEnv(), queued.id)).rejects.toMatchObject({
+          code: "CAPABILITY_RESOURCE_STALE",
+        });
+      }
+      const registration = await getRegistrationById(env.DB, f.registrationId);
+      const restore = await buildRegistrationUpdate(env.DB, registration, { action: "update" });
+      await env.DB.batch(restore.statements);
+      expect(await processOutboxById(env.DB, testEnv(), queued.id)).toBe(!processedWhileCanceled);
+      expect(f.provider).toHaveBeenCalledTimes(processedWhileCanceled ? 0 : 1);
+      await makeDue(f.registrationId, processedWhileCanceled ? "cancelled" : "sent", hoursFromNow(-1));
+      expect(await runRsvpEnforcer(env.DB, testEnv())).toMatchObject({ downgradesProcessed: 0 });
+      expect(await attendance(f.registrationId, f.dayOneId)).toEqual([{ attendance_type: "in_person" }]);
+    },
+  );
+
+  for (const change of ["cancel", "leave-day"] as const) {
+    it.each([
+      { phase: "queued", historical: false },
+      { phase: "rendering", historical: false },
+      { phase: "queued", historical: true },
+      { phase: "rendering", historical: true },
+    ])(`suppresses ${change} warnings at $phase with historical context $historical`, async ({ phase, historical }) => {
+      const f = await fixture();
+      await runRsvpEnforcer(env.DB, testEnv());
+      const queued = await warning(f.registrationId);
+      if (historical) await makeHistoricalWarning(f.registrationId, queued.id);
+      if (phase === "queued") await leavePhysicalAttendance(f, change);
+      const db =
+        phase === "rendering"
+          ? mutateBeforeMatchingQuery(
+              env.DB,
+              (sql) => sql.includes("FROM email_template_versions etv"),
+              () => leavePhysicalAttendance(f, change),
+            )
+          : env.DB;
+      await expect(processOutboxById(db, testEnv(), queued.id)).rejects.toMatchObject({
+        code: "CAPABILITY_RESOURCE_STALE",
+      });
+      expect(f.provider).not.toHaveBeenCalled();
+      expect(await processOutboxById(env.DB, testEnv(), queued.id)).toBe(false);
+    });
+
+    it(`refuses warning enqueue after a selected registration changes through ${change}`, async () => {
+      const f = await fixture();
+      const [candidate] = await listDueRsvpEnforcementCandidates(env.DB, 1);
+      await leavePhysicalAttendance(f, change);
+      expect(await sendRsvpWarning(env.DB, testEnv(), candidate!)).toBe(false);
+      expect(await queryAll(env.DB, "SELECT id FROM email_outbox WHERE template_key='rsvp_warning'")).toEqual([]);
+    });
+
+    it(`refuses a selected attendance action after ${change}`, async () => {
+      const f = await fixture();
+      await runRsvpEnforcer(env.DB, testEnv());
+      await makeDue(f.registrationId);
+      const [candidate] = await listDueRsvpEnforcementCandidates(env.DB, 1);
+      await leavePhysicalAttendance(f, change);
+      const before = await attendance(f.registrationId, f.dayOneId);
+      const history = await queryAll(
+        env.DB,
+        "SELECT id FROM registration_attendance_history WHERE registration_id=? ORDER BY id",
+        f.registrationId,
+      );
+      const action = await buildRsvpDayAction(env.DB, candidate!);
+      expect(await commitRsvpDayAction(env.DB, action.statements)).toBe(false);
+      expect(await attendance(f.registrationId, f.dayOneId)).toEqual(before);
+      expect(
+        await queryAll(
+          env.DB,
+          "SELECT id FROM registration_attendance_history WHERE registration_id=? ORDER BY id",
+          f.registrationId,
+        ),
+      ).toEqual(history);
+    });
+
+    it(`finishes invalidated due work after ${change} without changing attendance`, async () => {
+      const f = await fixture();
+      await runRsvpEnforcer(env.DB, testEnv());
+      await makeDue(f.registrationId);
+      await leavePhysicalAttendance(f, change);
+      const before = await attendance(f.registrationId, f.dayOneId);
+      await expect(runRsvpEnforcer(env.DB, testEnv())).resolves.toMatchObject({
+        ignored: 1,
+        downgradesProcessed: 0,
+      });
+      expect(await attendance(f.registrationId, f.dayOneId)).toEqual(before);
+      await expect(runRsvpEnforcer(env.DB, testEnv())).resolves.toMatchObject({ examined: 0 });
+    });
+  }
+
   it("uses the selected verified address after the primary work representation ends", async () => {
     const f = await fixture();
     const emailId = crypto.randomUUID();
@@ -197,16 +330,7 @@ describe("RSVP warnings before attendance enforcement", () => {
     await runRsvpEnforcer(env.DB, testEnv());
     const old = await warning(f.registrationId);
     if (historical) {
-      const [row] = await queryAll<{ id: string }>(
-        env.DB,
-        "SELECT id FROM calendar_rsvp_events WHERE registration_id=?",
-        f.registrationId,
-      );
-      await env.DB.prepare(
-        "UPDATE email_outbox SET payload_json=json_remove(payload_json,'$.__rsvpWarning','$.__currentRecipient'),idempotency_key=? WHERE id=?",
-      )
-        .bind(rsvpOutboxKey("warning", row.id), old.id)
-        .run();
+      await makeHistoricalWarning(f.registrationId, old.id);
     }
     await recordResponse(f, "accepted", f.dayOneDate, hoursFromNow(-2), "warning-cycle");
     await recordResponse(f, "declined", f.dayOneDate, hoursFromNow(-1.5), "warning-cycle");
@@ -227,16 +351,7 @@ describe("RSVP warnings before attendance enforcement", () => {
     const f = await fixture();
     await runRsvpEnforcer(env.DB, testEnv());
     const old = await warning(f.registrationId);
-    const [row] = await queryAll<{ id: string }>(
-      env.DB,
-      "SELECT id FROM calendar_rsvp_events WHERE registration_id=?",
-      f.registrationId,
-    );
-    await env.DB.prepare(
-      "UPDATE email_outbox SET payload_json=json_remove(payload_json,'$.__rsvpWarning','$.__currentRecipient'),idempotency_key=? WHERE id=?",
-    )
-      .bind(rsvpOutboxKey("warning", row.id), old.id)
-      .run();
+    await makeHistoricalWarning(f.registrationId, old.id);
     await expect(processOutboxById(env.DB, testEnv(), old.id)).resolves.toBe(true);
     expect(f.provider).toHaveBeenCalledOnce();
     await makeDue(f.registrationId, "delivered");
@@ -270,16 +385,7 @@ describe("RSVP warnings before attendance enforcement", () => {
     await runRsvpEnforcer(env.DB, testEnv());
     const queued = await warning(f.registrationId);
     if (historical) {
-      const [row] = await queryAll<{ id: string }>(
-        env.DB,
-        "SELECT id FROM calendar_rsvp_events WHERE registration_id=?",
-        f.registrationId,
-      );
-      await env.DB.prepare(
-        "UPDATE email_outbox SET payload_json=json_remove(payload_json,'$.__rsvpWarning'),idempotency_key=? WHERE id=?",
-      )
-        .bind(rsvpOutboxKey("warning", row.id), queued.id)
-        .run();
+      await makeHistoricalWarning(f.registrationId, queued.id);
     }
     const db = mutateBeforeMatchingQuery(
       env.DB,
