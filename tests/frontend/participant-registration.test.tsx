@@ -13,7 +13,7 @@ describe("ParticipantRegistration", () => {
     installApi(readResponse({ shareUrl: "https://example.test/r/SHARE1" }));
     const container = await mount();
 
-    expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
+    expect(container.querySelectorAll("input:not([type=file]), select, textarea")).toHaveLength(0);
     // The page header and tab already name the page; the panel adds no third "Registration".
     expect(container.querySelector(".pk-panel__header")).toBeNull();
     expect(facts(container)).toMatchObject({
@@ -62,7 +62,7 @@ describe("ParticipantRegistration", () => {
     await click(button(container, "Discard changes"));
 
     await vi.waitFor(() => expect(button(container, "Edit details")).not.toBeNull());
-    expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
+    expect(container.querySelectorAll("input:not([type=file]), select, textarea")).toHaveLength(0);
     expect(facts(container)["Name"]).toBe("Ada Lovelace");
     await click(button(container, "Edit details"));
     expect(container.querySelector<HTMLInputElement>('input[name="lastName"]')?.value).toBe("Lovelace");
@@ -134,7 +134,7 @@ describe("ParticipantRegistration", () => {
       dayAttendance: [{ dayDate: "2026-12-01", attendanceType: "in_person" }],
     });
     await vi.waitFor(() => expect(container.textContent).toContain("Registration updated."));
-    expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
+    expect(container.querySelectorAll("input:not([type=file]), select, textarea")).toHaveLength(0);
   });
 
   it.each(["on_demand", "in_person"])(
@@ -180,6 +180,7 @@ describe("ParticipantRegistration", () => {
     expect(button(container, "Edit details")).toBeNull();
     expect(button(container, "Cancel my registration…")).toBeNull();
     expect(button(container, "Can't make it in person?")).toBeNull();
+    expect(button(container, "I did not request this registration…")).toBeNull();
     const restore = button(container, "Restore registration");
     expect(restore?.classList.contains("pk-btn--primary")).toBe(true);
     await click(restore);
@@ -210,6 +211,50 @@ describe("ParticipantRegistration", () => {
       claimDayWaitlistOffers: ["2026-12-01"],
     });
   });
+  it("keeps the offered day available for recovery when a claim is refused", async () => {
+    const requests = installApi(
+      readResponse({
+        dayWaitlist: [
+          {
+            dayDate: "2026-12-01",
+            status: "offered",
+            priorityLane: "general",
+            offerExpiresAt: "2026-12-02T10:00:00.000Z",
+          },
+        ],
+      }),
+      {
+        refusePatch: {
+          error: { code: "DAY_OFFER_EXPIRED", message: "This offer has expired. Refresh your registration." },
+        },
+      },
+    );
+    const container = await mount();
+    await click(button(container, "Claim place"));
+    expect(container.textContent).toContain("This offer has expired");
+    expect(container.textContent).not.toContain("The seat is yours");
+    expect(button(container, "Claim place")).not.toBeNull();
+    expect(
+      registrationManageSchema.parse(requests.find(({ method }) => method === "PATCH")?.body).claimDayWaitlistOffers,
+    ).toEqual(["2026-12-01"]);
+  });
+
+  it("reports an unauthorized registration only after confirmation", async () => {
+    const requests = installApi();
+    const container = await mount();
+    await click(button(container, "I did not request this registration…"));
+    await vi.waitFor(() => expect(openConfirmation()?.textContent).toContain("Notify the event organizer"));
+    expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
+    await click(confirmationButton("Keep registration"));
+    expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
+    await click(button(container, "I did not request this registration…"));
+    await click(confirmationButton("Report unauthorized registration"));
+    expect(registrationManageSchema.parse(requests.find(({ method }) => method === "PATCH")?.body).action).toBe(
+      "report_unauthorized",
+    );
+    expect(container.textContent).toContain("Report received");
+  });
+
   it("groups identical confirmed days into one line and marks a waiting day apart", async () => {
     const day = readResponse().eventDays[0]!;
     installApi(

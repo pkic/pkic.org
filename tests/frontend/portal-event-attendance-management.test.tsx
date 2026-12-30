@@ -32,7 +32,6 @@ import {
   REGISTRATION_ID,
   REGISTRATION_ENDPOINT,
   EVENT_SLUG,
-  MANAGE_ACCESS_ENDPOINT,
   json,
   registrationList,
 } from "./helpers/group-event-attendance-fixtures";
@@ -482,28 +481,6 @@ describe("group event registration record", () => {
     );
   });
 
-  it("opens the attendee's own manage page through the event's signed access route", async () => {
-    const requests = installAttendanceApi(false);
-    const opened = vi.fn();
-    vi.stubGlobal("open", opened);
-    const container = mountRecord(true, EVENT_SLUG);
-    await settle();
-    await settle();
-
-    const commands = container.querySelector<HTMLButtonElement>('button[aria-label="Registration actions"]');
-    await act(async () => commands!.click());
-    await act(async () => menuItemNamed(container, "Open attendee manage page")!.click());
-    await settle();
-
-    const access = requests.find(({ method, path }) => method === "POST" && path === MANAGE_ACCESS_ENDPOINT);
-    expect(access).toBeDefined();
-    expect(opened).toHaveBeenCalledWith(
-      "https://portal.example.test/events/architecture-workshop/manage#token",
-      "_blank",
-      "noopener",
-    );
-  });
-
   it("queues the registration email from the record's menu, with a body the notification contract accepts", async () => {
     const toastArea = document.createElement("div");
     toastArea.id = "portal-toast-area";
@@ -528,7 +505,7 @@ describe("group event registration record", () => {
     toastArea.remove();
   });
 
-  it("offers the manage page only with event manage", async () => {
+  it("hides registration actions without event manage", async () => {
     installAttendanceApi(false);
     const container = mountRecord(false, EVENT_SLUG);
     await settle();

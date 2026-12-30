@@ -1,3 +1,4 @@
+import { registrationOwnerHeaders } from "./helpers/auth";
 import { withScannedInput } from "./helpers/scanned-input";
 import { generateBadgeCredential } from "../assets/shared/schemas/badge-credential";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -33,7 +34,6 @@ import { exportSponsorLeads } from "../functions/_lib/services/event-participati
 import { eventContactAccessSql } from "../functions/_lib/services/event-participation/evidence-retention";
 import { listSponsorLeads } from "../functions/_lib/services/event-participation/lead-list";
 import { sponsorLeadQuerySchema } from "../assets/shared/schemas/event-sponsor-lead-list";
-import { issueDatabaseCapability } from "../functions/_lib/services/capability-links";
 import {
   registrationManageSchema,
   registrationManageUpdateResponseSchema,
@@ -906,15 +906,10 @@ describe("sponsor live lead viewing through the mounted API", () => {
     const registrationId = await env.DB.prepare("SELECT id FROM registrations WHERE event_id=? AND user_id=?")
       .bind(eventId, lead!.user_id)
       .first<string>("id");
-    const manageToken = await issueDatabaseCapability({
-      db: env.DB,
-      signingSecret: env.INTERNAL_SIGNING_SECRET!,
-      purpose: "registration_manage",
-      resourceId: registrationId!,
-    });
-    const withdrawn = await callApi(env, `/api/v1/registrations/access/${encodeURIComponent(manageToken)}`, {
+    const ownerHeaders = await registrationOwnerHeaders(env.DB, registrationId!);
+    const withdrawn = await callApi(env, `/api/v1/registrations/${registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...ownerHeaders },
       body: JSON.stringify(registrationManageSchema.parse({ action: "withdraw_sponsor_sharing" })),
     });
     expect(withdrawn.status, await withdrawn.clone().text()).toBe(200);

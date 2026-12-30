@@ -163,6 +163,33 @@ describe("registration badge regeneration", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("continues the initial render and delivery chain when the optional headshot times out", async () => {
+    const seeded = await seedRegistrationWithReferral();
+    const job = prepareBadgeRenderJob(env.DB, seeded.referralCode);
+    await env.DB.batch([job.statement]);
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new ReadableStream()));
+    vi.stubGlobal("fetch", fetchMock);
+    const render = vi.fn().mockResolvedValue(undefined);
+    const deliver = vi.fn();
+    const completed = seedGravatarAndProcessBadgeRenderJob(
+      env.DB,
+      env,
+      { userId: seeded.userId, email: "badge@example.test", jobId: job.id },
+      render,
+    ).then(deliver);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    deadline.abort(new DOMException("Gravatar deadline exceeded", "TimeoutError"));
+    await completed;
+    expect(render).toHaveBeenCalledOnce();
+    expect(deliver).toHaveBeenCalledWith(true);
+    expect(await queryAll(env.DB, "SELECT status FROM event_promotion_renders WHERE id = ?", job.id)).toEqual([
+      { status: "rendered" },
+    ]);
   });
 
   it("atomically queues badge invalidation when first-time Gravatar seeding changes the headshot", async () => {

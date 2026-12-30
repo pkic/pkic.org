@@ -1,3 +1,8 @@
+import { registerInBrowser } from "./helpers/registration";
+import { clientIpForIdentity, openEmailSignIn } from "./helpers/portal-auth";
+import { capturedEmailCount, extractEmailUrl, waitForCapturedEmail } from "./helpers/sendgrid";
+import { USER_SESSION_COOKIE_NAME } from "../../functions/_lib/auth/session-cookies";
+import { registrationManageSchema } from "../../assets/shared/schemas/registration";
 import { expect, test } from "@playwright/test";
 import { identitiesListResponseSchema } from "../../assets/shared/schemas/identity";
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
@@ -62,4 +67,54 @@ test("a signed-out visitor gets the sign-in card in place of the registration fo
   // Nothing is asked, and the wizard cannot continue, until the person is signed in.
   await expect(page.locator("[data-registration-contact]")).toBeHidden();
   await expect(page.locator("[data-event-registration] [data-step-next]")).toBeHidden();
+});
+
+test("a nonmember registers, signs in from the registration email and changes the registration in the portal", async ({
+  page,
+}, info) => {
+  const email = `portal-registration-${Date.now()}@gmail.com`;
+  const since = await capturedEmailCount();
+  const submitted = await registerInBrowser(page, email, undefined, undefined, { individual: true });
+  expect(submitted.result.status).toBe("registered");
+  const message = await waitForCapturedEmail(email, "confirmed", { since });
+  const manageUrl = extractEmailUrl(message, `/registrations/${submitted.result.registrationId}`);
+  expect(new URL(manageUrl).pathname).toBe("/portal/");
+  expect(manageUrl).not.toContain("token=");
+  await page.context().clearCookies({ name: USER_SESSION_COOKIE_NAME });
+  await page.goto(manageUrl);
+  await expect(page.getByRole("heading", { name: "Manage your registration", exact: true })).toBeVisible();
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": clientIpForIdentity(email) });
+  await openEmailSignIn(page);
+  await page.getByLabel("Email").fill(email);
+  const signInSince = await capturedEmailCount();
+  await page.getByRole("button", { name: "Send sign-in link", exact: true }).click();
+  const signIn = await waitForCapturedEmail(email, "sign-in link", { since: signInSince });
+  const fresh = await page.context().newPage();
+  await fresh.goto(extractEmailUrl(signIn, "/portal/"));
+  const passkey = fresh.getByRole("region", { name: "You're signed in", exact: true });
+  await expect(passkey).toBeVisible();
+  await passkey.getByRole("button", { name: "Continue without a passkey", exact: true }).click();
+  await expect(fresh).toHaveURL(manageUrl);
+  await expect(fresh.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+  await fresh.setViewportSize({ width: 1280, height: 900 });
+  await fresh.screenshot({ path: info.outputPath("portal-registration-desktop.png"), fullPage: true });
+  await fresh.setViewportSize({ width: 375, height: 812 });
+  await fresh.screenshot({ path: info.outputPath("portal-registration-phone.png"), fullPage: true });
+  await fresh.getByRole("button", { name: "Edit details", exact: true }).click();
+  await fresh.getByLabel("Country", { exact: true }).selectOption("CA");
+  const saved = fresh.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api/v1/registrations/${submitted.result.registrationId}` &&
+      response.request().method() === "PATCH",
+  );
+  await fresh.getByRole("button", { name: "Save changes", exact: true }).click();
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(200);
+  expect(registrationManageSchema.parse(response.request().postDataJSON()).customAnswers).toMatchObject({
+    country: "CA",
+  });
+  await expect(fresh.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+  await fresh.reload();
+  await expect(fresh.getByText("Canada", { exact: true })).toBeVisible();
+  await fresh.close();
 });

@@ -1,5 +1,5 @@
 import { protectsPublicAction } from "./abuse-protection";
-import { eventSlugParamsSchema, registrationManageTokenParamsSchema, successResponseSchema } from "./api-common";
+import { eventSlugParamsSchema } from "./api-common";
 import {
   okResponseSchema,
   registrationConfirmInfoQuerySchema,
@@ -8,11 +8,7 @@ import {
   registrationConfirmResponseSchema,
   registrationConfirmSchema,
   registrationCreateSchema,
-  registrationManageReadResponseSchema,
-  registrationManageSchema,
-  registrationManageUpdateResponseSchema,
   registrationSubmissionResponseSchema,
-  registrationResendManageLinkSchema,
   registrationResendConfirmationSchema,
 } from "./registration";
 import {
@@ -22,28 +18,6 @@ import {
 import { jsonResponse, requiredJsonBody } from "./openapi";
 import { publicOperation, requiresSession } from "./route-contract";
 import { screensWorkEmailDomain } from "./work-email";
-
-export const registrationResendManageLinkRouteSchema = {
-  ...protectsPublicAction("registration_access", "email:manage"),
-  ...publicOperation(),
-  tags: ["Registrations"],
-  summary: "Resend registration management link",
-  description:
-    "Queues a fresh registration management link when the normalized email matches a registration for this event.",
-  request: {
-    params: eventSlugParamsSchema,
-    body: requiredJsonBody(registrationResendManageLinkSchema),
-  },
-  responses: {
-    "200": jsonResponse(
-      "Request accepted. The response is intentionally generic to prevent account enumeration.",
-      successResponseSchema,
-    ),
-    "400": { description: "Invalid email payload." },
-    "404": { description: "Event not found." },
-    "429": { description: "Rate limit exceeded." },
-  },
-};
 
 export const eventRegistrationCreateRouteSchema = {
   ...protectsPublicAction("event_registration", "events:manage"),
@@ -170,34 +144,5 @@ export const registrationConfirmInfoGetRouteSchema = {
   },
   responses: {
     "200": jsonResponse("Registration confirmation preview.", registrationConfirmInfoResponseSchema),
-  },
-};
-
-export const registrationManageReadRouteSchema = {
-  ...publicOperation(),
-  tags: ["Registrations"],
-  summary: "Read registration self-service state",
-  request: { params: registrationManageTokenParamsSchema },
-  responses: {
-    "200": jsonResponse("Capability-safe registration management view.", registrationManageReadResponseSchema),
-    "404": { description: "Registration management capability not found." },
-    "410": { description: "Registration management capability expired." },
-  },
-};
-
-export const registrationManageUpdateRouteSchema = {
-  ...publicOperation(),
-  tags: ["Registrations"],
-  summary: "Update registration self-service state",
-  request: {
-    params: registrationManageTokenParamsSchema,
-    body: requiredJsonBody(registrationManageSchema),
-  },
-  responses: {
-    "200": jsonResponse("Registration updated.", registrationManageUpdateResponseSchema),
-    "400": { description: "Invalid registration update." },
-    "404": { description: "Registration management capability not found." },
-    "409": { description: "Registration state or capacity changed concurrently." },
-    "410": { description: "Registration management capability expired." },
   },
 };

@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
 import { env } from "cloudflare:workers";
 import { HTTPException } from "hono/http-exception";
 import { dispatchRequestMethod, handleError, methodNotAllowed } from "../functions/_lib/http";
 import worker from "./helpers/app";
-import { onRequest as registrationHeadshotDispatch } from "../functions/api/v1/registrations/access/[token]/headshot";
 
 function context(method: string) {
   return { req: { raw: new Request("https://app.test/resource", { method }) } };
@@ -91,38 +89,11 @@ describe("HTTP method dispatch", () => {
       allow: "PATCH, DELETE",
       mounted: true,
     },
-    {
-      label: "registration self-management",
-      path: "/registrations/access/token",
-      method: "POST",
-      allow: "GET, PATCH",
-      mounted: true,
-    },
-    {
-      label: "registration headshot",
-      path: "/registrations/access/token/headshot",
-      method: "PATCH",
-      allow: "PUT, DELETE",
-      handler: registrationHeadshotDispatch,
-    },
-  ])("returns the canonical mounted 405 for a $label route", async ({ path, method, allow, handler, mounted }) => {
-    if (mounted) {
-      const response = await worker.fetch(new Request(`https://app.test/api/v1${path}`, { method }), env, {
-        passThroughOnException: () => {},
-        waitUntil: () => {},
-      } as any);
-      expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe(allow);
-      await expect(response.json()).resolves.toEqual({
-        error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed" },
-      });
-      return;
-    }
-    const app = new Hono();
-    app.all(path, (c) => handler!(c as any));
-
-    const response = await app.request(path, { method });
-
+  ])("returns the canonical mounted 405 for a $label route", async ({ path, method, allow }) => {
+    const response = await worker.fetch(new Request(`https://app.test/api/v1${path}`, { method }), env, {
+      passThroughOnException: () => {},
+      waitUntil: () => {},
+    } as any);
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe(allow);
     await expect(response.json()).resolves.toEqual({

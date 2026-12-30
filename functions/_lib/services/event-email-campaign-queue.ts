@@ -5,7 +5,7 @@ import { DIRECT_EMAIL_TEMPLATE_KEY, directEmailBodyPayload } from "../email/dire
 import type { DatabaseLike, StatementLike } from "../types";
 import { type EventRecord } from "./events";
 import { proposalPageUrl, registrationPageUrl } from "./frontend-links";
-import { registrationManageCapability } from "./registrations/capability-urls";
+import { registrationManagementLink } from "./registrations/capability-urls";
 import { campaignAuthoredTemplates } from "./event-email-campaign/template-content";
 import { templateVariableNames } from "../email/template-references";
 import { buildPersonalCampaignTemplateData } from "./event-email-campaign/template-data";
@@ -57,13 +57,10 @@ export async function prepareEventEmailCampaignPage(
   if (input.sendMode === "personal") {
     for (const recipient of recipients) {
       const manageUrl =
-        usesManageUrl && recipient.registrationId && recipient.manageLinkSecret
-          ? (
-              await registrationManageCapability(appBaseUrl, event, {
-                id: recipient.registrationId,
-                manage_link_secret: recipient.manageLinkSecret,
-              })
-            ).manageUrl
+        usesManageUrl && recipient.registrationId
+          ? registrationManagementLink(appBaseUrl, event, {
+              id: recipient.registrationId,
+            }).manageUrl
           : undefined;
       rows.push({
         ...(await campaignOutboxIdentity(campaignId, recipient)),
@@ -74,7 +71,6 @@ export async function prepareEventEmailCampaignPage(
         messageType,
         subject: input.subjectOverride ?? `Update: ${event.name}`,
         attachments: recipient.attachments,
-        capabilityLinkValues: manageUrl ? [manageUrl] : [],
         data: {
           ...buildPersonalCampaignTemplateData(recipient, { ...sharedEventVars, ...routeVars }, defaultVariableNames),
           ...(manageUrl ? { manageUrl } : {}),

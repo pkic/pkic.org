@@ -466,7 +466,7 @@ describe("Registration Email Change", () => {
             ]))!.payload_json,
           ) as Record<string, unknown>,
         ),
-      ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+      ).resolves.toMatchObject({ manageUrl: expect.stringContaining("/portal/#/events/") });
       await expect(
         getRegistrationByManageToken(env.DB, newAddressConfirmation.manageToken, signingSecret),
       ).resolves.toMatchObject({ id: owner.registration.id });
@@ -486,10 +486,9 @@ describe("Registration Email Change", () => {
           ]))!.payload_json,
         ) as Record<string, unknown>,
       );
-      const freshToken = new URL(freshPayload.manageUrl as string).searchParams.get("token")!;
-      await expect(getRegistrationByManageToken(env.DB, freshToken, signingSecret)).resolves.toMatchObject({
-        id: owner.registration.id,
-      });
+      const freshUrl = new URL(freshPayload.manageUrl as string);
+      expect(freshUrl.searchParams.has("token")).toBe(false);
+      expect(freshUrl.hash).toContain(`/registrations/${owner.registration.id}`);
 
       expect(
         await first<{

@@ -5,7 +5,6 @@ import { SiteImage, prepareSiteImage } from "../../../assets/ts/site/SiteImage";
 import { DonationForm } from "../../../assets/ts/site/DonationForm";
 import { ApplicationStatusView } from "../../../assets/ts/site/ApplicationStatusView";
 import { EventRegistrationConfirmation } from "../../../assets/ts/site/EventRegistrationConfirmation";
-import { EventRegistrationManagement } from "../../../assets/ts/site/EventRegistrationManagement";
 import { EventRegistrationForm } from "../../../assets/ts/site/EventRegistrationForm";
 import { SponsorshipInquiryForm } from "../../../assets/ts/site/SponsorshipInquiryForm";
 import { EventSponsorCheckoutForm } from "../../../assets/ts/site/EventSponsorCheckoutForm";
@@ -339,7 +338,6 @@ const renderers: Readonly<Record<string, ContentRenderer>> = {
     );
   },
   "bar-chart": async (call) => component(await renderContentBarChart(call)),
-  "event-registration-manage": async () => component(await render(<EventRegistrationManagement />)),
   "event-speaker-manage": async () => component(await render(<EventSpeakerManagement />)),
   "event-speaker-presentation": async () => component(await render(<EventSpeakerPresentation />)),
   "event-sponsor-checkout": async (call) =>

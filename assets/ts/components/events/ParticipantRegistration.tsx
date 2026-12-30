@@ -1,3 +1,7 @@
+import { SponsorContactSharing } from "../SponsorContactSharing";
+import { HeadshotTile } from "../../shared/headshot/HeadshotTile";
+import { headshotBodyEndpoint } from "../../shared/headshot/endpoints";
+import { myHeadshotUploadResponseSchema } from "../../../shared/schemas/me";
 import { useEffect, useState } from "preact/hooks";
 import {
   registrationResendConfirmationSchema,
@@ -147,6 +151,27 @@ function RegistrationRecord({
     if (confirmed) await run(() => save({ action: "cancel" }));
   }
 
+  async function reportUnauthorized(): Promise<void> {
+    const confirmed = await confirmAction({
+      title: "Report an unauthorized registration?",
+      body: "Your account and email address are kept. Only this registration's event-specific data is removed.",
+      consequences: [
+        "Cancel and flag this registration as unauthorized",
+        "Remove the personal data stored with this registration",
+        "Notify the event organizer to review potential misuse",
+      ],
+      confirmLabel: "Report unauthorized registration",
+      cancelLabel: "Keep registration",
+    });
+    if (confirmed)
+      await run(() =>
+        save(
+          { action: "report_unauthorized" },
+          "Report received. Your registration is canceled and its event-specific data removed.",
+        ),
+      );
+  }
+
   async function resendConfirmation(): Promise<void> {
     await postJson(
       `/api/v1/events/${encodeURIComponent(data.event.slug)}/registrations/resend-confirmation`,
@@ -244,6 +269,29 @@ function RegistrationRecord({
                   </div>
                 )}
               </section>
+              <SponsorContactSharing
+                key={data.sponsorSharing.withdrawnAt ?? "sharing"}
+                initial={data.sponsorSharing}
+                endpoint={endpoint}
+              />
+              {!cancelled && (
+                <section class="pk-stack pk-stack--snug" aria-label="Your photo">
+                  <SectionHeading level={3}>Your photo</SectionHeading>
+                  <HeadshotTile
+                    name={[data.user.first_name, data.user.last_name].filter(Boolean).join(" ") || "You"}
+                    canChange
+                    imageUrl={data.headshotUrl}
+                    consent="own"
+                    self
+                    endpoint={headshotBodyEndpoint("/api/v1/users/current/headshot", myHeadshotUploadResponseSchema)}
+                    onChanged={refreshProfile}
+                    notify={(text, type) => {
+                      setError(type === "error" ? text : "");
+                      setMessage(type === "success" ? text : "");
+                    }}
+                  />
+                </section>
+              )}
               {!cancelled && (
                 <section class="pk-stack pk-stack--snug" aria-label="Cancel registration">
                   <SectionHeading level={3}>Not coming at all?</SectionHeading>
@@ -256,6 +304,13 @@ function RegistrationRecord({
                     </Button>
                   </div>
                 </section>
+              )}
+              {!cancelled && (
+                <div class="pk-cluster">
+                  <Button variant="danger-quiet" disabled={busy} onClick={() => void reportUnauthorized()}>
+                    I did not request this registration…
+                  </Button>
+                </div>
               )}
             </>
           )}

@@ -219,17 +219,16 @@ export async function registerInBrowser(
   expect(response.status(), await response.text()).toBe(200);
   // The chosen identity belongs to this person alone, so it is left out of the reusable request.
   const { identityId, ...request } = registrationCreateSchema.parse(response.request().postDataJSON());
+  const result = registrationSubmissionResponseSchema.parse(await response.json());
   return {
-    result: registrationSubmissionResponseSchema.parse(await response.json()),
+    result,
     request,
     identityId,
     /** A signed-in person's management link arrives by email only; it is not shown on the page. */
     manageLink: async () => {
       const confirmed = await waitForCapturedEmail(email, "registration is confirmed", { since });
-      const manageUrl = extractEmailUrl(confirmed, "/register/manage/");
-      const manageToken = new URL(manageUrl).searchParams.get("token");
-      if (!manageToken) throw new Error("The confirmation email must carry the registration management link");
-      return { manageUrl, manageToken };
+      const manageUrl = extractEmailUrl(confirmed, `/registrations/${result.registrationId}`);
+      return { manageUrl, registrationId: result.registrationId };
     },
   };
 }

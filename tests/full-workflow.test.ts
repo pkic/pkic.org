@@ -327,20 +327,12 @@ describe("full workflow", () => {
       expect(registrationOnePayload.status).toBe("registered");
 
       // The signed-in registrant's manage link arrives with the confirmation email.
-      const firstConfirmedPayload = (
-        await queryAll<{ payload_json: string }>(
-          env.DB,
-          "SELECT payload_json FROM email_outbox WHERE template_key = 'registration_confirmed' AND recipient_email = 'attendee1@pkic.org' ORDER BY created_at DESC LIMIT 1",
-        )
-      )[0];
-      const firstManageToken = await extractTokenFromOutboxUrl(firstConfirmedPayload.payload_json, "manageUrl");
-
       const inviteFromAttendeeResponse = await callMountedApp(
         new Request("https://app.test/api/v1/events/pqc-2026/invites", {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${firstManageToken}`,
+            ...attendeeOne.headers,
           },
           body: JSON.stringify({
             invites: [{ email: "friend@example.test", firstName: "Friend", lastName: "User" }],
@@ -377,9 +369,9 @@ describe("full workflow", () => {
       expect(registrationTwoPayload.status).toBe("registered");
 
       const cancelRegistrationResponse = await callMountedApp(
-        new Request(`https://app.test/api/v1/registrations/access/${firstManageToken}`, {
+        new Request(`https://app.test/api/v1/registrations/${registrationOnePayload.registrationId}`, {
           method: "PATCH",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...attendeeOne.headers },
           body: JSON.stringify({ action: "cancel" }),
         }),
       );

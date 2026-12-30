@@ -17,6 +17,14 @@ const RETURNING_OR_NEW = "Been here before? Sign in. New here? Start with your e
 
 const SIGN_IN_DESTINATIONS: readonly SignInDestination[] = [
   {
+    matches: (returnPath) => /^\/events\/[^/?]+\/registrations\/[^/?]+(?:[/?]|$)/.test(returnPath),
+    title: "Manage your registration",
+    lede: "Sign in with the account you used to register. You do not need to be a member.",
+    startHint: "Use the email address on your account to continue to your registration.",
+    startLabel: "Continue with your email",
+    emailFlow: "registration",
+  },
+  {
     matches: (returnPath) => signInPurpose(returnPath)?.flow === "registration",
     title: "Register for this event",
     lede: RETURNING_OR_NEW,

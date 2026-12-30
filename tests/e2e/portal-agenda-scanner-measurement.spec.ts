@@ -1,3 +1,4 @@
+import { eventRegistrationDetailResponseSchema } from "../../assets/shared/schemas/event-registration-detail";
 import { writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { expect, test } from "@playwright/test";
@@ -9,7 +10,7 @@ import {
 import { eventScanResponseSchema } from "../../assets/shared/schemas/event-participation-scanning";
 import { scannerDeviceSessionStatusSchema } from "../../assets/shared/schemas/event-scanner-devices";
 import { agendaSnapshotSchema } from "../../assets/shared/schemas/event-agenda";
-import { registrationManageReadResponseSchema } from "../../assets/shared/schemas/registration";
+
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
 import { scannerStorage, reconnectScannerBrowser, openScannerDiagnostics } from "./helpers/scanner-recovery-storage";
@@ -203,7 +204,7 @@ test("@scanner-measurement two unsupported-sync devices preserve twelve captures
         agendaBefore,
       );
       expect(
-        registrationManageReadResponseSchema.parse(await (await page.request.get(fixture.managePath)).json()),
+        eventRegistrationDetailResponseSchema.parse(await (await page.request.get(fixture.managePath)).json()),
       ).toEqual(fixture.registrationBefore);
       const statuses = [];
       for (const [device, actor, scans] of [

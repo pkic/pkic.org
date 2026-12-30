@@ -138,7 +138,7 @@ test("verified approved-domain registration affiliates once and an organization 
     expect(initial.result.status).toBe("registered");
     await expect(attendee.getByRole("heading", { name: /You're registered/i })).toBeVisible();
     const confirmedEmail = await waitForCapturedEmail(email, "registration is confirmed", { since });
-    const manageUrl = extractEmailUrl(confirmedEmail, "/register/manage/");
+    const manageUrl = extractEmailUrl(confirmedEmail, `/registrations/${initial.result.registrationId}`);
     const users = usersListResponseSchema.parse(
       await (await page.request.get(`/api/v1/users?q=${encodeURIComponent(email)}`)).json(),
     );
@@ -178,7 +178,7 @@ test("verified approved-domain registration affiliates once and an organization 
     await attendee.goto(manageUrl);
     await attendee.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
     await acceptConfirmDialog(attendee, "Cancel registration");
-    await expect(attendee.getByRole("heading", { name: "Registration cancelled", exact: true })).toBeVisible();
+    await expect(attendee.getByText("Registration cancelled.", { exact: true })).toBeVisible();
     const sinceSelected = await capturedEmailCount();
     const selected = await registerInBrowser(attendee, email, organizationName);
     expect(selected.identityId).toBe(organizationIdentities[0]!.id);
@@ -186,7 +186,7 @@ test("verified approved-domain registration affiliates once and an organization 
     expect(selected.result.status).toBe("registered");
     await expect(attendee.getByRole("heading", { name: /You're registered/i })).toBeVisible();
     const selectedEmail = await waitForCapturedEmail(email, "registration is confirmed", { since: sinceSelected });
-    await attendee.goto(extractEmailUrl(selectedEmail, "/register/manage/"));
+    await attendee.goto(extractEmailUrl(selectedEmail, `/registrations/${initial.result.registrationId}`));
     // The representation is chosen inside Edit details; the address follows it and is never typed.
     const changeIdentity = attendee.locator("[data-registration-flow='update']");
     const editRepresentation = async () => {
@@ -231,7 +231,7 @@ test("verified approved-domain registration affiliates once and an organization 
     await addIdentity.getByRole("button", { name: "Cancel", exact: true }).click();
     const saveRepresentation = async () => {
       const identitySaved = attendee.waitForResponse(
-        (response) => response.url().includes("/registrations/access/") && response.request().method() === "PATCH",
+        (response) => response.url().includes("/registrations/") && response.request().method() === "PATCH",
       );
       await changeIdentity.getByRole("button", { name: "Save changes", exact: true }).click();
       expect((await identitySaved).status()).toBe(200);
@@ -246,7 +246,7 @@ test("verified approved-domain registration affiliates once and an organization 
     await changeIdentity.getByRole("button", { name: "Edit representation", exact: true }).click();
     const profile = attendee.getByRole("dialog", { name: "Edit representation", exact: true });
     await profile.getByRole("textbox", { name: /^Job title for this organization/ }).fill("Event liaison");
-    await attendee.route("**/api/v1/registrations/access/*", (route) =>
+    await attendee.route("**/api/v1/registrations/*", (route) =>
       route.request().method() === "GET"
         ? route.fulfill({
             status: 500,
@@ -266,7 +266,7 @@ test("verified approved-domain registration affiliates once and an organization 
       await attendee.setViewportSize({ width, height });
       await attendee.screenshot({ path: testInfo.outputPath(`profile-refresh-retry-${device}.png`), fullPage: true });
     }
-    await attendee.unroute("**/api/v1/registrations/access/*");
+    await attendee.unroute("**/api/v1/registrations/*");
     await changeIdentity.getByRole("button", { name: "Retry refresh", exact: true }).click();
     await expect(changeIdentity.getByRole("button", { name: "Retry refresh", exact: true })).toHaveCount(0);
     await attendee.goBack();
@@ -282,7 +282,7 @@ test("verified approved-domain registration affiliates once and an organization 
     await expect(attendee.getByLabel("Country", { exact: true })).toHaveValue("CA");
     const savedResponse = attendee.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname.startsWith("/api/v1/registrations/access/") &&
+        new URL(response.url()).pathname.startsWith("/api/v1/registrations/") &&
         response.request().method() === "PATCH",
     );
     await attendee.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -293,11 +293,12 @@ test("verified approved-domain registration affiliates once and an organization 
       customAnswers: { country: "CA" },
     });
     registrationManageUpdateResponseSchema.parse(await saved.json());
-    await expect(attendee.getByRole("heading", { name: "Changes saved", exact: true })).toBeVisible();
+    await expect(attendee.getByText("Registration updated.", { exact: true })).toBeVisible();
     await attendee.reload();
     await attendee.getByRole("button", { name: "Edit details", exact: true }).click();
     await expect(attendee.getByLabel("Country", { exact: true })).toHaveValue("CA");
-    const badge = attendee.locator("[data-og-badge-img]");
+    await attendee.goto(`/portal/#/events/pqc-conference-amsterdam-nl/promotion`);
+    const badge = attendee.locator("[data-og-badge-img]").first();
     await expect(badge).toHaveAttribute("src", /[?&]v=/);
     await expect
       .poll(() => badge.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0))

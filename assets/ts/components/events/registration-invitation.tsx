@@ -6,14 +6,17 @@ import { inviteResendLinkSchema } from "../../../shared/schemas/proposal-managem
 import { successResponseSchema } from "../../../shared/schemas/api-common";
 import type { EventRegistrationPolicy } from "../../../shared/schemas/event-series";
 import { parseEventFlowPath } from "../../../shared/event-flow-paths";
-import { eventSlugFromPortalRegistrationUrl } from "../../../shared/event-participation-link";
+import {
+  eventPortalRegistrationPath,
+  eventSlugFromPortalRegistrationUrl,
+} from "../../../shared/event-participation-link";
 import { ApiClientError, getJson, postJson } from "../../shared/api-client";
 import { readField } from "../../shared/form/helpers";
 import { clearRememberedInvitation } from "../../shared/query-context";
 import { clearStatus } from "../../shared/form/validation";
 import { useContractForm } from "../../hooks/useContractForm";
 import { Alert } from "../../ui/Alert";
-import { Button } from "../../ui/Button";
+import { Button, ButtonLink } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { TextInput } from "../../ui/TextControl";
 import { Panel, PanelBody, PanelHeader } from "../../ui/Panel";
@@ -48,10 +51,19 @@ function InvitationRecovery({
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const contract = useContractForm(inviteResendLinkSchema, { email });
-  const processed = state === "already_processed";
-  const endpoint = processed
-    ? `${boot.apiBase}/events/${boot.eventSlug}/registrations/resend-manage-link`
-    : `${boot.apiBase}/invites/resend-link`;
+  if (state === "already_processed")
+    return (
+      <Panel aria-label="Invitation access">
+        <PanelHeader title={TITLES[state]} />
+        <PanelBody class="pk-stack">
+          <p>Sign in with the account you used to register to review or change your registration.</p>
+          <div class="pk-cluster">
+            <ButtonLink href={eventPortalRegistrationPath(boot.eventSlug)}>Manage registration</ButtonLink>
+          </div>
+        </PanelBody>
+      </Panel>
+    );
+  const endpoint = `${boot.apiBase}/invites/resend-link`;
   return (
     <Panel aria-label="Invitation access">
       <PanelHeader title={TITLES[state]} />
@@ -62,16 +74,11 @@ function InvitationRecovery({
         ) : (
           <>
             <p>
-              {processed
-                ? "If you already registered, request a link to manage your registration."
-                : "Request a fresh link for an active invitation. If the invitation itself has expired, ask the organizer to renew it."}
+              Request a fresh link for an active invitation. If the invitation itself has expired, ask the organizer to
+              renew it.
             </p>
             {sent ? (
-              <Alert tone="ok">
-                {processed
-                  ? "If a registration matches this address, a management link will arrive by email."
-                  : "If an active invitation matches this address, a fresh link will arrive by email."}
-              </Alert>
+              <Alert tone="ok">If an active invitation matches this address, a fresh link will arrive by email.</Alert>
             ) : (
               <form
                 noValidate
@@ -117,7 +124,7 @@ function InvitationRecovery({
                 {error && <Alert tone="danger">{error}</Alert>}
                 <div>
                   <Button type="submit" loading={busy}>
-                    {processed ? "Send management link" : "Send fresh invitation link"}
+                    Send fresh invitation link
                   </Button>
                 </div>
               </form>

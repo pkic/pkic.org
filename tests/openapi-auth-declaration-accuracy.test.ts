@@ -40,7 +40,6 @@ describe("OpenAPI authorization declarations match runtime behavior", () => {
     "/api/v1/geolocation/country",
     "/api/v1/groups/all-members/directory",
     "/api/v1/invites/no-such-token/info",
-    "/api/v1/registrations/access/no-such-token",
     "/api/v1/proposals/access/no-such-token",
     "/api/v1/proposals/speakers/access/no-such-token",
     "/api/v1/proposals/speakers/access/no-such-token/headshot",

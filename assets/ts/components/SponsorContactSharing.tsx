@@ -1,4 +1,3 @@
-import { render } from "preact";
 import { useState } from "preact/hooks";
 import {
   registrationManageSchema,
@@ -12,10 +11,16 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { DescriptionList } from "../ui/DescriptionList";
 import { FormSection } from "../ui/FormSection";
-import { confirmAction, ConfirmDialogHost } from "./ConfirmDialog";
+import { confirmAction } from "./ConfirmDialog";
 
 /** Sharing changes only after an authoritative receipt for this registration. */
-function SponsorContactSharing({ initial, endpoint }: { initial: RegistrationSponsorSharing; endpoint: string }) {
+export function SponsorContactSharing({
+  initial,
+  endpoint,
+}: {
+  initial: RegistrationSponsorSharing;
+  endpoint: string;
+}) {
   const [sharing, setSharing] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,21 +82,4 @@ function SponsorContactSharing({ initial, endpoint }: { initial: RegistrationSpo
       {error && <Alert tone="danger">{error}</Alert>}
     </FormSection>
   );
-}
-
-export function mountSponsorContactSharing(
-  root: HTMLElement,
-  endpoint: string,
-  sharing: RegistrationSponsorSharing,
-): void {
-  const host = root.querySelector<HTMLElement>("[data-sponsor-contact-sharing]");
-  if (host)
-    render(
-      <>
-        <SponsorContactSharing initial={sharing} endpoint={endpoint} />
-        {/* The withdrawal confirms in the shared dialog, which needs a host on this public page. */}
-        <ConfirmDialogHost />
-      </>,
-      host,
-    );
 }

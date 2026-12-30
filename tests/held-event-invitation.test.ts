@@ -3,11 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { registrationCreateSchema, registrationSubmissionResponseSchema } from "../assets/shared/schemas/registration";
 import { eventDetailResponseSchema, eventsListResponseSchema } from "../assets/shared/schemas/event-management";
 import { buildCreateIdentityStatement } from "../functions/_lib/services/membership/identities";
-import {
-  registrationManagePageUrl,
-  registrationPageUrl,
-  registrationTokenManagePageUrl,
-} from "../functions/_lib/services/frontend-links";
+import { registrationManagePageUrl, registrationPageUrl } from "../functions/_lib/services/frontend-links";
 import { callApi } from "./helpers/app";
 import { createMemberSession } from "./helpers/auth";
 import { createTestRateLimiter, queryAll, seedEventAndAdmin } from "./helpers/context";
@@ -419,7 +415,7 @@ describe("registration links", () => {
       registrationManagePageUrl(
         "https://pkic.example",
         { ...event, visibility: "invitation_only" },
-        { token: "manage-token", registrationId: "registration-id" },
+        { registrationId: "registration-id" },
       ),
     );
     expect(url.pathname).toBe("/portal/");
@@ -427,13 +423,13 @@ describe("registration links", () => {
     expect(url.toString()).not.toContain("manage-token");
   });
 
-  it("keeps the token management page for a public event", () => {
+  it("opens management of a public event registration in the portal", () => {
     expect(
       registrationManagePageUrl(
         "https://pkic.example",
         { ...event, visibility: "public" },
-        { token: "manage-token", registrationId: "registration-id" },
+        { registrationId: "registration-id" },
       ),
-    ).toBe(registrationTokenManagePageUrl("https://pkic.example", event, "manage-token"));
+    ).toBe("https://pkic.example/portal/#/events/pqc-2026/registrations/registration-id");
   });
 });

@@ -124,7 +124,7 @@ describe("D1 read replication", () => {
       new Request("https://app.test/api/v1/users/current", { headers: { cookie: "pkic_session=synthetic" } }),
       "first-unconstrained",
     ],
-    ["capability GET", new Request("https://app.test/api/v1/registrations/access/synthetic"), "first-primary"],
+    ["capability GET", new Request("https://app.test/api/v1/proposals/access/synthetic"), "first-primary"],
     ["meeting entry GET", new Request("https://app.test/api/v1/meetings/occurrences/synthetic/join"), "first-primary"],
     ["query-token GET", new Request("https://app.test/path?token=synthetic"), "first-primary"],
     ["state-changing request", new Request("https://app.test/api/v1/members", { method: "POST" }), "first-primary"],

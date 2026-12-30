@@ -317,7 +317,7 @@ test("one recurring meeting and conference retain the same actors through organi
       );
     await capturePilot(publicPage, info, "pilot-approved-public-agenda");
 
-    const managePath = `/api/v1/registrations/access/${encodeURIComponent(fixture.manageToken)}`;
+    const managePath = `/api/v1/registrations/${fixture.registrationId}`;
     const beforeResponse = await attendee.request.get(managePath);
     expect(beforeResponse.status(), await beforeResponse.text()).toBe(200);
     const beforeRegistration = registrationManageReadResponseSchema.parse(await beforeResponse.json());

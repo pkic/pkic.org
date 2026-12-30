@@ -1,12 +1,10 @@
+import { eventRegistrationDetailResponseSchema } from "../../../assets/shared/schemas/event-registration-detail";
 import { randomUUID } from "node:crypto";
 import { instantToCalendarDate } from "../../../assets/shared/timezone";
 import { expect, chromium, type BrowserContext, type Route, type Page } from "@playwright/test";
 import { agendaRevisionSchema, agendaSnapshotSchema } from "../../../assets/shared/schemas/event-agenda";
 import { eventFormsResponseSchema } from "../../../assets/shared/schemas/forms";
-import {
-  registrationCreateSchema,
-  registrationManageReadResponseSchema,
-} from "../../../assets/shared/schemas/registration";
+import { registrationCreateSchema } from "../../../assets/shared/schemas/registration";
 import {
   badgeAttendeesResponseSchema,
   badgeIssueRequestSchema,
@@ -50,7 +48,7 @@ export async function prepareScannerTermination(page: Page) {
     baseURL: new URL(page.url()).origin,
     extraHTTPHeaders: { "cf-connecting-ip": clientIpForIdentity(email) },
   });
-  let manageToken: string;
+  let registrationId: string;
   try {
     const attendeePage = await guest.newPage();
     const placementResponse = await attendeePage.request.get(`${api}/forms/placements/event_registration`);
@@ -85,7 +83,7 @@ export async function prepareScannerTermination(page: Page) {
         jobTitle: "Attendee",
       },
     );
-    manageToken = registered.manageToken;
+    registrationId = registered.registrationId;
   } finally {
     await guest.close();
   }
@@ -102,10 +100,10 @@ export async function prepareScannerTermination(page: Page) {
   expect(issued.status()).toBe(200);
   const badge = badgeIssueResponseSchema.parse(await issued.json());
   if (badge.result !== "issued") throw new Error("The fresh operation must issue its credential");
-  const managePath = `/api/v1/registrations/access/${encodeURIComponent(manageToken)}`;
+  const managePath = `${api}/registrations/${registrationId}`;
   const managed = await page.request.get(managePath);
   expect(managed.status()).toBe(200);
-  const registrationBefore = registrationManageReadResponseSchema.parse(await managed.json());
+  const registrationBefore = eventRegistrationDetailResponseSchema.parse(await managed.json());
   return {
     api,
     scanner: `/portal/#/events/${slug}/scanner`,

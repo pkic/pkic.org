@@ -144,8 +144,7 @@ export async function prepareSponsorLiveFixture(staff: Page, attendee: Page) {
     }
     const consenting = await issueBadge(staff, email);
     const denied = await issueBadge(staff, deniedEmail);
-    const deniedManage = await template.manageLink();
-    const canceled = await attendee.request.patch(`/api/v1/registrations/access/${deniedManage.manageToken}`, {
+    const canceled = await staff.request.patch(`${eventApi}/registrations/${template.result.registrationId}`, {
       data: registrationManageSchema.parse({ action: "cancel" }),
     });
     expect(canceled.status()).toBe(200);
@@ -162,7 +161,7 @@ export async function prepareSponsorLiveFixture(staff: Page, attendee: Page) {
       lastName,
       organization,
       manageUrl: confirmedManage.manageUrl,
-      manageToken: confirmedManage.manageToken,
+      registrationId: confirmedManage.registrationId,
       workspace: `/portal/#/events/${sponsorEventSlug}/leads`,
       end,
     };

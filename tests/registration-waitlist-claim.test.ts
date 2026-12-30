@@ -1,16 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import app from "./helpers/app";
-import { issueDatabaseCapability } from "../functions/_lib/services/capability-links";
+import { registrationOwnerHeaders } from "./helpers/auth";
 import { resetDb } from "./helpers/reset-db";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { fixtureDate } from "./helpers/fixture-calendar";
 
-const signingSecret = "test-signing-secret";
-
 interface ClaimFixture {
   registrationId: string;
-  token: string;
+  headers: Record<string, string>;
 }
 
 async function seedClaimFixture(
@@ -74,25 +72,20 @@ async function seedClaimFixture(
 
   return {
     registrationId,
-    token: await issueDatabaseCapability({
-      db: env.DB,
-      signingSecret,
-      purpose: "registration_manage",
-      resourceId: registrationId,
-    }),
+    headers: await registrationOwnerHeaders(env.DB, registrationId),
   };
 }
 
 function callMountedClaim(
-  token: string,
+  fixture: ClaimFixture,
   dayDates: string[],
   firstName = "After",
   additionalDayAttendance: Array<{ dayDate: string; attendanceType: string }> = [],
 ): Promise<Response> {
   return app.fetch(
-    new Request(`https://app.test/api/v1/registrations/access/${token}`, {
+    new Request(`https://app.test/api/v1/registrations/${fixture.registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...fixture.headers },
       body: JSON.stringify({
         action: "update",
         firstName,
@@ -108,11 +101,15 @@ function callMountedClaim(
   );
 }
 
-function callMountedClaimWithSelection(token: string, claimDayDate: string, attendanceType: string): Promise<Response> {
+function callMountedClaimWithSelection(
+  fixture: ClaimFixture,
+  claimDayDate: string,
+  attendanceType: string,
+): Promise<Response> {
   return app.fetch(
-    new Request(`https://app.test/api/v1/registrations/access/${token}`, {
+    new Request(`https://app.test/api/v1/registrations/${fixture.registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...fixture.headers },
       body: JSON.stringify({
         action: "update",
         firstName: "After",
@@ -125,11 +122,11 @@ function callMountedClaimWithSelection(token: string, claimDayDate: string, atte
   );
 }
 
-function callMountedScalarAttendanceUpdate(token: string, attendanceType: string): Promise<Response> {
+function callMountedScalarAttendanceUpdate(fixture: ClaimFixture, attendanceType: string): Promise<Response> {
   return app.fetch(
-    new Request(`https://app.test/api/v1/registrations/access/${token}`, {
+    new Request(`https://app.test/api/v1/registrations/${fixture.registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...fixture.headers },
       body: JSON.stringify({ action: "update", attendanceType }),
     }),
     env,
@@ -170,7 +167,7 @@ describe("mounted registration day-waitlist claims", () => {
   it("rejects a scalar-only attendance change when day attendance is canonical", async () => {
     const fixture = await seedClaimFixture([fixtureDate("2026-12-01")], [fixtureDate("2026-12-01")]);
 
-    const response = await callMountedScalarAttendanceUpdate(fixture.token, "virtual");
+    const response = await callMountedScalarAttendanceUpdate(fixture, "virtual");
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
@@ -195,7 +192,7 @@ describe("mounted registration day-waitlist claims", () => {
     );
 
     await expectClaimConflict(
-      await callMountedClaim(fixture.token, [fixtureDate("2026-12-01")], "After", [
+      await callMountedClaim(fixture, [fixtureDate("2026-12-01")], "After", [
         { dayDate: fixtureDate("2026-12-02"), attendanceType: "virtual" },
       ]),
     );
@@ -225,7 +222,7 @@ describe("mounted registration day-waitlist claims", () => {
   it("rejects a missing offer without committing the surrounding update", async () => {
     const fixture = await seedClaimFixture([fixtureDate("2026-12-01")], []);
 
-    await expectClaimConflict(await callMountedClaim(fixture.token, [fixtureDate("2026-12-01")]));
+    await expectClaimConflict(await callMountedClaim(fixture, [fixtureDate("2026-12-01")]));
 
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "Before", outbox: 0, audits: 0 });
   });
@@ -233,7 +230,7 @@ describe("mounted registration day-waitlist claims", () => {
   it("rejects a claim whose date is not selected for in-person attendance", async () => {
     const fixture = await seedClaimFixture([fixtureDate("2026-12-01")], [fixtureDate("2026-12-01")]);
 
-    await expectClaimConflict(await callMountedClaimWithSelection(fixture.token, fixtureDate("2026-12-01"), "virtual"));
+    await expectClaimConflict(await callMountedClaimWithSelection(fixture, fixtureDate("2026-12-01"), "virtual"));
 
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "Before", outbox: 0, audits: 0 });
     await expect(
@@ -250,9 +247,7 @@ describe("mounted registration day-waitlist claims", () => {
       [fixtureDate("2026-12-02")],
     );
 
-    await expectClaimConflict(
-      await callMountedClaim(fixture.token, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]),
-    );
+    await expectClaimConflict(await callMountedClaim(fixture, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]));
 
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "Before", outbox: 0, audits: 0 });
     await expect(
@@ -277,7 +272,7 @@ describe("mounted registration day-waitlist claims", () => {
       [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")],
     );
 
-    const response = await callMountedClaim(fixture.token, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]);
+    const response = await callMountedClaim(fixture, [fixtureDate("2026-12-01"), fixtureDate("2026-12-02")]);
 
     expect(response.status).toBe(200);
     expect(await aggregateEffects(fixture.registrationId)).toEqual({ firstName: "After", outbox: 1, audits: 2 });

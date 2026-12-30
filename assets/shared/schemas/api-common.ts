@@ -230,7 +230,3 @@ export const userIdParamsSchema = z.object({
 export const emailTemplateKeyParamsSchema = z.object({
   key: z.string().trim().min(1).max(200),
 });
-
-export const registrationManageTokenParamsSchema = z.object({
-  token: z.string().trim().min(1).max(4096).describe("Attendee self-service registration manage token"),
-});

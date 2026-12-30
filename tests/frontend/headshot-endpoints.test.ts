@@ -7,10 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { headshotBodyEndpoint, headshotFormEndpoint } from "../../assets/ts/shared/headshot/endpoints";
 import { successResponseSchema } from "../../assets/shared/schemas/api-common";
 import { SPEAKER_MAILBOX_PROOF_HEADER } from "../../assets/shared/schemas/event-proposal-proof";
-import {
-  headshotUrlResponseSchema,
-  registrationHeadshotUploadResponseSchema,
-} from "../../assets/shared/schemas/registration";
+import { headshotUrlResponseSchema } from "../../assets/shared/schemas/registration";
 
 interface Captured {
   url: string;
@@ -63,8 +60,8 @@ describe("headshot endpoints", () => {
   it("sends the image as a form's file field with the fields the route records beside it", async () => {
     const requests = capture({ success: true, headshotUrl: "https://example.test/headshot.jpg" });
     const endpoint = headshotFormEndpoint(
-      "/api/v1/registrations/access/token/headshot",
-      registrationHeadshotUploadResponseSchema,
+      "/api/v1/proposals/speakers/access/token/headshot",
+      headshotUrlResponseSchema,
       { consent: "true" },
     );
 
@@ -79,9 +76,9 @@ describe("headshot endpoints", () => {
   it("removes through the same resource", async () => {
     const requests = capture({ success: true });
 
-    await headshotFormEndpoint("/api/v1/registrations/access/token/headshot", successResponseSchema).remove();
+    await headshotFormEndpoint("/api/v1/proposals/speakers/access/token/headshot", successResponseSchema).remove();
 
-    expect(requests[0]).toMatchObject({ url: "/api/v1/registrations/access/token/headshot", method: "DELETE" });
+    expect(requests[0]).toMatchObject({ url: "/api/v1/proposals/speakers/access/token/headshot", method: "DELETE" });
   });
 
   it("presents the given headers with both the upload and the removal", async () => {

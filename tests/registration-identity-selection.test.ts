@@ -12,11 +12,11 @@ import {
   registrationSubmissionResponseSchema,
 } from "../assets/shared/schemas/registration";
 import { callApi } from "./helpers/app";
-import { createAdminSession, createMemberSession } from "./helpers/auth";
+import { createAdminSession, createMemberSession, registrationOwnerHeaders } from "./helpers/auth";
 import { queryAll, seedEventAndAdmin, createTestRateLimiter } from "./helpers/context";
 import { addRepresentative, insertOrganization, insertUser, seedOrganizationAggregate } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
-import { issueDatabaseCapability } from "../functions/_lib/services/capability-links";
+
 import { getRegistrationById, createRegistration } from "../functions/_lib/services/registrations";
 import { getEventBySlug } from "../functions/_lib/services/events";
 import { buildRegistrationCsv } from "../functions/_lib/services/registrations/export";
@@ -36,8 +36,6 @@ import { buildCreateIndividualMemberStatements } from "../functions/_lib/service
 import { findEligibleMemberById } from "../functions/_lib/auth/identity-capacities";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import type { DatabaseLike, Env } from "../functions/_lib/types";
-import { signAdminManageJwt } from "../functions/_lib/utils/jwt";
-import { sha256Hex } from "../functions/_lib/utils/crypto";
 import { outboxIdForOperation, prepareQueueEmailStatement } from "../functions/_lib/email/outbox-queue";
 import { emailPlainText, resolveEmailTemplateData } from "../functions/_lib/email/plain-text";
 import { registrationIdentityChangeSchema } from "../assets/shared/schemas/registration-identity";
@@ -133,31 +131,24 @@ describe("registration representation changes", () => {
     expect(response.status, await response.clone().text()).toBe(200);
     expect((await getRegistrationById(env.DB, f.registrationId)).registration_identity_id).toBe(f.personalId);
   });
-  it.each(["participant", "manage link"])(
-    "does not record identity effects for an unchanged selection through %s",
-    async (access) => {
-      const f = await setupChange();
-      const path = access === "participant" ? f.path : await managePath(f.registrationId);
-      const [{ id: adminId }] = await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL);
-      await seedWorkflowEmailTemplates(env.DB, adminId);
-      const badgeJobs = () => queryAll(env.DB, "SELECT id, revision FROM event_promotion_renders ORDER BY id");
-      const before = await badgeJobs();
-      const response = await change(f, f.identityId, f.token, f.identityId, path);
-      expect(response.status, await response.clone().text()).toBe(200);
-      expect((await getRegistrationById(env.DB, f.registrationId)).registration_identity_id).toBe(f.identityId);
-      expect(
-        await queryAll(
-          env.DB,
-          "SELECT id FROM audit_log WHERE entity_id=? AND action='registration_identity_changed'",
-          [f.registrationId],
-        ),
-      ).toEqual([]);
-      expect(await badgeJobs()).toEqual(before);
-      expect(await queryAll(env.DB, "SELECT id FROM email_outbox WHERE template_key='registration_updated'")).toEqual(
-        [],
-      );
-    },
-  );
+  it.each(["participant"])("does not record identity effects for an unchanged selection through %s", async (access) => {
+    const f = await setupChange();
+    const path = access === "participant" ? f.path : await managePath(f.registrationId);
+    const [{ id: adminId }] = await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL);
+    await seedWorkflowEmailTemplates(env.DB, adminId);
+    const badgeJobs = () => queryAll(env.DB, "SELECT id, revision FROM event_promotion_renders ORDER BY id");
+    const before = await badgeJobs();
+    const response = await change(f, f.identityId, f.token, f.identityId, path);
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect((await getRegistrationById(env.DB, f.registrationId)).registration_identity_id).toBe(f.identityId);
+    expect(
+      await queryAll(env.DB, "SELECT id FROM audit_log WHERE entity_id=? AND action='registration_identity_changed'", [
+        f.registrationId,
+      ]),
+    ).toEqual([]);
+    expect(await badgeJobs()).toEqual(before);
+    expect(await queryAll(env.DB, "SELECT id FROM email_outbox WHERE template_key='registration_updated'")).toEqual([]);
+  });
   it("rejects another user's identity and a stale selection without recording effects", async () => {
     const f = await setupChange();
     const otherId = await insertUser(env.DB, "other-representation@example.test");
@@ -183,7 +174,7 @@ describe("registration representation changes", () => {
     await env.DB.prepare("DROP TRIGGER IF EXISTS refuse_registration_update_email").run();
   });
 
-  it("commits details, representation, artwork, audit, and the selected recipient through a manage link", async () => {
+  it("commits details, representation, artwork, audit, and the selected recipient through the owner session", async () => {
     const f = await setupChange();
     const [{ id: adminId }] = await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL);
     await seedWorkflowEmailTemplates(env.DB, adminId);
@@ -198,20 +189,7 @@ describe("registration representation changes", () => {
       ),
       env.DB.prepare("UPDATE identities SET email_id=? WHERE id=?").bind(emailId, f.personalId),
     ]);
-    const capability = await issueDatabaseCapability({
-      db: env.DB,
-      signingSecret: registrationEnvironment.INTERNAL_SIGNING_SECRET!,
-      purpose: "registration_manage",
-      resourceId: f.registrationId,
-    });
-    const response = await change(
-      f,
-      f.personalId,
-      f.token,
-      f.identityId,
-      `/api/v1/registrations/access/${encodeURIComponent(capability)}`,
-      { firstName: "Updated" },
-    );
+    const response = await change(f, f.personalId, f.token, f.identityId, f.path, { firstName: "Updated" });
     expect(response.status, await response.clone().text()).toBe(200);
     const read = await readAttribution(f.registrationId);
     expect(read.user).toMatchObject({ first_name: "Updated", email: "selected@example.test" });
@@ -303,25 +281,6 @@ describe("registration representation changes", () => {
     ]);
   });
 
-  it("hides representation changes for delegated manage JWTs and refuses them before session verification", async () => {
-    const f = await setupChange();
-    const fingerprint = await sha256Hex("");
-    const token = await signAdminManageJwt(env.INTERNAL_SIGNING_SECRET!, {
-      sub: f.registrationId,
-      actor: "api-key",
-      event: "pqc-2026",
-      iphash: fingerprint,
-      uahash: fingerprint,
-      ttlSeconds: 3600,
-    });
-    const path = `/api/v1/registrations/access/${encodeURIComponent(token)}`;
-    const read = await callApi(registrationEnvironment, path, { headers: { authorization: `Bearer ${f.token}` } });
-    expect(registrationManageReadResponseSchema.parse(await read.json()).canChangeIdentity).toBe(false);
-    const response = await change(f, f.personalId, null, f.identityId, path);
-    expect(response.status, await response.clone().text()).toBe(403);
-    expect((await getRegistrationById(env.DB, f.registrationId)).registration_identity_id).toBe(f.identityId);
-  });
-
   it("requests sign-in when the session is revoked at the write boundary and rolls back details", async () => {
     const f = await setupChange();
     const before = await getRegistrationById(env.DB, f.registrationId);
@@ -373,25 +332,9 @@ describe("registration representation changes", () => {
     expect(await queryAll(env.DB, "SELECT id,updated_at FROM event_promotion_renders ORDER BY id")).toEqual(jobs);
   });
 
-  it("refuses a representation change without an owner session even through a manage capability", async () => {
+  it("refuses a representation change without an owner session without accepting a historical capability", async () => {
     const f = await setupChange();
-    const capability = await issueDatabaseCapability({
-      db: env.DB,
-      signingSecret: registrationEnvironment.INTERNAL_SIGNING_SECRET!,
-      purpose: "registration_manage",
-      resourceId: f.registrationId,
-    });
-    expect(
-      (
-        await change(
-          f,
-          f.personalId,
-          null,
-          f.identityId,
-          `/api/v1/registrations/access/${encodeURIComponent(capability)}`,
-        )
-      ).status,
-    ).toBe(401);
+    expect((await change(f, f.personalId, null, f.identityId, f.path)).status).toBe(401);
     expect((await getRegistrationById(env.DB, f.registrationId)).registration_identity_id).toBe(f.identityId);
   });
 
@@ -403,20 +346,13 @@ describe("registration representation changes", () => {
     expect(ownerRead.status).toBe(200);
     expect(registrationManageReadResponseSchema.parse(await ownerRead.json()).canChangeIdentity).toBe(true);
     const anonymousRead = await callApi(registrationEnvironment, path);
-    const anonymous = registrationManageReadResponseSchema.parse(await anonymousRead.json());
-    expect(anonymous.canChangeIdentity).toBe(false);
-    expect(anonymous.user).not.toHaveProperty("id");
+    expect(anonymousRead.status).toBe(401);
     const otherId = await insertUser(env.DB, "nonowner-viewer@example.test");
     const otherSession = await createMemberSession(env.DB, otherId, crypto.randomUUID());
     const otherRead = await callApi(registrationEnvironment, path, {
       headers: { authorization: `Bearer ${otherSession}` },
     });
-    expect(registrationManageReadResponseSchema.parse(await otherRead.json()).canChangeIdentity).toBe(false);
-    const ownedRead = await callApi(registrationEnvironment, f.path, {
-      headers: { authorization: `Bearer ${f.token}` },
-    });
-    expect(registrationManageReadResponseSchema.parse(await ownedRead.json()).canChangeIdentity).toBe(true);
-    expect((await change(f)).status).toBe(200);
+    expect(otherRead.status).toBe(404);
   });
 
   it("rolls back when the chosen identity ends after preflight but before the write batch", async () => {
@@ -542,17 +478,13 @@ async function participationCounts(userId: string) {
 }
 
 async function managePath(registrationId: string) {
-  const token = await issueDatabaseCapability({
-    db: env.DB,
-    signingSecret: env.INTERNAL_SIGNING_SECRET!,
-    purpose: "registration_manage",
-    resourceId: registrationId,
-  });
-  return `/api/v1/registrations/access/${encodeURIComponent(token)}`;
+  return `/api/v1/registrations/${registrationId}`;
 }
 
 async function readAttribution(registrationId: string) {
-  const response = await callApi(env, await managePath(registrationId));
+  const response = await callApi(env, await managePath(registrationId), {
+    headers: await registrationOwnerHeaders(env.DB, registrationId),
+  });
   expect(response.status, await response.clone().text()).toBe(200);
   return registrationManageReadResponseSchema.parse(await response.json());
 }
@@ -663,7 +595,9 @@ describe("explicit event identity selection", () => {
     // The identity is the record: editing it changes every registration made as it.
     await env.DB.prepare("UPDATE identities SET job_title = ? WHERE id = ?").bind("Later role", f.identityId).run();
     const path = await managePath(result.registrationId);
-    const managed = registrationManageReadResponseSchema.parse(await (await callApi(env, path)).json());
+    const managed = registrationManageReadResponseSchema.parse(
+      await (await callApi(env, path, { headers: { authorization: `Bearer ${f.token}` } })).json(),
+    );
     expect(managed.identityId).toBe(f.identityId);
     expect(managed.user).toMatchObject({ organization_name: "Selected organization", job_title: "Later role" });
     const exported = await buildRegistrationCsv(
@@ -908,7 +842,11 @@ describe("explicit event identity selection", () => {
       registration_group_id: null,
     });
     const managed = registrationManageReadResponseSchema.parse(
-      await (await callApi(env, await managePath(result.registrationId))).json(),
+      await (
+        await callApi(env, await managePath(result.registrationId), {
+          headers: await registrationOwnerHeaders(env.DB, result.registrationId),
+        })
+      ).json(),
     );
     expect(managed.user).toMatchObject({ organization_name: "Selected organization", job_title: "Selected role" });
     expect(await affiliationAuthorityCounts(f.userId, f.organizationId)).toEqual(authorityBefore);

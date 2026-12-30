@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "preact/test-utils";
 import { render } from "preact";
-import { renderToString } from "preact-render-to-string";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   registrationManageSchema,
@@ -9,8 +8,7 @@ import {
   registrationSponsorSharingSchema,
   type RegistrationSponsorSharing,
 } from "../../assets/shared/schemas/registration";
-import { mountSponsorContactSharing } from "../../assets/ts/components/SponsorContactSharing";
-import { EventRegistrationManagement } from "../../assets/ts/site/EventRegistrationManagement";
+import { SponsorContactSharing } from "../../assets/ts/components/SponsorContactSharing";
 import { formatDateTime } from "../../assets/ts/shared/ui";
 import { confirmAction } from "../../assets/ts/components/ConfirmDialog";
 
@@ -19,14 +17,17 @@ vi.mock("../../assets/ts/components/ConfirmDialog", () => ({
   ConfirmDialogHost: () => null,
 }));
 
-const endpoint = "/api/v1/registrations/access/synthetic-sharing-token";
+const endpoint = "/api/v1/registrations/00000000-0000-4000-8000-000000000001";
 const withdrawnAt = "2026-10-05T10:00:00.000Z";
 
 async function mount(sharing: RegistrationSponsorSharing): Promise<HTMLElement> {
-  document.body.innerHTML = renderToString(<EventRegistrationManagement />);
-  const root = document.querySelector<HTMLElement>("[data-event-registration-manage]")!;
+  document.body.innerHTML = "<main><div data-sponsor-contact-sharing></div></main>";
+  const root = document.querySelector<HTMLElement>("main")!;
   await act(() => {
-    mountSponsorContactSharing(root, endpoint, registrationSponsorSharingSchema.parse(sharing));
+    render(
+      <SponsorContactSharing endpoint={endpoint} initial={registrationSponsorSharingSchema.parse(sharing)} />,
+      root.querySelector("[data-sponsor-contact-sharing]")!,
+    );
   });
   return root.querySelector<HTMLElement>("[data-sponsor-contact-sharing]")!;
 }
@@ -84,7 +85,7 @@ describe("attendee sponsor contact sharing", () => {
     },
   );
 
-  it("withdraws through the own registration capability and changes status only after its receipt", async () => {
+  it("withdraws through the owned registration endpoint and changes status only after its receipt", async () => {
     let resolve!: (response: Response) => void;
     const fetch = vi.fn(
       (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -100,7 +101,6 @@ describe("attendee sponsor contact sharing", () => {
     // rather than inside the details form that waits for "Edit details".
     expect(host.querySelector("form")).toBeNull();
     expect(host.closest("form")).toBeNull();
-    expect(host.closest("[data-manage-form]")).not.toBeNull();
     expect(host.textContent).toContain("already downloaded cannot be recalled");
     expect(button.classList.contains("pk-btn--danger-quiet")).toBe(true);
     await act(async () => {

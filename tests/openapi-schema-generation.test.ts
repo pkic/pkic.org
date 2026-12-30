@@ -63,8 +63,9 @@ describe("OpenAPI schema generation", () => {
     expect(spec.paths["/api/v1/events/{eventSlug}/registrations/confirm-email"].post).toBeDefined();
     expect(spec.paths["/api/v1/events/{eventSlug}/registrations/confirm-info"].get).toBeDefined();
     expect(spec.paths["/api/v1/events/{eventSlug}/registrations/resend-confirmation"].post).toBeDefined();
-    expect(spec.paths["/api/v1/registrations/access/{token}"].get).toBeDefined();
-    expect(spec.paths["/api/v1/registrations/access/{token}"].patch).toBeDefined();
+    expect(spec.paths["/api/v1/registrations/{registrationId}"].get).toBeDefined();
+    expect(spec.paths["/api/v1/registrations/access/{token}"]).toBeUndefined();
+    expect(spec.paths["/api/v1/registrations/{registrationId}"].patch).toBeDefined();
     expect(spec.paths["/api/v1/registrations/manage/{token}"]).toBeUndefined();
     expect(spec.paths["/api/v1/proposals/access/{token}"].get).toBeDefined();
     expect(spec.paths["/api/v1/proposals/access/{token}"].patch).toBeDefined();
@@ -367,7 +368,6 @@ describe("OpenAPI schema generation", () => {
     expect(
       spec.paths["/api/v1/admin/events/{eventSlug}/registrations/{registrationId}/day-attendance"],
     ).toBeUndefined();
-    expect(spec.paths["/api/v1/events/{eventSlug}/registrations/{registrationId}/access"].post).toBeDefined();
     expect(spec.paths["/api/v1/events/{eventSlug}/registrations/{registrationId}/admissions"].post).toBeDefined();
     expect(spec.paths["/api/v1/events/{eventSlug}/registrations/{registrationId}/audit"].get).toBeDefined();
     expect(spec.paths["/api/v1/events/{eventSlug}/registrations/{registrationId}/notifications"].post).toBeDefined();

@@ -1,7 +1,6 @@
 import { fromHono } from "chanfana";
 import { Hono } from "hono";
 import type { RequestDbContext } from "../../../../../../_lib/db/context";
-import { EventRegistrationAccessCreate } from "./access";
 import { EventRegistrationAdmissionsCreate } from "./admissions";
 import { EventRegistrationAuditGet } from "./audit";
 import { EventRegistrationBadgeCreate, EventRegistrationBadgeGet, EventRegistrationBadgePatch } from "./badge";
@@ -17,7 +16,6 @@ openapi.get("/", EventRegistrationDetailGet);
 openapi.get("/calendar.ics", PersonalEventCalendarGet);
 openapi.get("/sessions", EventRegistrationSessionsGet);
 openapi.patch("/", EventRegistrationPatch);
-openapi.post("/access", EventRegistrationAccessCreate);
 openapi.post("/admissions", EventRegistrationAdmissionsCreate);
 openapi.get("/audit", EventRegistrationAuditGet);
 openapi.get("/badge", EventRegistrationBadgeGet);

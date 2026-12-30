@@ -1,18 +1,26 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act } from "preact/test-utils";
-import { renderToString } from "preact-render-to-string";
-import { EventRegistrationManagement } from "../../assets/ts/site/EventRegistrationManagement";
+import { render } from "preact";
+import { ParticipantRegistration } from "../../assets/ts/components/events/ParticipantRegistration";
+import { REGISTRATION_ID, EVENT } from "./helpers/participant-registration-fixtures";
 import { FORMS, readResponse } from "./helpers/participant-registration-fixtures";
 
 const editor = vi.hoisted(() => ({ refresh: null as null | (() => Promise<void>) }));
 vi.mock("../../assets/ts/components/events/RegistrationFlow", () => ({
-  RegistrationFlow: ({ onProfileUpdated }: { onProfileUpdated: () => Promise<void> }) => {
+  RegistrationFlow: ({
+    onProfileUpdated,
+    data,
+  }: {
+    onProfileUpdated: () => Promise<void>;
+    data: ReturnType<typeof readResponse>;
+  }) => {
     editor.refresh = onProfileUpdated;
-    return null;
+    return <p>{data.user.job_title}</p>;
   },
 }));
 
 afterEach(() => {
+  render(null, document.body);
   document.body.innerHTML = "";
   window.history.replaceState({}, "", "/");
   window.dispatchEvent(new PopStateEvent("popstate"));
@@ -22,9 +30,12 @@ afterEach(() => {
 
 it("keeps the latest saved profile in the manage summary when refreshes finish out of order", async () => {
   vi.resetModules();
-  window.history.replaceState({}, "", "/events/2026/pqc-2026/manage/?token=manage-token&editRegistration=1");
-  document.body.innerHTML = renderToString(<EventRegistrationManagement />);
-  document.querySelector<HTMLElement>("[data-event-registration-manage]")!.dataset.eventSlug = "pqc-2026";
+  window.history.replaceState(
+    {},
+    "",
+    "/portal/#/events/pqc-2026/registrations/00000000-0000-4000-8000-000000000001?editRegistration=1",
+  );
+
   const pending: Array<(response: Response) => void> = [];
   let initialRead = true;
   vi.stubGlobal(
@@ -39,7 +50,10 @@ it("keeps the latest saved profile in the manage summary when refreshes finish o
     }),
   );
   await act(async () => {
-    await import("../../assets/ts/event-flows/registration-manage-page");
+    render(
+      <ParticipantRegistration registrationId={REGISTRATION_ID} eventId={EVENT.id} slug={EVENT.slug} />,
+      document.body,
+    );
   });
   await vi.waitFor(() => expect(editor.refresh).toBeTypeOf("function"));
 
@@ -51,7 +65,7 @@ it("keeps the latest saved profile in the manage summary when refreshes finish o
     data.user.job_title = title;
     return Response.json(data);
   };
-  const summary = document.querySelector<HTMLElement>("[data-manage-summary]")!;
+  const summary = document.body;
   await act(async () => {
     pending[1]!(response("Latest saved title"));
     await latest;
@@ -68,8 +82,7 @@ it("keeps the latest saved profile in the manage summary when refreshes finish o
 it("shows a payment under review without a confirmed place or another payment action", async () => {
   vi.resetModules();
   window.history.replaceState({}, "", "/events/2026/pqc-2026/manage/?token=manage-token");
-  document.body.innerHTML = renderToString(<EventRegistrationManagement />);
-  document.querySelector<HTMLElement>("[data-event-registration-manage]")!.dataset.eventSlug = "pqc-2026";
+
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) =>
@@ -93,13 +106,12 @@ it("shows a payment under review without a confirmed place or another payment ac
     ),
   );
   await act(async () => {
-    await import("../../assets/ts/event-flows/registration-manage-page");
+    render(
+      <ParticipantRegistration registrationId={REGISTRATION_ID} eventId={EVENT.id} slug={EVENT.slug} />,
+      document.body,
+    );
   });
-  await vi.waitFor(() =>
-    expect(document.querySelector("[data-manage-greeting]")?.textContent).toContain("Payment under review"),
-  );
-  const banner = document.querySelector<HTMLElement>("[data-manage-status-banner]")!;
-  expect(banner.textContent).toContain("Payment under review");
-  expect(banner.textContent).not.toContain("Confirmed");
-  expect(document.querySelector("[data-manage-pay-link]")).toBeNull();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("payment is under review"));
+  expect(document.body.textContent).not.toContain("Your registration is active and confirmed");
+  expect([...document.querySelectorAll("a")].some((link) => link.textContent?.includes("Pay now"))).toBe(false);
 });

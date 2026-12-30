@@ -12,7 +12,6 @@ const PRIMARY_READ_PATH_PREFIXES = [
   "/api/v1/invites/",
   "/api/v1/proposals/access/",
   "/api/v1/proposals/speakers/access/",
-  "/api/v1/registrations/access/",
   // Meeting entry also accepts remembered-browser and personal-link credentials.
   "/api/v1/meetings/occurrences/",
   "/r/",

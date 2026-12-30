@@ -89,10 +89,8 @@ export async function registerSignedIn(
   expect(submitted.status(), await submitted.text()).toBe(200);
   const result = registrationSubmissionResponseSchema.parse(await submitted.json());
   const confirmed = await waitForCapturedEmail(body.email, "registration is confirmed", { since });
-  const manageUrl = extractEmailUrl(confirmed, "/register/manage/");
-  const manageToken = new URL(manageUrl).searchParams.get("token");
-  if (!manageToken) throw new Error("The confirmation email must carry the registration management link");
-  return { result, identityId, manageUrl, manageToken };
+  const manageUrl = extractEmailUrl(confirmed, `/registrations/${result.registrationId}`);
+  return { result, identityId, manageUrl, registrationId: result.registrationId };
 }
 
 async function saveNames(page: Page, options: RegistrantOptions) {

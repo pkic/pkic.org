@@ -1,3 +1,4 @@
+import { eventRegistrationDetailResponseSchema } from "../../assets/shared/schemas/event-registration-detail";
 import { createGenericBadgeTemplate } from "../../assets/shared/badge-generic-template";
 import { compileBadgeTemplate } from "../../assets/shared/badge-template-render";
 import { scannerOfflineContextSchema } from "../../assets/shared/schemas/event-scanner-offline-context";
@@ -27,7 +28,7 @@ import {
 } from "../../assets/shared/schemas/event-attendance-reporting";
 import { agendaSnapshotSchema } from "../../assets/shared/schemas/event-agenda";
 import { eventManagementDetailResponseSchema } from "../../assets/shared/schemas/event-management";
-import { registrationManageReadResponseSchema } from "../../assets/shared/schemas/registration";
+
 import { prepareScannerTermination } from "./helpers/scanner-browser-termination";
 import {
   scannerStorage,
@@ -574,7 +575,7 @@ test("the protected printed short code works through manual offline capture and 
       agendaBefore,
     );
     expect(
-      registrationManageReadResponseSchema.parse(await (await page.request.get(fixture.managePath)).json()),
+      eventRegistrationDetailResponseSchema.parse(await (await page.request.get(fixture.managePath)).json()),
     ).toEqual(fixture.registrationBefore);
     expect(await metadata(page, endpoint, credential)).toEqual(before);
     const refreshing = page.waitForResponse((response) => {

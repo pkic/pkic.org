@@ -525,7 +525,6 @@ test("a portal manager creates and edits a group-owned standalone event", async 
   const publicShells = [
     ["register/", "data-event-registration", false],
     ["register/confirm/", "data-event-registration-confirm", true],
-    ["register/manage/", "data-event-registration-manage", true],
     ["propose/", "data-event-proposal", false],
     ["propose/manage/", "data-event-proposal-manage", true],
     ["propose/speaker/", "data-event-speaker-manage", true],

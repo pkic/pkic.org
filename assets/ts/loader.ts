@@ -32,7 +32,6 @@ const modules: Record<string, () => Promise<unknown>> = {
   "invite-decline": () => import("./invite-decline"),
   "event-flows/registration-page": () => import("./event-flows/registration-page"),
   "event-flows/registration-confirm-page": () => import("./event-flows/registration-confirm-page"),
-  "event-flows/registration-manage-page": () => import("./event-flows/registration-manage-page"),
   "event-flows/proposal-page": () => import("./event-flows/proposal-page"),
   "event-flows/proposal-manage-page": () => import("./event-flows/proposal-manage-page"),
   "event-flows/speaker-manage-page": () => import("./event-flows/speaker-manage-page"),

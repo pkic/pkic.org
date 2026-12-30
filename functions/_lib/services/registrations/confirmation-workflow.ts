@@ -79,10 +79,7 @@ function confirmationResult(
     stage: prepared.stage,
     registration: prepared.registration,
     manageToken: prepared.manageToken,
-    // The email outbox stores queued capability placeholders, while this
-    // synchronous response must expose the already signed manage token.
     manageUrl: registrationManagePageUrl(payload.appBaseUrl, payload.event, {
-      token: prepared.manageToken,
       registrationId: prepared.registration.id,
     }),
     shareUrl,
