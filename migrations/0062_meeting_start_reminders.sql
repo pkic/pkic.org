@@ -16,11 +16,10 @@ CREATE INDEX idx_meeting_occurrence_reminders_outbox ON meeting_occurrence_remin
 CREATE INDEX idx_meeting_occurrence_reminders_user ON meeting_occurrence_reminders(user_id,outbox_id) WHERE user_id IS NOT NULL;
 
 -- Address-based erasure must not scan every guest or historical calendar reply.
+CREATE INDEX idx_meeting_reminder_guest ON meeting_occurrence_reminders(guest_id) WHERE guest_id IS NOT NULL;
 CREATE INDEX idx_meeting_reminder_recipient_address ON meeting_occurrence_reminders(lower(recipient_email));
-CREATE INDEX idx_meeting_guest_user ON event_occurrence_guests(user_id);
-CREATE INDEX idx_meeting_guest_address ON event_occurrence_guests(normalized_email);
-CREATE INDEX idx_meeting_occurrence_rsvp_user ON event_occurrence_rsvps(user_id);
-CREATE INDEX idx_meeting_occurrence_rsvp_address ON event_occurrence_rsvps(lower(attendee_email));
+CREATE INDEX idx_meeting_guest_account_address ON event_occurrence_guests(user_id,normalized_email);
+CREATE INDEX idx_meeting_occurrence_rsvp_account_address ON event_occurrence_rsvps(user_id,lower(attendee_email));
 CREATE INDEX idx_meeting_series_rsvp_address ON event_series_rsvps(lower(attendee_email));
 
 -- Keep the canonical invitation policy; consistent TEXT affinity lets SQLite push

@@ -1,5 +1,6 @@
 import {
-  meetingReminderErasedAddressesSql,
+  meetingOccurrenceRsvpOwnedSql,
+  meetingSeriesRsvpOwnedSql,
   meetingReminderPersonalOwnedSql,
   meetingReminderReceiptOwnedSql,
   meetingReminderSendingOwnedSql,
@@ -168,7 +169,7 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
       {
         column: "user_id",
         foreignKey: false,
-        match: (a) => `(${a}.user_id=?1 OR lower(${a}.attendee_email) IN (${meetingReminderErasedAddressesSql("?1")}))`,
+        match: (a) => meetingOccurrenceRsvpOwnedSql(a, "?1"),
       },
     ],
   },
@@ -179,7 +180,7 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
       {
         column: "attendee_email",
         foreignKey: false,
-        match: (a) => `lower(${a}.attendee_email) IN (${meetingReminderErasedAddressesSql("?1")})`,
+        match: (a) => meetingSeriesRsvpOwnedSql(a, "?1"),
       },
     ],
   }),
