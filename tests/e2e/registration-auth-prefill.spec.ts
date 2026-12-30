@@ -1,5 +1,5 @@
 import { registerInBrowser } from "./helpers/registration";
-import { clientIpForIdentity, openEmailSignIn } from "./helpers/portal-auth";
+import { clientIpForIdentity, declinePasskeyOffer, openEmailSignIn } from "./helpers/portal-auth";
 import { capturedEmailCount, extractEmailUrl, waitForCapturedEmail } from "./helpers/sendgrid";
 import { USER_SESSION_COOKIE_NAME } from "../../functions/_lib/auth/session-cookies";
 import { registrationManageSchema } from "../../assets/shared/schemas/registration";
@@ -90,16 +90,22 @@ test("a nonmember registers, signs in from the registration email and changes th
   await page.getByRole("button", { name: "Send sign-in link", exact: true }).click();
   const signIn = await waitForCapturedEmail(email, "sign-in link", { since: signInSince });
   const fresh = await page.context().newPage();
+  await fresh.setExtraHTTPHeaders({ "cf-connecting-ip": clientIpForIdentity(email) });
   await fresh.goto(extractEmailUrl(signIn, "/portal/"));
-  const passkey = fresh.getByRole("region", { name: "You're signed in", exact: true });
-  await expect(passkey).toBeVisible();
-  await passkey.getByRole("button", { name: "Continue without a passkey", exact: true }).click();
+  await declinePasskeyOffer(fresh);
   await expect(fresh).toHaveURL(manageUrl);
   await expect(fresh.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
   await fresh.setViewportSize({ width: 1280, height: 900 });
   await fresh.screenshot({ path: info.outputPath("portal-registration-desktop.png"), fullPage: true });
   await fresh.setViewportSize({ width: 375, height: 812 });
   await fresh.screenshot({ path: info.outputPath("portal-registration-phone.png"), fullPage: true });
+  expect(await fresh.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const report = fresh.getByRole("button", { name: "I did not request this registration…", exact: true });
+  await report.focus();
+  await fresh.keyboard.press("Enter");
+  await expect(fresh.getByRole("alertdialog", { name: "Report an unauthorized registration?" })).toBeVisible();
+  await fresh.keyboard.press("Escape");
+  await expect(report).toBeFocused();
   await fresh.getByRole("button", { name: "Edit details", exact: true }).click();
   await fresh.getByLabel("Country", { exact: true }).selectOption("CA");
   const saved = fresh.waitForResponse(
