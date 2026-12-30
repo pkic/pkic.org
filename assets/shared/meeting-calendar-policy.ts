@@ -33,3 +33,8 @@ export function meetingCalendarThrough(startsAt: string, timezone: string, now: 
 
 export const MEETING_CALENDAR_HELP =
   "Occurrences are generated automatically through year-end. Starting October 1, the calendar extends through the following year. With automatic invitations enabled, group members receive one recurring invitation and calendar updates when meetings change.";
+
+/** A date's schedule revision and its recipient's resend revision advance one iTIP sequence. */
+export function meetingDateCalendarSequence(scheduleSequence: number, invitationVersion: number): number {
+  return scheduleSequence + invitationVersion;
+}

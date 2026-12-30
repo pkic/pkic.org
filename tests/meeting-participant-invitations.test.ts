@@ -1,5 +1,5 @@
-import { grantAdministrator } from "./helpers/administrator";
 import { configureMeetingOccurrence } from "./helpers/meeting-occurrence";
+import { createMeetingInvitationFixture } from "./helpers/meeting-invitations";
 /**
  * Sending every participant of a meeting their own link to it (#6).
  *
@@ -15,8 +15,8 @@ import { configureMeetingOccurrence } from "./helpers/meeting-occurrence";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  cancelGroupEventSeries,
   createGroupEventSeries,
+  cancelGroupEventSeries,
   listOccurrenceInvitations,
   sendMeetingParticipantInvitations as sendMeetingParticipantInvitationsService,
   updateSeriesOccurrence,
@@ -106,41 +106,7 @@ describe("meeting participant invitations", () => {
 
   beforeEach(async () => {
     await resetDb();
-    const adminId = await insertUser(env.DB, `meeting-round-admin-${crypto.randomUUID()}@example.test`);
-    const grants = await grantAdministrator(env.DB, adminId);
-    admin = { identityType: "user", id: adminId, email: "meeting-round-admin@example.test", grants };
-
-    const startsAt = new Date(Date.now() + 3_600_000).toISOString();
-    const series = await createGroupEventSeries(env.DB, admin, GROUP_ID, {
-      eventName: "Quarterly working session",
-      eventSlug: `participant-links-${crypto.randomUUID()}`,
-      profileKey: "meeting",
-      policy: {
-        registrationPolicy: "no_registration",
-        memberEligibility: "owner_group",
-        guestPolicy: "occurrence_invitation",
-      },
-      startsAt,
-      recurrenceRule: "FREQ=WEEKLY;COUNT=2",
-      timezone: "Europe/Amsterdam",
-      durationMinutes: 60,
-      location: "Online",
-      providerType: "external_url",
-    });
-    seriesId = series.id;
-    const occurrence = await configureMeetingOccurrence(
-      env.DB,
-      admin,
-      GROUP_ID,
-      series.id,
-      {
-        startsAt,
-        endsAt: new Date(Date.parse(startsAt) + 3_600_000).toISOString(),
-        providerJoinUrl: "https://meet.example.test/quarterly-room",
-      },
-      ENCRYPTION_SECRET,
-    );
-    occurrenceId = occurrence.id;
+    ({ admin, seriesId, occurrenceId } = await createMeetingInvitationFixture());
   });
 
   it("queues a distinct personal meeting link per participant", async () => {
@@ -492,7 +458,7 @@ describe("meeting participant invitations", () => {
       // The same UID the series feed publishes, so a calendar holding the
       // feed's entry updates it rather than growing a duplicate.
       expect(ics).toContain(`UID:${occurrenceId}@pkic.org`);
-      expect(ics).toContain("SEQUENCE:0");
+      expect(ics).toContain("SEQUENCE:1");
       expect(ics).toContain(
         "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:calendar@example.test",
       );
@@ -586,7 +552,7 @@ describe("meeting participant invitations", () => {
       const ics = calendarOf(updates[0]).icsFiles[0].content;
       expect(ics).toContain("METHOD:REQUEST");
       expect(ics).toContain(`UID:${occurrenceId}@pkic.org`);
-      expect(ics).toContain("SEQUENCE:1");
+      expect(ics).toContain("SEQUENCE:2");
       expect(JSON.parse(updates[0].payload_json).timeChanged).toBe(true);
       await expectMeetingEmailClock(updates[0], "meeting-occurrence-updated", {
         startsAt: movedStart,
@@ -638,7 +604,7 @@ describe("meeting participant invitations", () => {
       expect(calendar.method).toBe("CANCEL");
       expect(calendar.icsFiles[0].content).toContain("METHOD:CANCEL");
       expect(calendar.icsFiles[0].content).toContain("STATUS:CANCELLED");
-      expect(calendar.icsFiles[0].content).toContain("SEQUENCE:1");
+      expect(calendar.icsFiles[0].content).toContain("SEQUENCE:2");
     });
 
     it("cancels the meeting: every upcoming occurrence, its invitations, and the series", async () => {

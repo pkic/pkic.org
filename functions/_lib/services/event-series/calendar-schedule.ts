@@ -17,6 +17,18 @@ export const CALENDAR_OCCURRENCE_WINDOW_SQL = `(occurrence.ends_at >= ?
   OR occurrence.location_override IS NOT NULL
   OR unixepoch(occurrence.ends_at) - unixepoch(occurrence.starts_at) != series.duration_minutes * 60)`;
 
+/** Whole-series personal calendars require a live series invitation for invitation-only meetings.
+ * Queries composing this evidence use the canonical `event` and `series` aliases.
+ */
+export function personalSeriesCalendarScope(userId: string) {
+  return {
+    sql: `(event.registration_mode!='invitation_only' OR EXISTS (
+      SELECT 1 FROM meeting_invitations invitation WHERE invitation.series_id=series.id
+      AND invitation.user_id=? AND invitation.occurrence_id IS NULL AND invitation.revoked_at IS NULL))`,
+    bindings: [userId],
+  };
+}
+
 export interface CalendarSchedule {
   id: string;
   eventId: string;

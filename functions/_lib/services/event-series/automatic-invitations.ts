@@ -1,12 +1,12 @@
+import { personNameSql } from "../people/person-name-sql";
 /** Durable, bounded delivery of one recurring calendar per participant. */
 import {
-  MEETING_CALENDAR_OCCURRENCE_LIMIT,
   MEETING_CALENDAR_RECIPIENT_PAGE,
   outboundMeetingLocation,
 } from "../../../../assets/shared/meeting-calendar-policy";
 import { prepareBulkQueueEmailChunkStatements, processPendingOutboxBackground } from "../../email/outbox";
 import { emailInstant, emailPlainText } from "../../email/plain-text";
-import { all, first } from "../../db/queries";
+import { all } from "../../db/queries";
 import { prepareAuthorizationGuard } from "../../db/authorization-guard";
 import { hasD1QueryCapacity, type D1QueryBudget } from "../../db/query-budget";
 import { resolveAppBaseUrl } from "../../config";
@@ -14,17 +14,11 @@ import { AppError } from "../../errors";
 import type { DatabaseLike, Env } from "../../types";
 import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
-import { CALENDAR_OCCURRENCE_WINDOW_SQL, renewMeetingCalendars } from "./calendar-schedule";
-import {
-  buildSeriesCalendarPayload,
-  prepareSeriesCalendarDefinition,
-  seriesCalendarUrl,
-  type SeriesCalendar,
-  type SeriesCalendarOccurrence,
-} from "./series-calendar";
+import { renewMeetingCalendars } from "./calendar-schedule";
+import { buildSeriesCalendarPayload, prepareSeriesCalendarDefinition, seriesCalendarUrl } from "./series-calendar";
 import { occurrenceOrganizerAddress, type OccurrenceNotificationOptions } from "./occurrence-notifications";
 import { memberMeetingLinkUrl, memberMeetingLinkUrls } from "./personal-entry-links";
-import { personNameSql } from "../people/person-name-sql";
+import { loadInvitationCalendar } from "./invitation-calendar";
 
 export const AUTOMATIC_INVITATION_TEMPLATE_KEY = "meeting-series-invitation";
 export interface AutomaticInvitationOptions extends Pick<OccurrenceNotificationOptions, "signingSecret" | "rsvpEmail"> {
@@ -32,19 +26,7 @@ export interface AutomaticInvitationOptions extends Pick<OccurrenceNotificationO
 }
 
 /** Identity-backed active group participation, deduplicated by delivery address. */
-const ELIGIBLE = `SELECT series.id AS series_id, MIN(participant.id) AS user_id,
-  lower(COALESCE(seat_email.email, participant.email)) AS recipient_email,
-  COALESCE(${personNameSql("participant")}, participant.email) AS recipient_name
- FROM event_series series JOIN events event ON event.id = series.event_id
- JOIN group_memberships membership ON membership.group_id = event.owner_group_id AND membership.left_at IS NULL
- JOIN users participant ON participant.id = membership.user_id AND participant.active = 1
- JOIN members member ON member.id = membership.member_id AND member.status = 'active'
- JOIN identities identity ON identity.id = membership.identity_id AND identity.started_at IS NOT NULL
-  AND identity.ended_at IS NULL AND identity.blocked_at IS NULL
- LEFT JOIN user_emails seat_email ON seat_email.id = identity.email_id AND seat_email.user_id = participant.id AND seat_email.verified_at IS NOT NULL
- WHERE series.active = 1 AND event.registration_mode = 'automatic'
- AND participant.pii_redacted_at IS NULL AND participant.merged_into_user_id IS NULL
- GROUP BY series.id, lower(COALESCE(seat_email.email, participant.email))`;
+const ELIGIBLE = "SELECT series_id,user_id,recipient_email,recipient_name FROM current_meeting_calendar_recipients";
 
 interface Recipient {
   series_id: string;
@@ -80,8 +62,8 @@ export async function runAutomaticMeetingInvitations(
      WHERE (delivery.series_id IS NOT NULL OR EXISTS (SELECT 1 FROM event_occurrences occurrence WHERE occurrence.series_id = series.id AND occurrence.status = 'scheduled' AND occurrence.ends_at > ?))
        AND (delivery.series_id IS NULL OR delivery.revision < series.calendar_revision OR delivery.cancelled = 1)
     UNION ALL
-    SELECT delivery.series_id, delivery.user_id, delivery.recipient_email, delivery.recipient_name, 1, delivery.sequence, delivery.sent_at
-      FROM event_series_calendar_deliveries delivery
+    SELECT delivery.series_id, delivery.user_id, delivery.recipient_email, COALESCE(${personNameSql("person")},delivery.recipient_email), 1, delivery.sequence, delivery.sent_at
+      FROM event_series_calendar_deliveries delivery LEFT JOIN users person ON person.id=delivery.user_id
      WHERE delivery.cancelled = 0 AND NOT EXISTS (SELECT 1 FROM eligible WHERE eligible.series_id = delivery.series_id AND eligible.recipient_email = delivery.recipient_email)
   ) SELECT series_id, user_id, recipient_email, recipient_name, cancelled, previous_sequence, previous_notice_at FROM owed
     WHERE (? IS NULL OR series_id = ?) ORDER BY series_id, recipient_email LIMIT ?`,
@@ -98,26 +80,7 @@ export async function runAutomaticMeetingInvitations(
   // One series per transaction, keeping the calendar snapshot and its revision indivisible.
   const seriesId = recipients[0].series_id;
   const page = recipients.filter((row) => row.series_id === seriesId);
-  const series = await first<SeriesCalendar>(
-    db,
-    `SELECT series.id, series.event_id, event.owner_group_id, owner.slug AS owner_group_slug,
-    event.name AS event_name, series.starts_at, series.recurrence_rule, series.duration_minutes, series.timezone, series.location, series.calendar_revision, series.calendar_through
-    FROM event_series series JOIN events event ON event.id = series.event_id
-    JOIN groups owner ON owner.id = event.owner_group_id WHERE series.id = ?`,
-    [seriesId],
-  );
-  if (!series) return { queued: 0 };
-  const occurrences = await all<SeriesCalendarOccurrence & { updated_at: string }>(
-    db,
-    `SELECT occurrence.id, occurrence.starts_at, occurrence.updated_at,
-    COALESCE(occurrence.recurrence_id, occurrence.starts_at) AS recurrence_id, occurrence.ends_at, occurrence.status,
-    COALESCE(occurrence.location_override, series.location) AS location
-    FROM event_occurrences occurrence JOIN event_series series ON series.id = occurrence.series_id
-    WHERE series.id = ? AND ${CALENDAR_OCCURRENCE_WINDOW_SQL} ORDER BY recurrence_id LIMIT ?`,
-    [seriesId, new Date(Date.parse(now) - 30 * 86400_000).toISOString(), MEETING_CALENDAR_OCCURRENCE_LIMIT + 1],
-  );
-  if (occurrences.length > MEETING_CALENDAR_OCCURRENCE_LIMIT)
-    throw new AppError(422, "MEETING_CALENDAR_TOO_LARGE", "The calendar exceeds the supported occurrence horizon");
+  const { series, occurrences } = await loadInvitationCalendar(db, seriesId, now);
   const organizerEmail = (await occurrenceOrganizerAddress(seriesId, options))!;
   const personalLinks = await memberMeetingLinkUrls(
     db,
@@ -129,6 +92,7 @@ export async function runAutomaticMeetingInvitations(
     appBaseUrl,
     options.signingSecret,
   );
+  const fingerprints = personalLinks.fingerprints;
   const joinUrlFor = (recipient: Recipient) =>
     recipient.user_id
       ? memberMeetingLinkUrl(personalLinks, recipient.user_id, recipient.recipient_email)
@@ -153,6 +117,15 @@ export async function runAutomaticMeetingInvitations(
       messageType: "transactional" as const,
       data: {
         recipientName: emailPlainText(row.recipient_name),
+        __meetingLinkFingerprint: row.user_id ? fingerprints.get(row.user_id) : undefined,
+        __meetingCalendarDelivery: {
+          seriesId,
+          email: row.recipient_email,
+          sequence: row.sequence,
+          cancelled: row.cancelled === 1,
+        },
+        __deliveryGuards: [{ id: seriesId, version: series.calendar_revision * 2 + (series.active === 0 ? 1 : 0) }],
+        ...(row.user_id ? { __currentRecipient: { userId: row.user_id, email: row.recipient_email } } : {}),
         isUpdate: row.previous_sequence > 0,
         location: emailPlainText(outboundMeetingLocation(series.location) ?? ""),
         durationMinutes: series.duration_minutes,
@@ -207,9 +180,9 @@ export async function runAutomaticMeetingInvitations(
     db
       .prepare(
         `INSERT INTO event_series_calendar_deliveries (series_id, recipient_email, user_id, recipient_name, revision, sequence, cancelled, sent_at)
-      SELECT ?, json_extract(value, '$.recipient_email'), json_extract(value, '$.user_id'), json_extract(value, '$.recipient_name'), ?,
+      SELECT ?, json_extract(value, '$.recipient_email'), json_extract(value, '$.user_id'), '', ?,
       json_extract(value, '$.sequence'), json_extract(value, '$.cancelled'), ? FROM json_each(?) WHERE 1
-      ON CONFLICT(series_id, recipient_email) DO UPDATE SET user_id = excluded.user_id, recipient_name = excluded.recipient_name,
+      ON CONFLICT(series_id, recipient_email) DO UPDATE SET user_id = excluded.user_id, recipient_name = '',
       revision = excluded.revision, sequence = excluded.sequence, cancelled = excluded.cancelled, sent_at = excluded.sent_at`,
       )
       .bind(seriesId, series.calendar_revision, now, JSON.stringify(deliveries)),

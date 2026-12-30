@@ -197,16 +197,18 @@ function MeetingsPanel() {
                 >
                   {meeting.eventName}
                 </Link>
-                <ButtonLink
-                  variant="ghost"
-                  icon
-                  class="pk-push"
-                  aria-label="Download the full series calendar (.ics)"
-                  title="Download the full series calendar (.ics)"
-                  href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, { personal: true })}
-                >
-                  <IconCalendarDownload />
-                </ButtonLink>
+                {meeting.canDownloadSeriesCalendar && (
+                  <ButtonLink
+                    variant="ghost"
+                    icon
+                    class="pk-push"
+                    aria-label="Download the full series calendar (.ics)"
+                    title="Download the full series calendar (.ics)"
+                    href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, { personal: true })}
+                  >
+                    <IconCalendarDownload />
+                  </ButtonLink>
+                )}
               </div>
               <span class="pk-small">{meeting.groupName}</span>
               <div class="pk-cluster">

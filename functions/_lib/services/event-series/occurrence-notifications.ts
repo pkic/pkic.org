@@ -1,3 +1,4 @@
+import { meetingDateCalendarSequence } from "../../../../assets/shared/meeting-calendar-policy";
 /**
  * Telling the invited when a meeting moves or is called off (#126).
  *
@@ -19,7 +20,12 @@ import type { DatabaseLike, StatementLike } from "../../types";
 import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
 import { buildOccurrenceCalendarPayload, type OccurrenceInvite } from "./invite-calendar";
-import { memberMeetingLinkUrl, memberMeetingLinkUrls, memberMeetingOccurrenceLinkUrls } from "./personal-entry-links";
+import {
+  type MeetingLinkFingerprint,
+  memberMeetingLinkUrl,
+  memberMeetingLinkUrls,
+  memberMeetingOccurrenceLinkUrls,
+} from "./personal-entry-links";
 
 export const PARTICIPANT_INVITATION_TEMPLATE_KEY = "meeting-participant-invitation";
 export const OCCURRENCE_UPDATED_TEMPLATE_KEY = "meeting-occurrence-updated";
@@ -36,6 +42,8 @@ export interface OccurrenceNotificationOptions {
 
 export interface InvitedRecipient {
   user_id: string | null;
+  invitation_id: string;
+  invitation_version: number;
   recipient_email: string;
   recipient_name: string;
 }
@@ -44,14 +52,11 @@ export interface InvitedRecipient {
 export function listInvitedRecipients(db: DatabaseLike, occurrenceId: string): Promise<InvitedRecipient[]> {
   return all<InvitedRecipient>(
     db,
-    `SELECT invited.recipient_user_id AS user_id, invited.recipient_email,
-            COALESCE(json_extract(invited.payload_json, '$.recipientName'), invited.recipient_email) AS recipient_name
-       FROM email_outbox invited
-      WHERE instr(invited.idempotency_key, ?) = 1
-      GROUP BY invited.recipient_email
-      ORDER BY invited.recipient_email`,
-    // A prefix test rather than LIKE: D1 refuses a LIKE pattern this long.
-    [invitationKeyPrefix(occurrenceId)],
+    `SELECT invitation.user_id,invitation.invitation_id,invitation.version AS invitation_version,invitation.recipient_email,invitation.recipient_name
+       FROM meeting_occurrence_invitations invitation
+       WHERE invitation.occurrence_id=? AND invitation.series_wide=0
+       ORDER BY invitation.recipient_email`,
+    [occurrenceId],
   );
 }
 
@@ -115,11 +120,17 @@ export async function prepareOccurrenceChangeNotifications(
           options.appBaseUrl,
           options.signingSecret,
         )
-      : new Map<string, string>();
-  const rows = await buildOccurrenceChangeEmails(subject, change, options, recipients, (recipient) =>
-    recipient.user_id && links.size
-      ? memberMeetingLinkUrl(links, recipient.user_id, recipient.recipient_email)
-      : occurrenceJoinUrl(options.appBaseUrl, subject.occurrenceId),
+      : Object.assign(new Map<string, string>(), { fingerprints: new Map<string, MeetingLinkFingerprint>() });
+  const rows = await buildOccurrenceChangeEmails(
+    subject,
+    change,
+    options,
+    recipients,
+    (recipient) =>
+      recipient.user_id && links.size
+        ? memberMeetingLinkUrl(links, recipient.user_id, recipient.recipient_email)
+        : occurrenceJoinUrl(options.appBaseUrl, subject.occurrenceId),
+    links.fingerprints,
   );
   return prepareBulkQueueEmailChunkStatements(db, rows, nowIso()).map((chunk) => chunk.statement);
 }
@@ -130,6 +141,7 @@ async function buildOccurrenceChangeEmails(
   options: OccurrenceNotificationOptions,
   recipients: InvitedRecipient[],
   joinUrlFor: (recipient: InvitedRecipient) => string,
+  fingerprints: ReadonlyMap<string, MeetingLinkFingerprint>,
 ): Promise<BulkEmailQueueRow[]> {
   if (!recipients.length) return [];
   const organizerEmail = await occurrenceOrganizerAddress(subject.occurrenceId, options);
@@ -141,6 +153,7 @@ async function buildOccurrenceChangeEmails(
     const previousLocation = outboundMeetingLocation(subject.previousLocation);
     const invite: OccurrenceInvite = {
       ...subject,
+      sequence: meetingDateCalendarSequence(subject.sequence, recipient.invitation_version),
       joinUrl,
       organizerEmail,
       attendeeEmail: recipient.recipient_email,
@@ -160,6 +173,17 @@ async function buildOccurrenceChangeEmails(
       messageType: "transactional" as const,
       data: {
         recipientName: recipient.recipient_name,
+        __meetingLinkFingerprint: recipient.user_id ? fingerprints.get(recipient.user_id) : undefined,
+        __deliveryGuard: {
+          id: recipient.invitation_id,
+          version: recipient.invitation_version * 2 + (change === "cancelled" ? 1 : 0),
+        },
+        __deliveryGuards: [
+          { id: subject.occurrenceId, version: subject.sequence * 2 + (change === "cancelled" ? 1 : 0) },
+        ],
+        ...(recipient.user_id
+          ? { __currentRecipient: { userId: recipient.user_id, email: recipient.recipient_email } }
+          : {}),
         eventName: subject.eventName,
         previousStartsAt: subject.previousStartsAt
           ? emailInstant(subject.previousStartsAt, subject.timezone)
@@ -199,10 +223,10 @@ export async function prepareSeriesCancellationNotifications(
     `SELECT occurrence.id AS occurrenceId, occurrence.starts_at AS startsAt,
        occurrence.ends_at AS endsAt, series.timezone, occurrence.calendar_sequence + 1 AS sequence,
        COALESCE(occurrence.location_override, series.location) AS location,
-       invited.recipient_user_id AS user_id, invited.recipient_email,
-       COALESCE(json_extract(invited.payload_json, '$.recipientName'), invited.recipient_email) AS recipient_name
+       invited.user_id,invited.invitation_id,invited.version AS invitation_version,invited.recipient_email,
+       invited.recipient_name
      FROM event_occurrences occurrence JOIN event_series series ON series.id = occurrence.series_id
-     JOIN email_outbox invited ON instr(invited.idempotency_key, 'meeting-participant-invitation:' || occurrence.id || ':') = 1
+     JOIN meeting_occurrence_invitations invited ON invited.occurrence_id=occurrence.id AND invited.series_wide=0
      WHERE occurrence.series_id = ? AND occurrence.status = 'scheduled' AND occurrence.ends_at > ?
      GROUP BY occurrence.id, invited.recipient_email ORDER BY occurrence.id, invited.recipient_email LIMIT 1001`,
     [seriesId, now],
@@ -230,7 +254,7 @@ export async function prepareSeriesCancellationNotifications(
         options.appBaseUrl,
         options.signingSecret,
       )
-    : new Map<string, string>();
+    : Object.assign(new Map<string, string>(), { fingerprints: new Map<string, MeetingLinkFingerprint>() });
   for (const recipients of grouped.values()) {
     emails.push(
       ...(await buildOccurrenceChangeEmails(
@@ -244,6 +268,7 @@ export async function prepareSeriesCancellationNotifications(
                 `${recipients[0].occurrenceId}\0${recipient.user_id}\0${recipient.recipient_email.toLowerCase()}`,
               ) ?? occurrenceJoinUrl(options.appBaseUrl, recipients[0].occurrenceId))
             : occurrenceJoinUrl(options.appBaseUrl, recipients[0].occurrenceId),
+        urls.fingerprints,
       )),
     );
   }

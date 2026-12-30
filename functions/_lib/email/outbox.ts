@@ -103,7 +103,7 @@ async function attemptOutboxDelivery(
     const storedPayload = parseJsonSafe<Record<string, unknown>>(claim.payloadJson, {});
     // Cancel obsolete guarded deliveries before rendering or resolving capability links.
     // The second check immediately before sending still closes eligibility changes during rendering.
-    await validateEmailDeliveryGuard(db, storedPayload);
+    await validateEmailDeliveryGuard(db, storedPayload, env);
     const payload = await materializeQueuedCapabilityLinks(db, env, storedPayload);
     const { partials, layoutHtml } = await loadRenderResources(db, context);
     const emailBaseUrl = resolveEmailBaseUrl(payload, env);
@@ -205,7 +205,7 @@ async function attemptOutboxDelivery(
       ? payload.__bccRecipients.filter((item): item is string => typeof item === "string" && item.includes("@"))
       : undefined;
 
-    await validateEmailDeliveryGuard(db, storedPayload);
+    await validateEmailDeliveryGuard(db, storedPayload, env);
     const { suppressed } = claim;
     const allowedBcc = bccRecipients?.filter((email) => !suppressed.has(email.toLowerCase()));
     if (suppressed.size) {

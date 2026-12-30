@@ -11,8 +11,8 @@ export async function recordSeriesRsvp(db: DatabaseLike, event: CalendarRsvpEven
   if (!series) return false;
   const invited = await first<{ user_id: string | null }>(
     db,
-    "SELECT user_id FROM event_series_calendar_deliveries WHERE series_id = ? AND recipient_email = ?",
-    [series.id, event.attendeeEmail],
+    "SELECT user_id FROM event_series_calendar_deliveries WHERE series_id = ? AND recipient_email = ? AND (cancelled=0 OR ?='bounced')",
+    [series.id, event.attendeeEmail, event.responseStatus],
   );
   if (!invited) throw new AppError(400, "MEETING_RSVP_NOT_INVITED", "The reply does not match an invited address");
   if (event.recurrenceId) {

@@ -47,6 +47,7 @@ export const memberMeetingSeriesSchema = memberMeetingOccurrenceSchema
     nextStartsAt: utcInstantSchema,
     nextEndsAt: utcInstantSchema,
     canJoin: z.boolean(),
+    canDownloadSeriesCalendar: z.boolean(),
   });
 export type MemberMeetingSeries = z.infer<typeof memberMeetingSeriesSchema>;
 

@@ -1,14 +1,96 @@
+import { MEMBER_PERSONAL_MEETING_TOKEN } from "../../../assets/shared/meeting-personal-token";
+import { compactUuid, linkTag } from "../auth/meeting-locator-signature";
+import { constantTimeEqual } from "../utils/crypto";
 import { z } from "zod";
+import { sha256Hex } from "../utils/crypto";
 import { databaseIdSchema } from "../../../assets/shared/schemas/identifiers";
 import { first } from "../db/queries";
-import type { DatabaseLike } from "../types";
+import type { DatabaseLike, Env } from "../types";
 import { AppError } from "../errors";
 import { accountAddressSignsInSql, liveAccountSql } from "../auth/email-sign-in-policy";
 export const emailDeliveryGuardSchema = z
   .object({ id: databaseIdSchema, version: z.number().int().nonnegative() })
   .strict();
 /** Infrastructure consumes a declarative database policy, without importing domain services. */
-export async function validateEmailDeliveryGuard(db: DatabaseLike, payload: Record<string, unknown>) {
+export async function validateEmailDeliveryGuard(
+  db: DatabaseLike,
+  payload: Record<string, unknown>,
+  env?: Pick<Env, "INTERNAL_SIGNING_SECRET">,
+) {
+  if (payload.__meetingLocator !== undefined) {
+    const locator = z
+      .object({ userId: databaseIdSchema, token: z.string() })
+      .strict()
+      .safeParse(payload.__meetingLocator);
+    if (!locator.success || !env?.INTERNAL_SIGNING_SECRET)
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    const match = MEMBER_PERSONAL_MEETING_TOKEN.exec(locator.data.token);
+    const person = await first<{ link_secret: string | null }>(
+      db,
+      "SELECT link_secret FROM users WHERE id=? AND active=1 AND pii_redacted_at IS NULL AND merged_into_user_id IS NULL",
+      [locator.data.userId],
+    );
+    if (
+      !match ||
+      match[1] !== compactUuid(locator.data.userId) ||
+      !person?.link_secret ||
+      !(await constantTimeEqual(
+        match[4],
+        await linkTag(
+          locator.data.token.slice(0, locator.data.token.lastIndexOf(".")),
+          person.link_secret,
+          env.INTERNAL_SIGNING_SECRET,
+        ),
+      ))
+    )
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+  }
+  if (payload.__meetingLinkFingerprint !== undefined) {
+    const fingerprint = z
+      .object({ userId: databaseIdSchema, secretHash: z.string(), keyHash: z.string() })
+      .strict()
+      .safeParse(payload.__meetingLinkFingerprint);
+    if (!fingerprint.success || !env?.INTERNAL_SIGNING_SECRET)
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    const person = await first<{ link_secret: string | null }>(
+      db,
+      "SELECT link_secret FROM users WHERE id=? AND active=1 AND pii_redacted_at IS NULL AND merged_into_user_id IS NULL",
+      [fingerprint.data.userId],
+    );
+    if (
+      !person?.link_secret ||
+      (await sha256Hex(person.link_secret)) !== fingerprint.data.secretHash ||
+      (await sha256Hex(env.INTERNAL_SIGNING_SECRET)) !== fingerprint.data.keyHash
+    )
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+  }
+  if (payload.__meetingCalendarDelivery !== undefined) {
+    const calendar = z
+      .object({
+        seriesId: databaseIdSchema,
+        email: z.string().email(),
+        sequence: z.number().int().positive(),
+        cancelled: z.boolean(),
+      })
+      .strict()
+      .safeParse(payload.__meetingCalendarDelivery);
+    if (!calendar.success)
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    const current = await first<{ allowed: number }>(
+      db,
+      `SELECT 1 AS allowed FROM event_series_calendar_deliveries delivery
+    JOIN users person ON person.id=delivery.user_id AND person.active=1 AND person.pii_redacted_at IS NULL AND person.merged_into_user_id IS NULL
+    WHERE delivery.series_id=? AND delivery.recipient_email=? AND delivery.sequence=? AND delivery.cancelled=?
+    AND (EXISTS(SELECT 1 FROM current_meeting_calendar_recipients eligible WHERE eligible.series_id=delivery.series_id AND eligible.recipient_email=delivery.recipient_email))!=delivery.cancelled`,
+      [
+        calendar.data.seriesId,
+        calendar.data.email.toLowerCase(),
+        calendar.data.sequence,
+        calendar.data.cancelled ? 1 : 0,
+      ],
+    );
+    if (!current) throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+  }
   if (payload.__currentRecipient !== undefined) {
     const recipient = z
       .object({ userId: databaseIdSchema, email: z.string().email(), requireCurrentPrimary: z.boolean().optional() })
@@ -40,6 +122,12 @@ export async function validateEmailDeliveryGuard(db: DatabaseLike, payload: Reco
         );
     if (!currentRecipient)
       throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+  }
+  if (payload.__deliveryGuards !== undefined) {
+    const guards = z.array(emailDeliveryGuardSchema).max(4).safeParse(payload.__deliveryGuards);
+    if (!guards.success)
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    for (const guard of guards.data) await validateEmailDeliveryGuard(db, { __deliveryGuard: guard }, env);
   }
   if (payload.__deliveryGuard === undefined) return;
   const parsed = emailDeliveryGuardSchema.safeParse(payload.__deliveryGuard);

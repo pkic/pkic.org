@@ -158,6 +158,25 @@ describe("account deletion", () => {
     return (await queryAll(env.DB, "SELECT 1 FROM users WHERE id = ?", [userId])).length > 0;
   }
 
+  it("includes scoped meeting invitations in the reviewed removal and deletes them with the account", async () => {
+    const userId = await insertUser(env.DB, "invited-unused@example.test");
+    const seriesId = crypto.randomUUID();
+    const at = nowIso();
+    await env.DB.prepare(
+      "INSERT INTO event_series(id,event_id,starts_at,recurrence_rule,timezone,duration_minutes,created_at,updated_at) VALUES(?,?,?,'FREQ=WEEKLY;COUNT=1','UTC',60,?,?)",
+    )
+      .bind(seriesId, eventId, at, at, at)
+      .run();
+    await env.DB.prepare("INSERT INTO meeting_invitations(id,series_id,user_id,version,sent_at) VALUES(?,?,?,1,?)")
+      .bind(crypto.randomUUID(), seriesId, userId, at)
+      .run();
+    const deletion = await preview(userId);
+    expect(deletion.deletable).toBe(true);
+    expect(deletion.removes).toContainEqual({ kind: "email", count: 1 });
+    const response = await request(`/api/v1/users/${userId}?revision=${deletion.revision}`, "DELETE");
+    expect(response.status).toBe(200);
+    expect(await queryAll(env.DB, "SELECT id FROM meeting_invitations WHERE user_id=?", [userId])).toEqual([]);
+  });
   it("deletes an unused account and keeps only a keyed hash of its address", async () => {
     const userId = await insertUser(env.DB, "unused@example.test");
     const at = nowIso();

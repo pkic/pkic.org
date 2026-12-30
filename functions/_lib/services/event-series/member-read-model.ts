@@ -1,3 +1,4 @@
+import { personalSeriesCalendarScope } from "./calendar-schedule";
 /**
  * Cross-group self-participation projection for the sign-in dashboard: every
  * upcoming, non-cancelled occurrence of an active meeting series the caller
@@ -127,11 +128,13 @@ interface MemberMeetingSeriesRow {
   next_starts_at: string;
   next_ends_at: string;
   can_join: number;
+  can_download_series_calendar: number;
 }
 
 /** Page the next scheduled occurrence of each visible series after grouping in D1. */
 export function buildMemberMeetingSeriesPageQuery(userId: string, query: MemberMeetingsQuery): OffsetPageQuery {
   const { conditions, bindings } = memberMeetingScope(userId, query, true);
+  const calendarScope = personalSeriesCalendarScope(userId);
   return {
     sql: `WITH visible_occurrences AS (
             SELECT series.id AS series_id, event.id AS event_id,
@@ -139,6 +142,7 @@ export function buildMemberMeetingSeriesPageQuery(userId: string, query: MemberM
                    event.name AS event_name, series.starts_at, series.recurrence_rule, series.timezone,
                    occurrence.id AS next_occurrence_id, occurrence.starts_at AS next_starts_at,
                    occurrence.ends_at AS next_ends_at,
+                   ${calendarScope.sql} AS can_download_series_calendar,
                    CASE WHEN COALESCE(occurrence.provider_join_url_ciphertext,
                                      json_extract(series.provider_data_json, '$.joinUrlCiphertext')) IS NOT NULL
                          AND EXISTS (
@@ -150,9 +154,9 @@ export function buildMemberMeetingSeriesPageQuery(userId: string, query: MemberM
             WHERE ${conditions.join(" AND ")}
           )
           SELECT series_id, event_id, group_id, group_name, event_name, starts_at,
-                 recurrence_rule, timezone, next_occurrence_id, next_starts_at, next_ends_at, can_join
+                 recurrence_rule, timezone, next_occurrence_id, next_starts_at, next_ends_at, can_join, can_download_series_calendar
           FROM visible_occurrences WHERE series_rank = 1`,
-    bindings: [userId, ...bindings],
+    bindings: [...calendarScope.bindings, userId, ...bindings],
     orderBy: "ORDER BY next_starts_at ASC, series_id ASC",
     limit: query.limit,
     offset: query.offset,
@@ -180,6 +184,7 @@ export async function listUpcomingMeetingSeriesForMember(
         nextStartsAt: row.next_starts_at,
         nextEndsAt: row.next_ends_at,
         canJoin: row.can_join === 1,
+        canDownloadSeriesCalendar: row.can_download_series_calendar === 1,
       }),
     ),
     total,

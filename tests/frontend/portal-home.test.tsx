@@ -117,6 +117,7 @@ function meetingSeries(overrides: Record<string, unknown> = {}): Record<string, 
     nextStartsAt: "2026-10-09T13:00:00.000Z",
     nextEndsAt: "2026-10-09T14:00:00.000Z",
     canJoin: true,
+    canDownloadSeriesCalendar: true,
     ...overrides,
   };
 }
