@@ -267,6 +267,8 @@ for (const broadcast of [false, true]) {
         await forwardedPage.screenshot({ path: test.info().outputPath("meeting-join-desktop.png"), fullPage: true });
         await forwardedPage.setViewportSize({ width: 375, height: 812 });
         await forwardedPage.screenshot({ path: test.info().outputPath("meeting-join-phone.png"), fullPage: true });
+        const joinAccountSwitch = await forwardedPage.getByRole("button", { name: /Sign in/ }).boundingBox();
+        expect(joinAccountSwitch!.x + joinAccountSwitch!.width).toBeLessThanOrEqual(375);
         expect(await forwardedPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
         await forwardedPage.setViewportSize({ width: 1280, height: 800 });
         await forwardedPage.route("https://meet.example.test/**", (route) =>
