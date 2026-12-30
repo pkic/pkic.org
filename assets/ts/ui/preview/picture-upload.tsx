@@ -11,7 +11,7 @@ function PictureUploadSpecimen() {
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState("");
   const [headshot, setHeadshot] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
   const form = useContractForm(eventHeroImageFormSchema, {
     expectedUpdatedAt: "2026-11-04T00:00:00.000Z",
@@ -29,9 +29,9 @@ function PictureUploadSpecimen() {
         self
         endpoint={{ upload: async (blob) => URL.createObjectURL(blob), remove: async () => {} }}
         onChanged={setHeadshot}
-        notify={(text) => setNotice(text)}
+        notify={(message, type) => setNotice({ message, type })}
       />
-      {notice && <Toast message={notice} />}
+      {notice && <Toast message={notice.message} tone={notice.type === "error" ? "danger" : "ok"} />}
       <EventHeroImageField
         file={file}
         image={image}
