@@ -1,4 +1,7 @@
 import { RSVP_WARNING_DELAY_HOURS } from "../../../../assets/shared/constants/rsvp-enforcement";
+import { currentRsvpWarningSql, newerRsvpAcceptanceSql } from "../../db/calendar-rsvp-policy";
+import { rsvpWarningReceiptSql } from "./warning-delivery";
+import { registrationRecipientEmailSql } from "../registrations/recipient-email";
 import { all } from "../../db/queries";
 import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
 import { eventCommunicationSettingsSql } from "../events/communication-settings";
@@ -44,17 +47,8 @@ const CANDIDATE_PROJECTION = `rsvp.id, rsvp.registration_id, r.manage_link_secre
   ed.attendance_options_json, ed.in_person_capacity,
   rda.attendance_type AS current_attendance_type,
   ${eventDayOptionAccessSql("ed", "rda.attendance_type")} AS current_access_mode,
-  u.email AS user_email, u.first_name,
-  CASE WHEN EXISTS (
-    SELECT 1
-    FROM calendar_rsvp_events newer
-    WHERE newer.registration_id = rsvp.registration_id
-      AND newer.event_day_id IS rsvp.event_day_id
-      AND newer.response_status = 'accepted'
-      AND (
-        julianday(newer.received_at) > julianday(rsvp.received_at)
-        OR (julianday(newer.received_at) = julianday(rsvp.received_at) AND newer.id > rsvp.id)
-      )
+  ${registrationRecipientEmailSql()} AS user_email, u.first_name,
+  CASE WHEN EXISTS (${newerRsvpAcceptanceSql("rsvp.id")}
   ) THEN 1 ELSE 0 END AS has_newer_accept`;
 
 const CANDIDATE_JOINS = `JOIN registrations r ON r.id = rsvp.registration_id
@@ -98,6 +92,8 @@ export const RSVP_ACTION_DUE_QUERY = `WITH due AS (
       AND action_executed_at IS NULL
       AND action_due_at IS NOT NULL
       AND action_due_at <= ?
+      AND ${currentRsvpWarningSql("calendar_rsvp_events", "calendar_rsvp_events.warning_sent_at")}
+      AND ${rsvpWarningReceiptSql()}
     ORDER BY action_due_at ASC, received_at ASC, id ASC
     LIMIT ?
   )
@@ -137,14 +133,3 @@ function hoursFromNow(hours: number): string {
 function hoursAgoIso(hours: number): string {
   return hoursFromNow(-hours);
 }
-
-export const HAS_NEWER_ACCEPT_SQL = `SELECT 1
-  FROM calendar_rsvp_events newer
-  JOIN calendar_rsvp_events current ON current.id = ?
-  WHERE newer.registration_id = current.registration_id
-    AND newer.event_day_id IS current.event_day_id
-    AND newer.response_status = 'accepted'
-    AND (
-      julianday(newer.received_at) > julianday(current.received_at)
-      OR (julianday(newer.received_at) = julianday(current.received_at) AND newer.id > current.id)
-    )`;
