@@ -1,6 +1,10 @@
+import ICAL from "ical.js";
+import { makeOwnEmailAddressPrimary } from "../functions/_lib/services/own-email-addresses";
 import { listUpcomingMeetingSeriesForMember } from "../functions/_lib/services/event-series/member-read-model";
 import {
   getSeriesOccurrence,
+  getGroupEventSeries,
+  updateGroupEventSeries,
   updateSeriesOccurrence,
   generateGroupSeriesIcs,
 } from "../functions/_lib/services/event-series";
@@ -472,6 +476,143 @@ describe("selected meeting invitations", () => {
       canDownloadSeriesCalendar: false,
     });
   });
+
+  it("keeps a queued date invitation deliverable when a different date changes", async () => {
+    const person = await seatParticipant("other-date@example.test");
+    await sendSelected([person]);
+    const payload = await latestPayload();
+    const otherId = (
+      await queryAll<{ id: string }>(
+        env.DB,
+        "SELECT id FROM event_occurrences WHERE series_id=? AND id!=? ORDER BY starts_at LIMIT 1",
+        [seriesId, occurrenceId],
+      )
+    )[0].id;
+    const { occurrence } = await getSeriesOccurrence(env.DB, GROUP_ID, seriesId, otherId);
+    await updateSeriesOccurrence(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      otherId,
+      { expectedUpdatedAt: occurrence.updatedAt, locationOverride: "Only another date changed" },
+      "other-date-encryption-secret",
+      { appBaseUrl: APP_BASE_URL, ...selectedOptions },
+    );
+    await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).resolves.toBeUndefined();
+  });
+
+  it.each(["before commit", "after queue"])("refuses stale inherited series location %s", async (timing) => {
+    const person = await seatParticipant("series-location@example.test");
+    let payload: Record<string, unknown> | undefined;
+    const gate = gateMatchingBatch(env.DB, "INSERT INTO authorization_guards");
+    const pending =
+      timing === "before commit"
+        ? sendSelectedMeetingInvitations(
+            gate.db,
+            admin,
+            GROUP_ID,
+            seriesId,
+            occurrenceId,
+            APP_BASE_URL,
+            { userIds: [person], seriesWide: false },
+            selectedOptions,
+          ).then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
+        : undefined;
+    if (pending) await gate.reached;
+    else {
+      await sendSelected([person]);
+      payload = await latestPayload();
+    }
+    const series = await getGroupEventSeries(env.DB, GROUP_ID, seriesId);
+    await updateGroupEventSeries(env.DB, admin, GROUP_ID, seriesId, {
+      expectedUpdatedAt: series.updatedAt,
+      location: "Changed inherited meeting room",
+    });
+    if (pending) {
+      gate.release();
+      await expect(pending).resolves.toMatchObject({ error: { code: "MEETING_INVITATION_CHANGED" } });
+      expect(await grants()).toEqual([]);
+      expect(await outboxRows()).toEqual([]);
+    } else
+      await expect(validateEmailDeliveryGuard(env.DB, payload!, deliveryEnv)).rejects.toMatchObject({
+        code: "CAPABILITY_RESOURCE_STALE",
+      });
+  });
+
+  it.each(["secondary seat", "replaced primary"])(
+    "withdraws date calendars at their delivered %s address",
+    async (kind) => {
+      const originalEmail = kind === "secondary seat" ? "seat-calendar@example.test" : "original-primary@example.test";
+      const person = await seatParticipant(kind === "secondary seat" ? "current-primary@example.test" : originalEmail);
+      const now = new Date().toISOString();
+      if (kind === "secondary seat") {
+        const emailId = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+        )
+          .bind(emailId, person, originalEmail, originalEmail, now, now)
+          .run();
+        await env.DB.prepare(
+          "UPDATE identities SET email_id=? WHERE id IN (SELECT identity_id FROM group_memberships WHERE group_id=? AND user_id=?)",
+        )
+          .bind(emailId, GROUP_ID, person)
+          .run();
+        await sendMeetingParticipantInvitations(
+          env.DB,
+          admin,
+          GROUP_ID,
+          seriesId,
+          occurrenceId,
+          APP_BASE_URL,
+          selectedOptions,
+        );
+      } else {
+        await env.DB.prepare("UPDATE users SET email_verified_at=? WHERE id=?").bind(now, person).run();
+        await sendSelected([person]);
+        await env.DB.prepare("UPDATE email_outbox SET status='delivered' WHERE recipient_user_id=?").bind(person).run();
+        const replacementId = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,'replacement-primary@example.test','replacement-primary@example.test',?,?)",
+        )
+          .bind(replacementId, person, now, now)
+          .run();
+        await makeOwnEmailAddressPrimary(env.DB, { userId: person, emailId: replacementId });
+        await sendSelected([person], false, { [person]: 1 });
+      }
+      const grant = (await grants())[0];
+      await withdrawMeetingInvitation(
+        env.DB,
+        admin,
+        GROUP_ID,
+        seriesId,
+        occurrenceId,
+        grant.id,
+        grant.version,
+        APP_BASE_URL,
+        selectedOptions,
+      );
+      const cancellations = await queryAll<{ recipient_email: string; payload_json: string }>(
+        env.DB,
+        "SELECT recipient_email,payload_json FROM email_outbox WHERE template_key='meeting-occurrence-cancelled' ORDER BY recipient_email",
+      );
+      expect(cancellations.map((row) => row.recipient_email)).toEqual(
+        kind === "secondary seat" ? [originalEmail] : [originalEmail, "replacement-primary@example.test"],
+      );
+      for (const row of cancellations) {
+        const payload = JSON.parse(row.payload_json);
+        expect(
+          new ICAL.Component(ICAL.parse(payload.__calendarInvite.inlineContent))
+            .getFirstSubcomponent("vevent")!
+            .getFirstPropertyValue("attendee"),
+        ).toBe(`mailto:${row.recipient_email}`);
+        await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).resolves.toBeUndefined();
+      }
+    },
+  );
 
   it("refuses an oversized legacy withdrawal without canceling only some addresses", async () => {
     const person = await seatParticipant("too-many-calendars@example.test");

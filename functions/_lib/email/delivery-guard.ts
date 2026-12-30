@@ -1,3 +1,4 @@
+import { meetingDateCalendarContextFingerprint } from "../../../assets/shared/meeting-calendar-policy";
 import { MEMBER_PERSONAL_MEETING_TOKEN } from "../../../assets/shared/meeting-personal-token";
 import { compactUuid, linkTag } from "../auth/meeting-locator-signature";
 import { constantTimeEqual } from "../utils/crypto";
@@ -17,6 +18,22 @@ export async function validateEmailDeliveryGuard(
   payload: Record<string, unknown>,
   env?: Pick<Env, "INTERNAL_SIGNING_SECRET">,
 ) {
+  if (payload.__meetingDateContext !== undefined) {
+    const context = z
+      .object({ occurrenceId: databaseIdSchema, fingerprint: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .safeParse(payload.__meetingDateContext);
+    if (!context.success)
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    const current = await first<{ eventName: string; timezone: string; location: string | null }>(
+      db,
+      `SELECT event.name AS eventName,series.timezone,COALESCE(occurrence.location_override,series.location) AS location
+      FROM event_occurrences occurrence JOIN event_series series ON series.id=occurrence.series_id JOIN events event ON event.id=series.event_id WHERE occurrence.id=?`,
+      [context.data.occurrenceId],
+    );
+    if (!current || (await meetingDateCalendarContextFingerprint(current)) !== context.data.fingerprint)
+      throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+  }
   if (payload.__meetingLocator !== undefined) {
     const locator = z
       .object({ userId: databaseIdSchema, token: z.string() })

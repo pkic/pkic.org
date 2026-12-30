@@ -219,6 +219,12 @@ UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__delivery
  FROM meeting_invitations invitation WHERE mail.status IN ('queued','sending','sent','delivered','retrying','delivery_unknown','bounced') AND mail.recipient_user_id=invitation.user_id
  AND invitation.occurrence_id IS NOT NULL AND instr(mail.idempotency_key,'meeting-participant-invitation:' || invitation.occurrence_id || ':')=1;
 
+-- A still-valid locator does not authorize delivery to an address the account removed.
+UPDATE email_outbox SET payload_json=json_set(payload_json,'$.__currentRecipient',json_object(
+ 'userId',recipient_user_id,'email',recipient_email))
+ WHERE status IN ('queued','sending','retrying') AND recipient_user_id IS NOT NULL
+ AND template_key IN ('meeting-participant-invitation','meeting-series-invitation','meeting-occurrence-updated','meeting-occurrence-cancelled');
+
 UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__meetingLocator',json_object(
  'userId',mail.recipient_user_id,'token',substr(json_extract(payload_json,'$.joinUrl'),instr(json_extract(payload_json,'$.joinUrl'),'#token=')+7)))
  WHERE mail.status IN ('queued','sending','retrying') AND mail.recipient_user_id IS NOT NULL

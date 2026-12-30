@@ -47,6 +47,7 @@ export interface InvitationRecipient {
   version: number | null;
   delivery_sequence: number;
   delivery_targets: string;
+  occurrence_id: string | null;
 }
 
 export function prepareInvitationManagement(
@@ -89,14 +90,40 @@ export function prepareInvitationManagement(
         throw new AppError(403, "RESOURCE_CAPABILITY_REQUIRED", "Resource capability is required");
       const row = series.decode(results[2]);
       if (!row) throw new AppError(404, "EVENT_SERIES_NOT_FOUND", "Meeting series not found");
+      const managedOccurrence = occurrence.decode(results[3]);
       return {
         context: { groupId: context.group.id, eventId: row.event_id },
         series: toEventSeries(row),
         settingsJson: row.settings_json,
-        occurrence: occurrence.decode(results[3]),
+        calendarContext: {
+          eventName: row.event_name,
+          timezone: row.timezone,
+          location: batchFirst<{ location: string | null }>(results[3])!.location,
+        },
+        occurrence: managedOccurrence,
       };
     },
   };
+}
+
+/** Trusted SQL expressions only; bind request values before composing this bounded delivery snapshot. */
+export function meetingInvitationDeliveryTargetsSql(
+  series: string,
+  user: string,
+  invitation: string,
+  occurrence: string,
+) {
+  return `(SELECT json_group_array(json_object('email',recipient_email,'sequence',sequence)) FROM (
+    SELECT recipient_email,sequence FROM event_series_calendar_deliveries prior
+    WHERE ${occurrence} IS NULL AND prior.series_id=${series} AND prior.user_id=${user} AND prior.cancelled=0
+    UNION ALL
+    SELECT lower(mail.recipient_email) AS recipient_email,0 AS sequence FROM email_outbox mail
+    WHERE ${occurrence} IS NOT NULL AND json_extract(mail.payload_json,'$.__deliveryGuard.id')=${invitation}
+      AND mail.recipient_user_id=${user} AND mail.status IN ('queued','sending','sent','delivered','retrying','delivery_unknown','bounced')
+      AND mail.template_key IN ('meeting-participant-invitation','meeting-occurrence-updated')
+    GROUP BY lower(mail.recipient_email)
+    ORDER BY recipient_email LIMIT ${MEETING_INVITATION_DELIVERY_TARGET_LIMIT + 1}
+  ))`;
 }
 
 export function prepareInvitationRecipients(
@@ -126,7 +153,7 @@ export function prepareInvitationRecipients(
   const statement = db
     .prepare(`SELECT u.id AS user_id,u.email,u.link_secret,COALESCE(${personNameSql("u")},u.email) AS name,
  invitation.id,invitation.version,invitation.occurrence_id IS NULL AS series_wide,COALESCE(delivery.sequence,0) AS delivery_sequence,
- COALESCE((SELECT json_group_array(json_object('email',recipient_email,'sequence',sequence)) FROM (SELECT recipient_email,sequence FROM event_series_calendar_deliveries prior WHERE prior.series_id=? AND prior.user_id=u.id AND prior.cancelled=0 ORDER BY recipient_email LIMIT ${MEETING_INVITATION_DELIVERY_TARGET_LIMIT + 1})),'[]') AS delivery_targets
+ ${meetingInvitationDeliveryTargetsSql("?", "u.id", "invitation.id", "invitation.occurrence_id")} AS delivery_targets,invitation.occurrence_id
  FROM users u LEFT JOIN meeting_invitations invitation ON invitation.series_id=? AND invitation.occurrence_id IS ${scope.sql} AND invitation.user_id=u.id
  LEFT JOIN event_series_calendar_deliveries delivery ON delivery.series_id=? AND delivery.recipient_email=lower(u.email)
  WHERE u.id IN (${users.sql}) AND (?=1 OR EXISTS(SELECT 1 FROM event_occurrence_subject_candidates candidate

@@ -3,6 +3,7 @@ import { serializeBulkEmailQueueRow } from "../../email/outbox-queue";
 import { D1_JSON_BIND_MAX_BYTES } from "../../db/json-bulk";
 import {
   meetingDateCalendarSequence,
+  meetingDateCalendarContextFingerprint,
   MEETING_INVITATION_QUEUE_MAX_BYTES,
   MEETING_INVITATION_DELIVERY_TARGET_LIMIT,
 } from "../../../../assets/shared/meeting-calendar-policy";
@@ -29,6 +30,7 @@ import {
   prepareInvitationRequestActor,
   prepareInvitationManagement,
   prepareInvitationRecipients,
+  meetingInvitationDeliveryTargetsSql,
   type InvitationActorRead,
   type InvitationChange,
   type InvitationSelection,
@@ -243,7 +245,7 @@ async function changeMeetingInvitations(
     recipients.map((r) => ({ userId: r.user_id, linkSecret: r.link_secret })),
   );
   const deliveryTargets = (r: InvitationRecipient): { email: string; sequence: number }[] =>
-    withdraw && snapshot ? (JSON.parse(r.delivery_targets) as { email: string; sequence: number }[]) : [];
+    withdraw ? (JSON.parse(r.delivery_targets) as { email: string; sequence: number }[]) : [];
   if (recipients.some((r) => deliveryTargets(r).length > MEETING_INVITATION_DELIVERY_TARGET_LIMIT))
     throw new AppError(
       422,
@@ -262,6 +264,9 @@ async function changeMeetingInvitations(
     secretPlan.secrets,
   );
   const fingerprints = links.fingerprints;
+  const dateContext = snapshot
+    ? null
+    : { occurrenceId, fingerprint: await meetingDateCalendarContextFingerprint(managed.calendarContext) };
   const definition = snapshot ? prepareSeriesCalendarDefinition(snapshot.series, now, snapshot.occurrences) : null;
   const organizerEmail = await occurrenceOrganizerAddress(selection.seriesWide ? seriesId : occurrenceId, options);
   const intents = recipients.map((r) => ({
@@ -279,7 +284,7 @@ async function changeMeetingInvitations(
       ? targets.map((target) => ({
           ...r,
           email: target.email,
-          sequence: Math.max(snapshot!.series.calendar_revision, target.sequence + 1),
+          sequence: Math.max(r.sequence, target.sequence + 1),
         }))
       : [r];
   });
@@ -299,6 +304,7 @@ async function changeMeetingInvitations(
         messageType: "transactional" as const,
         data: {
           recipientName: r.name,
+          ...(dateContext ? { __meetingDateContext: dateContext } : {}),
           eventName: series.eventName,
           startsAt: emailInstant(occurrence.startsAt, series.timezone),
           joinUrl,
@@ -362,10 +368,10 @@ async function changeMeetingInvitations(
     await commitEventResourceManagementBatch(db, actor, context, "manage", [
       ...authGuards,
       prepareStateGuard(db, {
-        sql: `SELECT 1 FROM event_occurrences occurrence JOIN event_series series ON series.id=occurrence.series_id
- WHERE occurrence.id=? AND occurrence.updated_at=? AND (?=1 OR (occurrence.status='scheduled' AND occurrence.ends_at>? AND series.active=1)) AND occurrence.calendar_sequence=? AND occurrence.invitations_round=? AND (? IS NULL OR series.calendar_revision=?)
+        sql: `SELECT 1 FROM event_occurrences occurrence JOIN event_series series ON series.id=occurrence.series_id JOIN events event ON event.id=series.event_id
+ WHERE occurrence.id=? AND occurrence.updated_at=? AND (?=1 OR (occurrence.status='scheduled' AND occurrence.ends_at>? AND series.active=1)) AND occurrence.calendar_sequence=? AND occurrence.invitations_round=? AND (? IS NULL OR series.calendar_revision=?) AND event.name=? AND series.timezone=? AND COALESCE(occurrence.location_override,series.location) IS ?
  AND NOT EXISTS(SELECT 1 FROM json_each(?) requested WHERE (?=0 AND NOT EXISTS(SELECT 1 FROM event_occurrence_subject_candidates candidate WHERE candidate.occurrence_id=occurrence.id AND candidate.user_id=json_extract(requested.value,'$.user_id')))
- OR COALESCE((SELECT version FROM meeting_invitations WHERE series_id=series.id AND occurrence_id IS ? AND user_id=json_extract(requested.value,'$.user_id')),0)!=json_extract(requested.value,'$.previousVersion') OR (?=1 AND COALESCE((SELECT sequence FROM event_series_calendar_deliveries delivery WHERE delivery.series_id=series.id AND delivery.recipient_email=lower(json_extract(requested.value,'$.email'))),0)!=json_extract(requested.value,'$.delivery_sequence')) OR (?=1 AND json_extract(requested.value,'$.delivery_targets') IS NOT (SELECT json_group_array(json_object('email',recipient_email,'sequence',sequence)) FROM (SELECT recipient_email,sequence FROM event_series_calendar_deliveries prior WHERE prior.series_id=series.id AND prior.user_id=json_extract(requested.value,'$.user_id') AND prior.cancelled=0 ORDER BY recipient_email LIMIT ${MEETING_INVITATION_DELIVERY_TARGET_LIMIT + 1}))) OR NOT EXISTS(SELECT 1 FROM users person WHERE person.id=json_extract(requested.value,'$.user_id') AND person.active=1 AND person.email=json_extract(requested.value,'$.email') AND person.pii_redacted_at IS NULL AND person.merged_into_user_id IS NULL AND person.link_secret IS json_extract(requested.value,'$.link_secret')))`,
+ OR COALESCE((SELECT version FROM meeting_invitations WHERE series_id=series.id AND occurrence_id IS ? AND user_id=json_extract(requested.value,'$.user_id')),0)!=json_extract(requested.value,'$.previousVersion') OR (?=1 AND COALESCE((SELECT sequence FROM event_series_calendar_deliveries delivery WHERE delivery.series_id=series.id AND delivery.recipient_email=lower(json_extract(requested.value,'$.email'))),0)!=json_extract(requested.value,'$.delivery_sequence')) OR (?=1 AND json_extract(requested.value,'$.delivery_targets') IS NOT ${meetingInvitationDeliveryTargetsSql("series.id", "json_extract(requested.value,'$.user_id')", "json_extract(requested.value,'$.id')", "json_extract(requested.value,'$.occurrence_id')")} ) OR NOT EXISTS(SELECT 1 FROM users person WHERE person.id=json_extract(requested.value,'$.user_id') AND person.active=1 AND person.email=json_extract(requested.value,'$.email') AND person.pii_redacted_at IS NULL AND person.merged_into_user_id IS NULL AND person.link_secret IS json_extract(requested.value,'$.link_secret')))`,
         bindings: [
           occurrenceId,
           occurrence.updatedAt,
@@ -375,11 +381,14 @@ async function changeMeetingInvitations(
           occurrence.invitationsRound,
           snapshot?.series.calendar_revision ?? null,
           snapshot?.series.calendar_revision ?? null,
+          managed.calendarContext.eventName,
+          managed.calendarContext.timezone,
+          managed.calendarContext.location,
           serialized,
           withdraw ? 1 : 0,
           scope,
           selection.seriesWide ? 1 : 0,
-          withdraw && snapshot ? 1 : 0,
+          withdraw ? 1 : 0,
         ],
       }),
       ...secretPlan.statements,

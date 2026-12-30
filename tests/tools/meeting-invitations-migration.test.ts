@@ -41,16 +41,20 @@ describe("meeting invitation migration", () => {
         ["legacy-date-malformed", "queued", "meeting-participant-invitation:delivered:person:3"],
         ["legacy-series", "retrying", "meeting-series-invitation:series:delivered@example.test:1"],
         ["legacy-update", "queued", "meeting-occurrence-updated:delivered:delivered@example.test:0"],
+        ["legacy-cancel", "sending", "meeting-occurrence-cancelled:delivered:calendar-alias@example.test:0"],
       ]) {
         db.prepare(
-          "INSERT INTO email_outbox(id,event_id,template_key,recipient_user_id,recipient_email,payload_json,message_type,provider,status,send_after,created_at,updated_at,idempotency_key) VALUES(?,'meeting',?,'person','delivered@example.test',?,'transactional','sendgrid',?,?,?,?,?)",
+          "INSERT INTO email_outbox(id,event_id,template_key,recipient_user_id,recipient_email,payload_json,message_type,provider,status,send_after,created_at,updated_at,idempotency_key) VALUES(?,'meeting',?,'person',?,?,'transactional','sendgrid',?,?,?,?,?)",
         ).run(
           id,
           id === "legacy-update"
             ? "meeting-occurrence-updated"
-            : id.startsWith("legacy-date")
-              ? "meeting-participant-invitation"
-              : "meeting-series-invitation",
+            : id === "legacy-cancel"
+              ? "meeting-occurrence-cancelled"
+              : id.startsWith("legacy-date")
+                ? "meeting-participant-invitation"
+                : "meeting-series-invitation",
+          id === "legacy-cancel" ? "calendar-alias@example.test" : "delivered@example.test",
           id === "legacy-date-malformed" ? legacyPayload.replace("SEQUENCE:0", "SEQUENCE:garbage") : legacyPayload,
           status,
           now,
@@ -75,6 +79,18 @@ describe("meeting invitation migration", () => {
           "INSERT INTO email_outbox(id,event_id,template_key,recipient_user_id,recipient_email,payload_json,message_type,provider,status,send_after,created_at,updated_at,idempotency_key) VALUES(?,'meeting',?,'orphan','orphan@example.test',?,'transactional','sendgrid',?,?,?,?,?)",
         ).run(id, template, legacyPayload, status, now, now, now, key);
       db.exec(readFileSync(`migrations/${migration}`, "utf8"));
+      expect(
+        db
+          .prepare(`SELECT id,json_extract(payload_json,'$.__currentRecipient.userId') AS user_id,
+          json_extract(payload_json,'$.__currentRecipient.email') AS email FROM email_outbox
+          WHERE id IN ('legacy-date','legacy-series','legacy-update','legacy-cancel') ORDER BY id`)
+          .all(),
+      ).toEqual([
+        { id: "legacy-cancel", user_id: "person", email: "calendar-alias@example.test" },
+        { id: "legacy-date", user_id: "person", email: "delivered@example.test" },
+        { id: "legacy-series", user_id: "person", email: "delivered@example.test" },
+        { id: "legacy-update", user_id: "person", email: "delivered@example.test" },
+      ]);
       expect(db.prepare("SELECT status FROM email_outbox WHERE id='orphan-update'").get()).toEqual({
         status: "cancelled",
       });
