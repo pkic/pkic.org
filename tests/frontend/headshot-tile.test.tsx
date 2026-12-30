@@ -178,10 +178,13 @@ describe("headshot tile", () => {
     await chooseFileThroughPhoto(container, "Upload photo of Ada Lovelace", photo());
     expect(props.endpoint.upload).toHaveBeenCalledOnce();
     await act(async () => {
-      refuse(new Error("The saved photo could not be refreshed. Reload the page."));
+      refuse(new Error("Refresh failed"));
       await Promise.resolve();
     });
-    expect(vi.mocked(props.notify).mock.calls.at(-1)?.[1]).toBe("error");
+    expect(props.notify).toHaveBeenLastCalledWith(
+      "Photo uploaded, but the page could not refresh. Reload the page.",
+      "error",
+    );
   });
 
   it("stores nothing and reports nothing when the reader declines the terms", async () => {
@@ -242,5 +245,25 @@ describe("headshot tile", () => {
     expect(props.endpoint.remove).toHaveBeenCalledTimes(1);
     expect(props.notify).toHaveBeenCalledWith("Photo removed", "success");
     expect(props.onChanged).toHaveBeenCalledWith(null);
+  });
+
+  it("explains that removal succeeded when a generic refresh error follows", async () => {
+    const props = tile({ imageUrl: "/media/ada.jpg", onChanged: () => Promise.reject(new Error("Refresh failed")) });
+    const container = mount(
+      <>
+        <ConfirmDialogHost />
+        <HeadshotTile {...props} />
+      </>,
+    );
+    await act(() => named(container, "Remove photo of Ada Lovelace").click());
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    const confirm = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Remove photo")!;
+    await act(() => confirm.click());
+    await settle();
+    expect(props.endpoint.remove).toHaveBeenCalledOnce();
+    expect(props.notify).toHaveBeenLastCalledWith(
+      "Photo removed, but the page could not refresh. Reload the page.",
+      "error",
+    );
   });
 });
