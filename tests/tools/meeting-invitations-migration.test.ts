@@ -34,7 +34,7 @@ describe("meeting invitation migration", () => {
       ).run(now);
       const legacyPayload = JSON.stringify({
         joinUrl: "https://app.test/m/#token=m2.legacy",
-        __calendarInvite: { method: "REQUEST" },
+        __calendarInvite: { method: "REQUEST", inlineContent: "BEGIN:VEVENT\r\nSEQUENCE:0\r\nEND:VEVENT" },
       });
       for (const [id, status, key] of [
         ["legacy-date", "queued", "meeting-participant-invitation:delivered:person:2"],
@@ -109,10 +109,18 @@ describe("meeting invitation migration", () => {
         AND state.version=json_extract(mail.payload_json,'$.__deliveryGuard.version') WHERE mail.id='legacy-update'`)
           .get();
       expect(guardedNotice()).toEqual({ deliverable: 1 });
+      const dateScheduleGuard = () =>
+        db
+          .prepare(`SELECT state.deliverable FROM email_outbox mail,json_each(json_extract(mail.payload_json,'$.__deliveryGuards')) guard
+        JOIN email_delivery_guard_states state ON state.id=json_extract(guard.value,'$.id') AND state.version=json_extract(guard.value,'$.version')
+        WHERE mail.id='legacy-date'`)
+          .get();
+      expect(dateScheduleGuard()).toEqual({ deliverable: 1 });
       db.prepare("UPDATE meeting_invitations SET version=version+1,revoked_at=? WHERE user_id='person'").run(now);
       expect(guardedNotice()).toBeUndefined();
       db.exec("UPDATE meeting_invitations SET version=version-1,revoked_at=NULL");
       db.exec("UPDATE event_occurrences SET calendar_sequence=calendar_sequence+1 WHERE id='delivered'");
+      expect(dateScheduleGuard()).toBeUndefined();
       expect(
         db
           .prepare(`SELECT state.deliverable FROM email_outbox mail,json_each(json_extract(mail.payload_json,'$.__deliveryGuards')) guard

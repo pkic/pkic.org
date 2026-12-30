@@ -218,6 +218,16 @@ UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__meetingL
  AND mail.template_key IN ('meeting-participant-invitation','meeting-series-invitation','meeting-occurrence-updated','meeting-occurrence-cancelled')
  AND instr(json_extract(payload_json,'$.joinUrl'),'#token=m2.')>0;
 
+-- The original date invitation also becomes stale when its queued schedule is replaced.
+UPDATE email_outbox AS mail SET payload_json=json_set(mail.payload_json,'$.__deliveryGuards',json_array(json_object(
+ 'id',invitation.occurrence_id,'version',CASE
+ WHEN instr(json_extract(mail.payload_json,'$.__calendarInvite.inlineContent'),'SEQUENCE:')>0
+ THEN CAST(substr(json_extract(mail.payload_json,'$.__calendarInvite.inlineContent'),instr(json_extract(mail.payload_json,'$.__calendarInvite.inlineContent'),'SEQUENCE:')+9) AS INTEGER)*2
+ ELSE -1 END)))
+ FROM meeting_invitations invitation
+ WHERE mail.status IN ('queued','sending','retrying') AND mail.template_key='meeting-participant-invitation'
+ AND invitation.id=json_extract(mail.payload_json,'$.__deliveryGuard.id');
+
 -- Pending legacy date notices must follow the same invitation and schedule lifecycle.
 UPDATE email_outbox AS mail SET payload_json=json_set(mail.payload_json,
  '$.__deliveryGuard',json_object('id',invitation.id,'version',invitation.version*2+CASE WHEN mail.template_key='meeting-occurrence-cancelled' THEN 1 ELSE 0 END),
