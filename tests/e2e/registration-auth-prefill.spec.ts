@@ -100,12 +100,25 @@ test("a nonmember registers, signs in from the registration email and changes th
   await fresh.setViewportSize({ width: 375, height: 812 });
   await fresh.screenshot({ path: info.outputPath("portal-registration-phone.png"), fullPage: true });
   expect(await fresh.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const report = fresh.getByRole("button", { name: "I did not request this registration…", exact: true });
-  await report.focus();
+  const actions = fresh.getByRole("button", { name: "Registration actions", exact: true });
+  await actions.focus();
+  await fresh.keyboard.press("Enter");
+  const report = fresh.getByRole("menuitem", { name: "I did not request this registration…", exact: true });
+  await fresh.keyboard.press("End");
+  await expect(report).toBeFocused();
+  for (const width of [1280, 375]) {
+    await fresh.setViewportSize({ width, height: 900 });
+    await fresh.screenshot({ path: info.outputPath(`registration-menu-${width}.png`), fullPage: true });
+    expect(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await fresh.keyboard.press("Escape");
+  await expect(actions).toBeFocused();
+  await fresh.keyboard.press("Enter");
+  await fresh.keyboard.press("End");
   await fresh.keyboard.press("Enter");
   await expect(fresh.getByRole("alertdialog", { name: "Report an unauthorized registration?" })).toBeVisible();
   await fresh.keyboard.press("Escape");
-  await expect(report).toBeFocused();
+  await expect(actions).toBeFocused();
   await fresh.getByRole("button", { name: "Edit details", exact: true }).click();
   await fresh.getByLabel("Country", { exact: true }).selectOption("CA");
   const saved = fresh.waitForResponse(

@@ -9,13 +9,49 @@ import { installApi, mount, click, button, facts, settle } from "./helpers/parti
 import { confirmationButton, openConfirmation } from "./helpers/confirm-dialog";
 
 describe("ParticipantRegistration", () => {
+  it.each([
+    { status: "registered", reason: null, labels: ["Cancel my registration…", "I did not request this registration…"] },
+    {
+      status: "pending_email_confirmation",
+      reason: null,
+      labels: ["Resend confirmation email", "Cancel my registration…", "I did not request this registration…"],
+    },
+    { status: "cancelled", reason: "self", labels: ["Restore registration"] },
+    { status: "cancelled", reason: "unauthorized_registration", labels: [] },
+  ] as const)("offers only applicable record commands for $status/$reason", async ({ status, reason, labels }) => {
+    installApi(
+      readResponse({ registration: { ...readResponse().registration, status, cancellation_reason_code: reason } }),
+    );
+    const container = await mount();
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Registration actions"]');
+    if (labels.length === 0) {
+      expect(trigger).toBeNull();
+      return;
+    }
+    await click(trigger);
+    expect([...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim())).toEqual(
+      labels,
+    );
+  });
+
+  it("places the unauthorized-registration action in the record menu", async () => {
+    installApi();
+    const container = await mount();
+    expect(button(container, "I did not request this registration…")).toBeNull();
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Registration actions"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.closest(".pk-panel__header")).not.toBeNull();
+    await click(trigger);
+    const report = button(container, "I did not request this registration…");
+    expect(report?.getAttribute("role")).toBe("menuitem");
+  });
+
   it("opens read-only, with the registration's details as a description list", async () => {
     installApi(readResponse({ shareUrl: "https://example.test/r/SHARE1" }));
     const container = await mount();
 
     expect(container.querySelectorAll("input:not([type=file]), select, textarea")).toHaveLength(0);
-    // The page header and tab already name the page; the panel adds no third "Registration".
-    expect(container.querySelector(".pk-panel__header")).toBeNull();
+    expect(container.querySelector(".pk-panel__header")?.textContent).toContain("Registration");
     expect(facts(container)).toMatchObject({
       Name: "Ada Lovelace",
       "Email address": expect.stringContaining("ada@example.test"),
@@ -39,8 +75,7 @@ describe("ParticipantRegistration", () => {
     expect(button(container, "Can't make it in person?")).toBeNull();
     // The personal link and colleague invitations live together on Share & Invite.
     expect(button(container, "Copy link")).toBeNull();
-    // Cancelling is findable on the page, set apart and quiet, never the main action.
-    expect(button(container, "Cancel my registration…")?.classList.contains("pk-btn--danger-quiet")).toBe(true);
+    expect(button(container, "Cancel my registration…")).toBeNull();
   });
 
   it("swaps the read view for the form on Edit, and Discard resets the draft and returns", async () => {
@@ -150,7 +185,7 @@ describe("ParticipantRegistration", () => {
       const requests = installApi(data);
       const container = await mount();
 
-      await click(button(container, "Cancel my registration…"));
+      await click(await recordAction(container, "Cancel my registration…"));
       expect(openConfirmation()?.textContent).toContain("Cancel your registration?");
       expect(openConfirmation()?.textContent).toContain("restore");
       expect(openConfirmation()?.textContent).not.toContain("waiting list");
@@ -159,7 +194,7 @@ describe("ParticipantRegistration", () => {
       expect(openConfirmation()).toBeNull();
       expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
 
-      await click(button(container, "Cancel my registration…"));
+      await click(await recordAction(container, "Cancel my registration…"));
       await click(confirmationButton("Cancel registration"));
       await settle();
 
@@ -169,7 +204,7 @@ describe("ParticipantRegistration", () => {
     },
   );
 
-  it("offers restore, as the main action, for a cancelled registration and nothing to edit or cancel", async () => {
+  it("offers restore in the record menu for a cancelled registration and nothing to edit or cancel", async () => {
     const requests = installApi(
       readResponse({
         registration: { ...readResponse().registration, status: "cancelled", cancellation_reason_code: "self" },
@@ -181,8 +216,8 @@ describe("ParticipantRegistration", () => {
     expect(button(container, "Cancel my registration…")).toBeNull();
     expect(button(container, "Can't make it in person?")).toBeNull();
     expect(button(container, "I did not request this registration…")).toBeNull();
-    const restore = button(container, "Restore registration");
-    expect(restore?.classList.contains("pk-btn--primary")).toBe(true);
+    const restore = await recordAction(container, "Restore registration");
+    expect(restore?.getAttribute("role")).toBe("menuitem");
     await click(restore);
     expect(registrationManageSchema.parse(requests.find(({ method }) => method === "PATCH")?.body)).toEqual({
       action: "update",
@@ -242,12 +277,12 @@ describe("ParticipantRegistration", () => {
   it("reports an unauthorized registration only after confirmation", async () => {
     const requests = installApi();
     const container = await mount();
-    await click(button(container, "I did not request this registration…"));
+    await click(await recordAction(container, "I did not request this registration…"));
     await vi.waitFor(() => expect(openConfirmation()?.textContent).toContain("Notify the event organizer"));
     expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
     await click(confirmationButton("Keep registration"));
     expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
-    await click(button(container, "I did not request this registration…"));
+    await click(await recordAction(container, "I did not request this registration…"));
     await click(confirmationButton("Report unauthorized registration"));
     expect(registrationManageSchema.parse(requests.find(({ method }) => method === "PATCH")?.body).action).toBe(
       "report_unauthorized",
@@ -483,3 +518,8 @@ describe("ParticipantRegistration", () => {
     expect(container.querySelector('[data-field-error="country"]')?.textContent).toBe("Country must be a country code");
   });
 });
+
+async function recordAction(container: HTMLElement, label: string): Promise<HTMLButtonElement | null> {
+  await click(container.querySelector<HTMLButtonElement>('button[aria-label="Registration actions"]'));
+  return button(container, label);
+}

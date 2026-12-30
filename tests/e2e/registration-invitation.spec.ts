@@ -3,7 +3,12 @@ import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { signInAsE2eStaff } from "./helpers/staff-auth";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { registrationCreateSchema } from "../../assets/shared/schemas/registration";
-import { continueRegistrationWithEmail, ownDomainEmail, registerInBrowser } from "./helpers/registration";
+import {
+  registrationAction,
+  continueRegistrationWithEmail,
+  ownDomainEmail,
+  registerInBrowser,
+} from "./helpers/registration";
 import { acceptConfirmDialog } from "./helpers/confirm-dialog";
 
 const slug = "pqc-conference-amsterdam-nl";
@@ -21,12 +26,12 @@ test("cancelled attendees can restore registration without stale badge or invita
   await expect(page.getByRole("heading", { name: /You're registered/ })).toBeVisible();
   const { manageUrl } = await submitted.manageLink();
   await page.goto(manageUrl);
-  await page.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
+  await (await registrationAction(page, "Cancel my registration…")).click();
   await acceptConfirmDialog(page, "Cancel registration");
   await expect(page.getByText("Registration cancelled.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download badge (PNG)", exact: true })).toBeHidden();
   await page.reload();
-  await expect(page.getByText(/This registration is cancelled/)).toBeVisible();
+  await expect(page.getByText(/This registration is canceled/)).toBeVisible();
   for (const [width, height, device] of [
     [1280, 900, "desktop"],
     [375, 812, "phone"],
@@ -35,10 +40,11 @@ test("cancelled attendees can restore registration without stale badge or invita
     await page.screenshot({ path: info.outputPath(`cancelled-registration-${device}.png`), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  await page.getByRole("button", { name: "Restore registration", exact: true }).click();
+  await (await registrationAction(page, "Restore registration")).click();
   await expect(page.getByText("Registration updated.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/This registration is cancelled/)).toBeHidden();
-  await expect(page.getByRole("button", { name: "Cancel my registration…", exact: true })).toBeVisible();
+  await expect(page.getByText(/This registration is canceled/)).toBeHidden();
+  await expect(await registrationAction(page, "Cancel my registration…")).toBeVisible();
+  await page.keyboard.press("Escape");
   // Registering signed the attendee in, so the portal opens with that session.
   const calendarResponse = await page.request.get(
     `/api/v1/events/${slug}/registrations/${submitted.result.registrationId}/calendar.ics`,

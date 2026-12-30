@@ -232,3 +232,9 @@ export async function registerInBrowser(
     },
   };
 }
+
+/** Open the registration record's shared menu and find one whole-record command. */
+export async function registrationAction(root: Page | Locator, label: string): Promise<Locator> {
+  await root.getByRole("button", { name: "Registration actions", exact: true }).click();
+  return root.getByRole("menuitem", { name: label, exact: true });
+}

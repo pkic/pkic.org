@@ -8,7 +8,12 @@ import { ORGANIZATION_JOB_TITLE_COPY } from "../../assets/shared/email-first-cop
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
 /** @covers event.3.2.b */
 import { expect, test } from "@playwright/test";
-import { continueRegistrationWithEmail, ownDomainEmail, registerInBrowser } from "./helpers/registration";
+import {
+  registrationAction,
+  continueRegistrationWithEmail,
+  ownDomainEmail,
+  registerInBrowser,
+} from "./helpers/registration";
 import {
   registrationManageSchema,
   registrationManageUpdateResponseSchema,
@@ -176,7 +181,7 @@ test("verified approved-domain registration affiliates once and an organization 
     );
     expect((await subscribers()).subscribers).toMatchObject([{ subscribed: true }]);
     await attendee.goto(manageUrl);
-    await attendee.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
+    await (await registrationAction(attendee, "Cancel my registration…")).click();
     await acceptConfirmDialog(attendee, "Cancel registration");
     await expect(attendee.getByText("Registration cancelled.", { exact: true })).toBeVisible();
     const sinceSelected = await capturedEmailCount();

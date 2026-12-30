@@ -41,7 +41,7 @@ import { clientIpForIdentity, declinePasskeyOffer, openEmailSignIn, signInToPort
 import { eventInvitePreviewResponseSchema } from "../../assets/shared/schemas/event-invite-bulk";
 import { eventAttendeeInvitesListResponseSchema } from "../../assets/shared/schemas/event-invites";
 import { submitProposal, inviteCoSpeaker, PROPOSAL_EVENT_SLUG } from "./helpers/proposals";
-import { registerInBrowser } from "./helpers/registration";
+import { registrationAction, registerInBrowser } from "./helpers/registration";
 import { completeIndependentCapacityDisclosure } from "./helpers/independent-capacity";
 
 import {
@@ -856,11 +856,10 @@ test("attendee manages a registration and downloads a personal event calendar", 
   await registration.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(registration.getByText(/Updated-Attendee/)).toBeVisible();
   await expect(registration.getByText(/Discarded-Name/)).toHaveCount(0);
-  // Cancelling sits apart at the end of the record, behind the confirmation.
-  await registration.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
+  // Whole-registration commands share the record menu and retain their confirmation.
+  await (await registrationAction(registration, "Cancel my registration…")).click();
   await acceptConfirmDialog(page, "Cancel registration");
-  await expect(page.getByRole("button", { name: "Restore registration" })).toBeVisible();
-  await page.getByRole("button", { name: "Restore registration" }).click();
+  await (await registrationAction(page, "Restore registration")).click();
   await expect(registration.getByRole("button", { name: "Edit details", exact: true })).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(registration.getByText(email, { exact: true })).toBeVisible();
@@ -1185,10 +1184,7 @@ test("attendees invite colleagues and confirm a seat release from one day picker
   await expect(days.getByRole("button")).toHaveCount(1);
   await page.reload();
   await expect(days).toContainText("On demand");
-  await expect(page.getByRole("region", { name: "Cancel registration", exact: true })).not.toContainText(
-    "waiting list",
-  );
-  await page.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
+  await (await registrationAction(page, "Cancel my registration…")).click();
   const cancellation = page.getByRole("alertdialog");
   await expect(cancellation).not.toContainText("next person on the waiting list");
   for (const width of [1280, 375]) {

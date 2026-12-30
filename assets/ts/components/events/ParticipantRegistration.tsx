@@ -19,8 +19,9 @@ import { Spinner } from "../Spinner";
 import { confirmAction } from "../ConfirmDialog";
 import { Alert } from "../../ui/Alert";
 import { Button } from "../../ui/Button";
+import { Menu, type MenuItem } from "../../ui/Menu";
 import { TicketStandingNotice } from "./tickets/TicketStandingNotice";
-import { Panel, PanelBody } from "../../ui/Panel";
+import { Panel, PanelHeader, PanelBody } from "../../ui/Panel";
 import type { EventFormsResponse } from "../../shared/types";
 import { ParticipantRegistrationDetails } from "./ParticipantRegistrationDetails";
 import { ParticipantRegistrationForm, type RegistrationChange } from "./ParticipantRegistrationForm";
@@ -198,8 +199,42 @@ function RegistrationRecord({
     );
   }
 
+  const actions: MenuItem[] = [];
+  if (restorable)
+    actions.push({
+      id: "restore",
+      label: "Restore registration",
+      onSelect: () => void run(() => save({ action: "update" })),
+    });
+  if (status === "pending_email_confirmation")
+    actions.push({ id: "resend", label: "Resend confirmation email", onSelect: () => void run(resendConfirmation) });
+  if (!cancelled)
+    actions.push(
+      {
+        id: "cancel",
+        label: "Cancel my registration…",
+        danger: true,
+        separatorBefore: actions.length > 0,
+        onSelect: () => void cancelRegistration(),
+      },
+      {
+        id: "report",
+        label: "I did not request this registration…",
+        danger: true,
+        onSelect: () => void reportUnauthorized(),
+      },
+    );
+
   return (
     <Panel aria-label="Registration">
+      <PanelHeader
+        title="Registration"
+        menu={
+          !editing && actions.length > 0 ? (
+            <Menu label="Registration actions" align="end" disabled={busy} items={actions} />
+          ) : undefined
+        }
+      />
       <PanelBody>
         <div class="pk-stack pk-stack--loose">
           {error && <Alert tone="danger">{error}</Alert>}
@@ -212,9 +247,9 @@ function RegistrationRecord({
           />
           {cancelled && (
             <Alert>
-              This registration is cancelled.
+              This registration is canceled.
               {restorable
-                ? " You can restore it if registration is available."
+                ? " You can restore it from Registration actions if registration is available."
                 : " Contact the organizer to review it."}
             </Alert>
           )}
@@ -234,13 +269,6 @@ function RegistrationRecord({
           )}
           {!editing && (
             <>
-              <RecordCommands
-                busy={busy}
-                restorable={restorable}
-                pendingConfirmation={status === "pending_email_confirmation"}
-                onRestore={() => void run(() => save({ action: "update" }))}
-                onResend={() => void run(resendConfirmation)}
-              />
               <RegistrationDays
                 data={data}
                 busy={busy}
@@ -292,61 +320,10 @@ function RegistrationRecord({
                   />
                 </section>
               )}
-              {!cancelled && (
-                <section class="pk-stack pk-stack--snug" aria-label="Cancel registration">
-                  <SectionHeading level={3}>Not coming at all?</SectionHeading>
-                  <p class="pk-small pk-muted">
-                    Cancel to release any reserved places. To skip only one day, change that day above instead.
-                  </p>
-                  <div class="pk-cluster">
-                    <Button variant="danger-quiet" disabled={busy} onClick={() => void cancelRegistration()}>
-                      Cancel my registration…
-                    </Button>
-                  </div>
-                </section>
-              )}
-              {!cancelled && (
-                <div class="pk-cluster">
-                  <Button variant="danger-quiet" disabled={busy} onClick={() => void reportUnauthorized()}>
-                    I did not request this registration…
-                  </Button>
-                </div>
-              )}
             </>
           )}
         </div>
       </PanelBody>
     </Panel>
-  );
-}
-
-/** The commands the registration's current state calls for; nothing when it calls for none. */
-function RecordCommands({
-  busy,
-  restorable,
-  pendingConfirmation,
-  onRestore,
-  onResend,
-}: {
-  busy: boolean;
-  restorable: boolean;
-  pendingConfirmation: boolean;
-  onRestore: () => void;
-  onResend: () => void;
-}) {
-  if (!restorable && !pendingConfirmation) return null;
-  return (
-    <div class="pk-cluster">
-      {restorable && (
-        <Button variant="primary" loading={busy} onClick={onRestore}>
-          Restore registration
-        </Button>
-      )}
-      {pendingConfirmation && (
-        <Button variant="secondary" loading={busy} onClick={onResend}>
-          Resend confirmation email
-        </Button>
-      )}
-    </div>
   );
 }
