@@ -170,12 +170,10 @@ it("gives a released talk with a session page no dialog and links its title and 
   expect(title.getAttribute("href")).toBe(page);
   expect(title.hasAttribute("data-agenda-open-session")).toBe(false);
   expect(title.hasAttribute("aria-label")).toBe(false);
-  // The title is the card's one link; what the page holds is said, not linked again.
-  expect([...card.querySelectorAll(".pk-content-agenda__actions a")]).toHaveLength(0);
-  expect([...card.querySelectorAll(".pk-content-agenda__media-note")].map((note) => note.textContent)).toEqual([
-    "Recording",
-    "Slides",
-  ]);
+  // What the page holds is named in the footer, and each note opens that page rather than the media itself.
+  const notes = [...card.querySelectorAll<HTMLAnchorElement>("a.pk-content-agenda__media-note")];
+  expect(notes.map((note) => note.textContent)).toEqual(["Recording", "Slides"]);
+  expect(notes.map((note) => note.getAttribute("href"))).toEqual([page, page]);
 });
 it("keeps a published placeholder's slides as a working link instead of a page it cannot open", () => {
   const source = days();

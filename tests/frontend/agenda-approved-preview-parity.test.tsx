@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStringAsync } from "preact-render-to-string";
 import { agendaContent } from "../../assets/shared/public-agenda-content";
 import { agendaSnapshotSchema } from "../../assets/shared/schemas/event-agenda";
@@ -228,9 +228,15 @@ describe("approved static and portal agenda parity", () => {
       expect(canonical).toEqual(before);
     },
   );
-  it.each(["public", "private", "missing feed"])(
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it.each(["public", "private", "missing feed", "ended"])(
     "authored approved agenda exposes only its actual public calendar (%s)",
     async (scenario) => {
+      // The fixture's session ends on December 2, 2026; a finished event offers no calendar.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(scenario === "ended" ? "2026-12-03T00:00:00.000Z" : "2026-11-01T00:00:00.000Z");
       const agendaPath = "/events/approved-event/agenda/";
       const canonical = agendaSnapshotSchema.parse({
         ...snapshot,
@@ -289,6 +295,9 @@ describe("approved static and portal agenda parity", () => {
       const eventRoute = "/events/2026/approved-event/";
       const agendaPath = `${eventRoute}agenda/`;
       const historicRoute = "/events/2023/approved-event/";
+      // Before the fixture's December 2026 session, while the agenda still offers its calendar.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime("2026-11-01T00:00:00.000Z");
       const route =
         scenario === "historical root" ? historicRoute : scenario === "current agenda" ? agendaPath : eventRoute;
       const canonical = agendaSnapshotSchema.parse({

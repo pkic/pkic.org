@@ -58,6 +58,8 @@ data:
 
 The sixth Post-Quantum Cryptography Conference comes to the Metro Toronto Convention Centre. The organizations doing this work report back: what they migrated, what broke, and what they would do differently.
 
+Missed the last edition? [Watch the recordings and download the slides of Amsterdam 2026](/events/2026/pqc-conference-amsterdam-nl/agenda/).
+
 ::::cards layout=bento count=3
 :::card span=2 rows=2 media=image variant=solid
 ![The glass front of the Metro Toronto Convention Centre North Building, seen from Front Street](/content-media/events/2027/pqc-conference-toronto-ca/venue/mtcc-north-building.jpg)
@@ -315,6 +317,8 @@ An organization that uses these technologies only for its own operations is not 
 ## Scenes from Amsterdam 2026
 
 {{< carousel "photos/scenes/*" >}}
+
+Every talk is online: [watch the Amsterdam 2026 recordings](/events/2026/pqc-conference-amsterdam-nl/agenda/) or open the [YouTube playlist](https://www.youtube.com/playlist?list=PLarzICTFwD4o).
 {{< /band >}}
 
 {{< band style="brand" label="Toronto · November 16 to 18, 2027" >}}

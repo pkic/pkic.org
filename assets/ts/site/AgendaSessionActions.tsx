@@ -105,22 +105,23 @@ export function AgendaSessionActions({
             </a>
           )}
           {sessionPage ? (
-            // The card itself opens the talk's page, so what it has is said here, not offered as more links.
+            // What the talk's page holds; each note opens that page, where the media is watched and downloaded.
             <>
               {recording ? (
-                <span
+                <a
                   class="pk-content-agenda__media-note"
+                  href={sessionPage}
                   data-agenda-media-recording={session.recordingApproved || session.youtube ? "" : undefined}
                 >
                   <IconVideo />
                   Recording
-                </span>
+                </a>
               ) : null}
               {session.presentationUrl ? (
-                <span class="pk-content-agenda__media-note">
+                <a class="pk-content-agenda__media-note" href={sessionPage}>
                   <IconSlides />
                   Slides
-                </span>
+                </a>
               ) : null}
             </>
           ) : (
