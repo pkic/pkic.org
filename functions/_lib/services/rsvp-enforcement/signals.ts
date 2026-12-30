@@ -11,14 +11,14 @@ import { prepareQueueEmailStatement } from "../../email/outbox";
 import type { DatabaseLike, Env, StatementLike } from "../../types";
 import { nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareAuditLogAfterOneChange } from "../audit";
-import { registrationManagementLink } from "../registrations/capability-urls";
+import { registrationManagementEmailData } from "../registrations/capability-urls";
 import { HAS_NEWER_ACCEPT_SQL, type RsvpEnforcementCandidate } from "./candidates";
 import { rsvpOutboxId } from "./command-utils";
+import { resolveAppBaseUrl } from "../../config";
 
-async function manageUrl(candidate: RsvpEnforcementCandidate, env: Env): Promise<string> {
-  if (!env.APP_BASE_URL) return "";
-  return registrationManagementLink(
-    env.APP_BASE_URL,
+async function managementEmailData(candidate: RsvpEnforcementCandidate, env: Env) {
+  return registrationManagementEmailData(
+    resolveAppBaseUrl(env),
     {
       slug: candidate.event_slug,
       base_path: candidate.event_base_path,
@@ -26,8 +26,9 @@ async function manageUrl(candidate: RsvpEnforcementCandidate, env: Env): Promise
       settings_json: candidate.event_settings_json,
       visibility: candidate.event_visibility,
     },
-    { id: candidate.registration_id },
-  ).manageUrl;
+    { id: candidate.registration_id, user_id: candidate.user_id, manage_link_secret: candidate.manage_link_secret },
+    candidate.user_email,
+  );
 }
 
 function actionDueAt(candidate: RsvpEnforcementCandidate, warningSentAt: string): string {
@@ -145,7 +146,7 @@ export async function sendRsvpWarning(
 ): Promise<boolean> {
   const at = nowIso();
   const dueAt = actionDueAt(candidate, at);
-  const url = await manageUrl(candidate, env);
+  const management = await managementEmailData(candidate, env);
   const queued = prepareQueueEmailStatement(
     db,
     {
@@ -155,12 +156,12 @@ export async function sendRsvpWarning(
       eventId: candidate.event_id,
       recipientUserId: candidate.user_id,
       recipientEmail: candidate.user_email,
-      capabilityLinkValues: [url],
       data: {
         firstName: candidate.first_name ?? "",
         event_name: candidate.event_name,
         event_day: candidate.day_label ?? candidate.day_date ?? "",
-        manage_url: url,
+        ...management,
+        manage_url: management.manageUrl,
       },
       messageType: "transactional",
     },

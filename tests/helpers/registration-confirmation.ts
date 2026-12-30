@@ -11,7 +11,7 @@ import { fixtureDate } from "./fixture-calendar";
 
 const signingSecret = () => env.INTERNAL_SIGNING_SECRET ?? "test-signing-secret";
 
-/** The management capability a registrant receives by email. */
+/** A historical registration-management capability for legacy workflow fixtures. */
 export function issueRegistrationManageToken(db: DatabaseLike, registrationId: string): Promise<string> {
   return issueDatabaseCapability({
     db,

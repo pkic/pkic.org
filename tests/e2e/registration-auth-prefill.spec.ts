@@ -122,5 +122,13 @@ test("a nonmember registers, signs in from the registration email and changes th
   await expect(fresh.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
   await fresh.reload();
   await expect(fresh.getByText("Canada", { exact: true })).toBeVisible();
+  // Navigate as an email reader through the static-assets layer, including its historical event context.
+  await fresh.goto(
+    "/events/2026/historical-public-name/register/manage/?event=pqc-conference-amsterdam-nl&token=INVALID_TOKEN",
+  );
+  await expect(fresh.getByRole("link", { name: "View registration", exact: true })).toBeVisible();
+  await fresh.getByRole("link", { name: "View registration", exact: true }).click();
+  await expect(fresh).toHaveURL(manageUrl);
+  await expect(fresh.getByText("Canada", { exact: true })).toBeVisible();
   await fresh.close();
 });

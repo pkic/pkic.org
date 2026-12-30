@@ -27,6 +27,7 @@ import { completeIndependentCapacityDisclosure } from "./helpers/independent-cap
 import { agreeToHeadshotTerms, chooseHeadshotThroughUploadButton } from "./helpers/headshot-upload";
 import { headshotUploadResponseSchema } from "../../assets/shared/schemas/registration";
 import { fixtureDate } from "../helpers/fixture-calendar";
+import { acceptConfirmDialog } from "./helpers/confirm-dialog";
 
 const SENDGRID_URL_FILE = process.env.E2E_SENDGRID_URL_FILE ?? "test-results/e2e-sendgrid-url";
 
@@ -602,6 +603,7 @@ test.describe("browser workflows", () => {
     await onDemandRadio.scrollIntoViewIfNeeded();
     await onDemandRadio.evaluate((el) => (el as HTMLInputElement).click());
     await page.getByRole("button", { name: /Save changes/i }).click();
+    await acceptConfirmDialog(page, "Release seats and save");
     await expect(page.getByText(/Registration updated/i)).toBeVisible();
     await screenshot("03-attendance-type-changed-to-on-demand");
 
@@ -635,6 +637,8 @@ test.describe("browser workflows", () => {
     expect(acceptRegistrationUrl).toBeTruthy();
     expect(acceptDeclineUrl).toBeTruthy();
 
+    // The invited colleague opens their own email, without the inviter's account session.
+    await page.context().clearCookies();
     await page.goto(acceptRegistrationUrl);
     await expect(page).toHaveTitle(/Register for/);
     await fillInviteRegistration(page, {
@@ -665,9 +669,12 @@ test.describe("browser workflows", () => {
     await page.locator("[data-resend-invite-btn]").click();
     await expect(page.getByText(/a fresh link is on its way/i)).toBeVisible({ timeout: 10_000 });
 
-    const recoveredDeclineEmail = await waitForCapturedEmail(friendDecline, "Still considering");
+    const recoveredDeclineEmail = await waitForCapturedEmail(friendDecline, "");
     const recoveredDeclineUrl = extractUrlFromEmail(recoveredDeclineEmail, "/invite/");
     expect(new URL(recoveredDeclineUrl).searchParams.get("token")).toMatch(/^pkc1_/);
+    expect(new URL(recoveredDeclineUrl).searchParams.get("token")).not.toBe(
+      new URL(declineUrl).searchParams.get("token"),
+    );
     await page.goto(recoveredDeclineUrl);
     await expect(page.getByRole("heading", { name: /Not able to make it\?/i })).toBeVisible();
     const scheduleConflictRadio = page.getByRole("radio", { name: /Schedule conflict/i });
@@ -839,6 +846,7 @@ test.describe("browser workflows", () => {
     await page.goto(
       "/events/2026/pqc-conference-amsterdam-nl/register/manage/?token=INVALID_TOKEN_DEFINITELY_NOT_REAL",
     );
+    await page.getByRole("link", { name: "View registration", exact: true }).click();
     await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
     const invalidEnumStatus = await page.evaluate(async (id) => {
       const res = await fetch(`/api/v1/registrations/${encodeURIComponent(id)}`, {

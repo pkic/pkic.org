@@ -187,6 +187,8 @@ test("verified approved-domain registration affiliates once and an organization 
     await expect(attendee.getByRole("heading", { name: /You're registered/i })).toBeVisible();
     const selectedEmail = await waitForCapturedEmail(email, "registration is confirmed", { since: sinceSelected });
     await attendee.goto(extractEmailUrl(selectedEmail, `/registrations/${initial.result.registrationId}`));
+    // Finish the portal's own sign-in check before simulating a representation refresh failure.
+    await expect(attendee.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
     // The representation is chosen inside Edit details; the address follows it and is never typed.
     const changeIdentity = attendee.locator("[data-registration-flow='update']");
     const editRepresentation = async () => {
@@ -298,7 +300,7 @@ test("verified approved-domain registration affiliates once and an organization 
     await attendee.getByRole("button", { name: "Edit details", exact: true }).click();
     await expect(attendee.getByLabel("Country", { exact: true })).toHaveValue("CA");
     await attendee.goto(`/portal/#/events/pqc-conference-amsterdam-nl/promotion`);
-    const badge = attendee.locator("[data-og-badge-img]").first();
+    const badge = attendee.getByRole("img", { name: "Preview of your wide badge", exact: true });
     await expect(badge).toHaveAttribute("src", /[?&]v=/);
     await expect
       .poll(() => badge.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0))

@@ -10,11 +10,8 @@ import { registerSignedIn } from "./registrant";
 import { capturedEmailCount, waitForCapturedEmail } from "./sendgrid";
 import { eventDetailResponseSchema } from "../../../assets/shared/schemas/event-management";
 import { eventTermsResponseSchema } from "../../../assets/shared/schemas/forms";
-import {
-  registrationCreateSchema,
-  registrationManageSchema,
-  registrationManageUpdateResponseSchema,
-} from "../../../assets/shared/schemas/registration";
+import { registrationCreateSchema, registrationManageSchema } from "../../../assets/shared/schemas/registration";
+import { eventRegistrationManagementUpdateResponseSchema } from "../../../assets/shared/schemas/route-contracts-event-registration-management";
 import {
   sponsorshipCreateSchema,
   sponsorshipResponseSchema,
@@ -148,7 +145,7 @@ export async function prepareSponsorLiveFixture(staff: Page, attendee: Page) {
       data: registrationManageSchema.parse({ action: "cancel" }),
     });
     expect(canceled.status()).toBe(200);
-    registrationManageUpdateResponseSchema.parse(await canceled.json());
+    eventRegistrationManagementUpdateResponseSchema.parse(await canceled.json());
     return {
       sponsorId,
       operator,

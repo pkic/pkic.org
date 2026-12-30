@@ -620,34 +620,6 @@ We're sorry for the trouble.
   },
 
   // ─────────────────────────────────────────────────────────────────────────
-  // 10. Management link resend
-  // Sent when a registrant requests a fresh management link.
-  // Variables: eventName, firstName, manageUrl, myAgendaUrl, status
-  // ─────────────────────────────────────────────────────────────────────────
-  {
-    key: "registration_manage_link",
-    subjectTemplate: "Manage your registration for {{eventName}}",
-    content: `{{> greeting}}
-
-Here's the link to your registration for **{{eventName}}**. Use it to review, change, or cancel your registration at any time.
-
-:::button
-[Manage your registration →]({{manageUrl}})
-:::
-
-{{#if eq status "cancelled"}}{{else}}
-{{#if myAgendaUrl}}
-Plan the sessions you want to attend in [My agenda &rarr;]({{myAgendaUrl}})
-{{/if}}
-{{/if}}
-
-Didn't ask for this link? You can ignore this email.
-
-{{> sponsors_block}}
-`,
-  },
-
-  // ─────────────────────────────────────────────────────────────────────────
   // 11. Confirmation reminder (for unconfirmed registrations)
   // Sent automatically when a registration remains pending confirmation.
   // Variables: eventName, firstName, confirmationUrl, manageUrl

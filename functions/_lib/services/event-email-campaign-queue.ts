@@ -5,7 +5,7 @@ import { DIRECT_EMAIL_TEMPLATE_KEY, directEmailBodyPayload } from "../email/dire
 import type { DatabaseLike, StatementLike } from "../types";
 import { type EventRecord } from "./events";
 import { proposalPageUrl, registrationPageUrl } from "./frontend-links";
-import { registrationManagementLink } from "./registrations/capability-urls";
+import { registrationManagementEmailData } from "./registrations/capability-urls";
 import { campaignAuthoredTemplates } from "./event-email-campaign/template-content";
 import { templateVariableNames } from "../email/template-references";
 import { buildPersonalCampaignTemplateData } from "./event-email-campaign/template-data";
@@ -56,11 +56,18 @@ export async function prepareEventEmailCampaignPage(
   let queuedBatches = 0;
   if (input.sendMode === "personal") {
     for (const recipient of recipients) {
-      const manageUrl =
-        usesManageUrl && recipient.registrationId
-          ? registrationManagementLink(appBaseUrl, event, {
-              id: recipient.registrationId,
-            }).manageUrl
+      const managementEmailData =
+        usesManageUrl && recipient.registrationId && recipient.manageLinkSecret && recipient.userId
+          ? await registrationManagementEmailData(
+              appBaseUrl,
+              event,
+              {
+                id: recipient.registrationId,
+                user_id: recipient.userId,
+                manage_link_secret: recipient.manageLinkSecret,
+              },
+              recipient.email,
+            )
           : undefined;
       rows.push({
         ...(await campaignOutboxIdentity(campaignId, recipient)),
@@ -73,11 +80,11 @@ export async function prepareEventEmailCampaignPage(
         attachments: recipient.attachments,
         data: {
           ...buildPersonalCampaignTemplateData(recipient, { ...sharedEventVars, ...routeVars }, defaultVariableNames),
-          ...(manageUrl ? { manageUrl } : {}),
           __eventCampaignCustomText: input.customText ?? null,
           __subjectOverride: input.subjectOverride ?? null,
           ...directEmailBodyPayload(input.bodyContent),
           __campaignAudience: input.filter.audience,
+          ...managementEmailData,
         },
       });
     }

@@ -166,6 +166,24 @@ describe("headshot tile", () => {
     expect(showHeadshotDisclaimer).toHaveBeenCalledWith(expect.objectContaining({ texts: OWN_HEADSHOT_DISCLAIMER }));
   });
 
+  it("reports a refresh failure after the photo was saved", async () => {
+    let refuse!: (error: Error) => void;
+    const refreshed = new Promise<void>((_resolve, reject) => {
+      refuse = reject;
+    });
+    // Observe the same promise here so the regression can demonstrate the detached callback safely.
+    void refreshed.catch(() => undefined);
+    const props = tile({ onChanged: () => refreshed });
+    const container = mount(<HeadshotTile {...props} />);
+    await chooseFileThroughPhoto(container, "Upload photo of Ada Lovelace", photo());
+    expect(props.endpoint.upload).toHaveBeenCalledOnce();
+    await act(async () => {
+      refuse(new Error("The saved photo could not be refreshed. Reload the page."));
+      await Promise.resolve();
+    });
+    expect(vi.mocked(props.notify).mock.calls.at(-1)?.[1]).toBe("error");
+  });
+
   it("stores nothing and reports nothing when the reader declines the terms", async () => {
     vi.mocked(showHeadshotDisclaimer).mockImplementation(() => Promise.resolve(false));
     const props = tile();
