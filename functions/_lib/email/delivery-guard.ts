@@ -10,8 +10,19 @@ import type { DatabaseLike, Env } from "../types";
 import { AppError } from "../errors";
 import { accountAddressSignsInSql, liveAccountSql } from "../auth/email-sign-in-policy";
 export const emailDeliveryGuardSchema = z
-  .object({ id: databaseIdSchema, version: z.number().int().nonnegative() })
+  .object({
+    id: databaseIdSchema,
+    version: z.number().int().nonnegative(),
+    requireSignInRecipients: z.boolean().optional(),
+  })
   .strict();
+/** A domain can expose account recipients for its guard without copying authentication policy into migrations. */
+export function emailGuardAccountRecipientsAllowedSql(guardId: string): string {
+  return `NOT EXISTS (SELECT 1 FROM email_delivery_guard_recipients recipient
+    WHERE recipient.guard_id=${guardId}
+      AND NOT ${accountAddressSignsInSql("recipient.user_id", "recipient.recipient_email")})`;
+}
+
 /** Infrastructure consumes a declarative database policy, without importing domain services. */
 export async function validateEmailDeliveryGuard(
   db: DatabaseLike,
@@ -163,7 +174,8 @@ export async function validateEmailDeliveryGuard(
     throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
   const current = await first<{ deliverable: number }>(
     db,
-    "SELECT deliverable FROM email_delivery_guard_states WHERE id=? AND version=?",
+    `SELECT CASE WHEN state.deliverable=1 ${parsed.data.requireSignInRecipients ? `AND ${emailGuardAccountRecipientsAllowedSql("state.id")}` : ""}
+       THEN 1 ELSE 0 END AS deliverable FROM email_delivery_guard_states state WHERE state.id=? AND state.version=?`,
     [parsed.data.id, parsed.data.version],
   );
   if (current?.deliverable !== 1)

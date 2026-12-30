@@ -1,3 +1,5 @@
+import { accountAddressSignsInSql } from "../../auth/email-sign-in-policy";
+import { emailGuardAccountRecipientsAllowedSql } from "../../email/delivery-guard";
 import { MEETING_REMINDER_TEMPLATE_KEY } from "../../../../assets/shared/schemas/meeting-reminders";
 import { meetingEntryUrl } from "../../../../assets/shared/meeting-entry-navigation";
 import { newCapabilityLinkSecret } from "../../auth/capability-links";
@@ -13,6 +15,8 @@ import { nowIso } from "../../utils/time";
 import { guestPersonalMeetingUrl, memberPersonalMeetingUrl } from "./personal-entry-links";
 
 const PAGE_SIZE = 100;
+// Cloudflare permits 50 combined recipients; reserve one for the visible sender address.
+const BCC_CHUNK_SIZE = 49;
 interface Recipient {
   occurrence_id: string;
   series_id: string;
@@ -48,7 +52,7 @@ export async function runMeetingReminders(
       last_error='CAPABILITY_RESOURCE_STALE: Meeting reminder changed'
     WHERE id IN (SELECT outbox.id FROM email_outbox outbox
       JOIN meeting_reminder_delivery_guards guard ON guard.id=outbox.id AND guard.version=0
-      WHERE outbox.template_key=? AND outbox.status IN ('queued','retrying') AND guard.deliverable=0
+      WHERE outbox.template_key=? AND outbox.status IN ('queued','retrying') AND (guard.deliverable=0 OR NOT ${emailGuardAccountRecipientsAllowedSql("outbox.id")})
       ORDER BY outbox.created_at,outbox.id LIMIT ?)`)
     .bind(now, MEETING_REMINDER_TEMPLATE_KEY, bounded)
     .run();
@@ -65,7 +69,8 @@ export async function runMeetingReminders(
     LEFT JOIN meeting_occurrence_reminders reminder ON reminder.occurrence_id=eligible.occurrence_id
       AND reminder.recipient_email=eligible.recipient_email
     LEFT JOIN email_outbox previous ON previous.id=reminder.outbox_id
-    WHERE eligible.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ',?,'+' || eligible.reminder_minutes || ' minutes')
+    WHERE (eligible.user_id IS NULL OR ${accountAddressSignsInSql("eligible.user_id", "eligible.recipient_email")})
+      AND eligible.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ',?,'+' || eligible.reminder_minutes || ' minutes')
       AND (reminder.outbox_id IS NULL OR (previous.status='cancelled' AND previous.sent_at IS NULL
         AND instr(previous.last_error,'CAPABILITY_RESOURCE_STALE:')=1))
     ORDER BY eligible.starts_at,eligible.occurrence_id,eligible.recipient_email LIMIT ?`,
@@ -74,19 +79,26 @@ export async function runMeetingReminders(
   if (!recipients.length) return { queued: 0 };
   const page = recipients;
   const sender = outboundEmailSender(env, {}).email;
-  const bccIds = new Map<string, string>();
-  // One shared envelope per occurrence in this bounded page; every obligation is committed together.
+  const bccEnvelopes = new Map<string, { id: string; count: number }>();
+  // Bound each shared envelope independently of the recipient page; commit every obligation together.
   const userSecrets = new Map<string, string>();
   for (const row of page)
     if (row.delivery === "personal" && row.user_id && !userSecrets.has(row.user_id))
       userSecrets.set(row.user_id, row.link_secret ?? newCapabilityLinkSecret());
   const assignments = page.map((row) => {
     const bcc = row.delivery === "bcc" && row.user_id !== null;
-    if (bcc && !bccIds.has(row.occurrence_id)) bccIds.set(row.occurrence_id, uuid());
+    let envelope = bccEnvelopes.get(row.occurrence_id);
+    if (bcc) {
+      if (!envelope || envelope.count === BCC_CHUNK_SIZE) {
+        envelope = { id: uuid(), count: 0 };
+        bccEnvelopes.set(row.occurrence_id, envelope);
+      }
+      envelope.count++;
+    }
     return {
       ...row,
       bcc,
-      outbox_id: bcc ? bccIds.get(row.occurrence_id)! : uuid(),
+      outbox_id: bcc ? envelope!.id : uuid(),
       link_secret: row.user_id ? (userSecrets.get(row.user_id) ?? row.link_secret) : null,
     };
   });
@@ -124,9 +136,18 @@ export async function runMeetingReminders(
           startsAt: emailInstant(row.starts_at, row.timezone),
           joinUrl,
           __replyTo: sender,
-          __deliveryGuard: { id: row.outbox_id, version: 0 },
+          ...(!row.bcc && row.user_id
+            ? {
+                __meetingLocator: {
+                  userId: row.user_id,
+                  token: new URLSearchParams(new URL(joinUrl).hash.slice(1)).get("token"),
+                },
+              }
+            : {}),
+          __deliveryGuard: { id: row.outbox_id, version: 0, requireSignInRecipients: true },
           ...(row.bcc
             ? {
+                __bccAudienceOnly: true,
                 __bccRecipients: assignments
                   .filter((item) => item.outbox_id === row.outbox_id)
                   .map((item) => item.recipient_email),
@@ -148,7 +169,9 @@ export async function runMeetingReminders(
         LEFT JOIN meeting_occurrence_reminders reminder ON reminder.occurrence_id=eligible.occurrence_id
           AND reminder.recipient_email=eligible.recipient_email
         LEFT JOIN email_outbox previous ON previous.id=reminder.outbox_id
-        WHERE eligible.occurrence_id IS NULL OR eligible.user_id IS NOT json_extract(requested.value,'$.user_id')
+        WHERE eligible.occurrence_id IS NULL
+          OR (eligible.user_id IS NOT NULL AND NOT ${accountAddressSignsInSql("eligible.user_id", "eligible.recipient_email")})
+          OR eligible.user_id IS NOT json_extract(requested.value,'$.user_id')
           OR eligible.guest_id IS NOT json_extract(requested.value,'$.guest_id')
           OR eligible.guest_invitation_version IS NOT json_extract(requested.value,'$.guest_invitation_version')
           OR eligible.starts_at<>json_extract(requested.value,'$.starts_at')

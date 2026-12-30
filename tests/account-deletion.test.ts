@@ -213,13 +213,16 @@ describe("account deletion", () => {
     ).toHaveLength(1);
   });
 
-  it("erases primary and secondary addresses from historical BCC reminders without current receipts", async () => {
+  it("erases verified primary and secondary addresses from historical BCC reminders without current receipts", async () => {
     const email = "historical-reminder@example.test";
     const alias = "historical-alias@example.test";
     const remaining = "remaining-recipient@example.test";
     const userId = await insertUser(env.DB, email);
-    await env.DB.prepare("INSERT INTO user_emails (id,user_id,email,normalized_email,created_at) VALUES (?,?,?,?,?)")
-      .bind(crypto.randomUUID(), userId, alias, alias, nowIso())
+    await env.DB.prepare("UPDATE users SET email_verified_at=? WHERE id=?").bind(nowIso(), userId).run();
+    await env.DB.prepare(
+      "INSERT INTO user_emails (id,user_id,email,normalized_email,verified_at,created_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), userId, alias, alias, nowIso(), nowIso())
       .run();
     const ids: string[] = [];
     for (const status of ["cancelled", "sent", "queued"]) {

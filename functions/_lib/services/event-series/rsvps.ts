@@ -50,11 +50,15 @@ export async function recordOccurrenceRsvp(db: DatabaseLike, input: OccurrenceRs
         received_at, created_at, updated_at)
      SELECT ?, occurrence.id, ?,
             (SELECT invited.user_id FROM meeting_occurrence_invitations invited
-              WHERE invited.occurrence_id = ? AND invited.recipient_email = ?
+              WHERE invited.occurrence_id = ? AND lower(invited.recipient_email) = ?
               LIMIT 1),
             ?, ?, ?, ?, ?, ?
        FROM event_occurrences occurrence
-      WHERE occurrence.id = ? AND EXISTS(SELECT 1 FROM meeting_occurrence_invitations invited WHERE invited.occurrence_id=occurrence.id AND invited.recipient_email=?)
+      WHERE occurrence.id = ? AND (EXISTS(SELECT 1 FROM meeting_occurrence_invitations invited WHERE invited.occurrence_id=occurrence.id AND lower(invited.recipient_email)=?)
+        OR EXISTS (SELECT 1 FROM event_occurrence_guests guest
+          JOIN current_event_occurrence_subject_eligibility eligibility
+            ON eligibility.occurrence_id=occurrence.id AND eligibility.guest_id=guest.id
+          WHERE guest.normalized_email=?))
      ON CONFLICT(occurrence_id, attendee_email) DO UPDATE SET
        response_status = CASE WHEN excluded.received_at >= event_occurrence_rsvps.received_at
                               THEN excluded.response_status ELSE event_occurrence_rsvps.response_status END,
@@ -74,6 +78,7 @@ export async function recordOccurrenceRsvp(db: DatabaseLike, input: OccurrenceRs
       receivedAt,
       receivedAt,
       input.occurrenceId,
+      attendeeEmail,
       attendeeEmail,
     ],
   );

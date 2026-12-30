@@ -211,6 +211,8 @@ async function attemptOutboxDelivery(
     if (suppressed.size) {
       logInfo("EMAIL_POLICY_SKIPPED", { provider, messageType: row.message_type, recipients: suppressed.size });
     }
+    if (payload.__bccAudienceOnly === true && !allowedBcc?.length)
+      throw new AppError(409, "EMAIL_RECIPIENT_SUPPRESSED", "Every BCC audience recipient is suppressed.");
     let to = claim.recipientEmail;
     if (suppressed.has(to.toLowerCase())) {
       // Campaign BCC recipients are independent and share an identical message.

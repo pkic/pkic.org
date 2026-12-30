@@ -5,7 +5,7 @@ export const DEFAULT_TRANSACTIONAL_EMAIL_TEMPLATES = [
   {
     key: "meeting-starting-soon",
     subjectTemplate: "Starting soon: {{eventName}}",
-    content: "Hello,\n\n**{{eventName}}** starts at {{startsAt}}.\n\n[Join the meeting]({{joinUrl}})\n\nSign in to join. This reminder is only for people who accepted this meeting.\n\n{{> sponsors_block}}",
+    content: "Hello,\n\n**{{eventName}}** starts at {{startsAt}}.\n\n[Join the meeting]({{joinUrl}})\n\nUse your meeting link to join. You may need to sign in or verify your email. This reminder is only for people who accepted this meeting.\n\n{{> sponsors_block}}",
     contentType: "markdown",
     messageType: "transactional",
   },

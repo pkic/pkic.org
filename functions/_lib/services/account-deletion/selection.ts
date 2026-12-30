@@ -20,8 +20,9 @@ function removedTable(table: string): AccountDeletionRemovedTable {
 
 function linkPredicate(link: AccountDeletionLink, alias: string, depth: number): string {
   const parent = link.from ?? "users";
-  const match =
-    parent === "users"
+  const match = link.match
+    ? link.match(alias)
+    : parent === "users"
       ? `${alias}.${link.column} = ?1`
       : `${alias}.${link.column} IN (SELECT p${depth}.${link.key ?? "id"} FROM ${parent} p${depth} WHERE ${removedRowPredicate(parent, `p${depth}`, depth + 1)})`;
   return link.where ? `(${match} AND ${link.where(alias)})` : `(${match})`;

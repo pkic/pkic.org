@@ -1,4 +1,10 @@
 import {
+  meetingReminderErasedAddressesSql,
+  meetingReminderPersonalOwnedSql,
+  meetingReminderReceiptOwnedSql,
+  meetingReminderSendingOwnedSql,
+} from "../event-series/reminder-erasure";
+import {
   ACCOUNT_DELETION_REMOVABLE_PROPOSAL_STATUSES,
   type AccountDeletionBlockerKind,
   type AccountDeletionRemovedKind,
@@ -16,6 +22,8 @@ export type RowPredicate = (alias: string) => string;
 export interface AccountDeletionLink {
   /** The column that points at the parent. */
   column: string;
+  /** Derived ownership, for records linked through addresses or shared envelopes. */
+  match?: RowPredicate;
   /** The parent table: `users` unless the row belongs to another deleted row. */
   from?: string;
   /** The parent's key column; `id` unless stated. */
@@ -77,6 +85,11 @@ const leased =
 
 export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTable[] = [
   { table: "user_emails", kind: "email_address", links: [user("user_id")] },
+  part({
+    table: "meeting_occurrence_reminders",
+    kind: "email",
+    links: [{ column: "user_id", match: (a) => meetingReminderReceiptOwnedSql(a, "?1") }],
+  }),
   // Deleting participants and speakers writes these through triggers, so they are listed before both and go last.
   part({ table: "event_participant_source_revisions", kind: "registration", links: [user("user_id")] }),
   part({ table: "event_participant_source_revision_guards", kind: "registration", links: [user("user_id")] }),
@@ -148,7 +161,28 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
   part({ table: "unfinished_registrations", kind: "registration", links: [user("user_id")] }),
   part({ table: "event_participants", kind: "registration", links: [user("user_id")] }),
   part({ table: "event_badge_credentials", kind: "registration", links: [user("user_id")] }),
-  { table: "event_occurrence_rsvps", kind: "registration", links: [{ column: "user_id", foreignKey: false }] },
+  {
+    table: "event_occurrence_rsvps",
+    kind: "registration",
+    links: [
+      {
+        column: "user_id",
+        foreignKey: false,
+        match: (a) => `(${a}.user_id=?1 OR lower(${a}.attendee_email) IN (${meetingReminderErasedAddressesSql("?1")}))`,
+      },
+    ],
+  },
+  part({
+    table: "event_series_rsvps",
+    kind: "registration",
+    links: [
+      {
+        column: "attendee_email",
+        foreignKey: false,
+        match: (a) => `lower(${a}.attendee_email) IN (${meetingReminderErasedAddressesSql("?1")})`,
+      },
+    ],
+  }),
   { table: "session_proposals", kind: "proposal", links: [user("proposer_user_id", removableProposal)] },
   // Deleting a speaker bumps the roster revision, so the revisions are listed before the speakers and go after them.
   part({
@@ -209,12 +243,14 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
   { table: "account_policy_acceptances", kind: "consent", links: [user("user_id")] },
   { table: "consent_acceptances", kind: "consent", links: [user("user_id")] },
   { table: "event_access_term_acceptances", kind: "consent", links: [user("user_id")] },
-  part({
-    table: "meeting_occurrence_reminders",
+  {
+    table: "email_outbox",
     kind: "email",
-    links: [user("user_id")],
-  }),
-  { table: "email_outbox", kind: "email", links: [user("recipient_user_id")] },
+    links: [
+      user("recipient_user_id"),
+      { column: "id", foreignKey: false, match: (a) => meetingReminderPersonalOwnedSql(a, "?1") },
+    ],
+  },
   part({
     table: "organization_content_review_notification_intents",
     kind: "email",
@@ -265,10 +301,8 @@ const authored = (table: string, column: string, where?: RowPredicate) =>
 
 export const ACCOUNT_DELETION_BLOCKING_RULES: readonly AccountDeletionBlockingRule[] = [
   rule("event_participation", "email_outbox", "id", {
-    from: "meeting_occurrence_reminders",
     foreignKey: false,
-    key: "outbox_id",
-    where: (a) => `${a}.status = 'sending'`,
+    match: (a) => meetingReminderSendingOwnedSql(a, "?1"),
   }),
   rule("role", "user_roles", "user_id", { where: liveRole }),
   rule("role", "organization_secondary_contact_nominations", "nominated_user_id"),

@@ -15,11 +15,18 @@ CREATE TABLE meeting_occurrence_reminders (
 CREATE INDEX idx_meeting_occurrence_reminders_outbox ON meeting_occurrence_reminders(outbox_id);
 CREATE INDEX idx_meeting_occurrence_reminders_user ON meeting_occurrence_reminders(user_id,outbox_id) WHERE user_id IS NOT NULL;
 
--- Match the TEXT affinity of both subject columns across UNION branches so SQLite
--- can push recipient predicates into the canonical eligibility view instead of
--- materializing every active account for every scheduled occurrence. Policy is unchanged.
-DROP VIEW current_event_occurrence_subject_eligibility;
-CREATE VIEW current_event_occurrence_subject_eligibility AS
+-- Address-based erasure must not scan every guest or historical calendar reply.
+CREATE INDEX idx_meeting_reminder_recipient_address ON meeting_occurrence_reminders(lower(recipient_email));
+CREATE INDEX idx_meeting_guest_user ON event_occurrence_guests(user_id);
+CREATE INDEX idx_meeting_guest_address ON event_occurrence_guests(normalized_email);
+CREATE INDEX idx_meeting_occurrence_rsvp_user ON event_occurrence_rsvps(user_id);
+CREATE INDEX idx_meeting_occurrence_rsvp_address ON event_occurrence_rsvps(lower(attendee_email));
+CREATE INDEX idx_meeting_series_rsvp_address ON event_series_rsvps(lower(attendee_email));
+
+-- Keep the canonical invitation policy; consistent TEXT affinity lets SQLite push
+-- indexed subject predicates through both UNION branches instead of expanding all users.
+DROP VIEW event_occurrence_subject_candidates;
+CREATE VIEW event_occurrence_subject_candidates AS
 SELECT occurrence.id AS occurrence_id, event.id AS event_id,
        active_user.id AS user_id, CAST(NULL AS TEXT) AS guest_id
   FROM event_occurrences occurrence
@@ -27,6 +34,7 @@ SELECT occurrence.id AS occurrence_id, event.id AS event_id,
   JOIN events event ON event.id = series.event_id
   JOIN groups owner_group ON owner_group.id = event.owner_group_id AND owner_group.active = 1
   JOIN users active_user ON active_user.active = 1
+   AND active_user.pii_redacted_at IS NULL AND active_user.merged_into_user_id IS NULL
  WHERE occurrence.status = 'scheduled'
    AND (
      COALESCE(json_extract(event.settings_json, '$.memberEligibility'), 'owner_group') = 'public'
@@ -85,25 +93,10 @@ SELECT occurrence.id AS occurrence_id, event.id AS event_id,
    AND COALESCE(json_extract(event.settings_json, '$.guestPolicy'), 'none')
        IN ('occurrence_invitation', 'public_registration', 'invitation_only');
 
--- Calendar replies to one occurrence override the reply to its recurring master.
--- Only a live invited participant or an unrevoked guest can receive a reminder.
-CREATE INDEX idx_meeting_participant_invitation_occurrence
- ON email_outbox(substr(idempotency_key,32,36),recipient_email)
- WHERE template_key='meeting-participant-invitation';
-DROP VIEW meeting_occurrence_invitations;
-CREATE VIEW meeting_occurrence_invitations AS
- SELECT occurrence.id AS occurrence_id,delivery.user_id,delivery.recipient_email,delivery.recipient_name,delivery.sent_at
- FROM event_occurrences occurrence JOIN event_series_calendar_deliveries delivery ON delivery.series_id=occurrence.series_id
- WHERE delivery.cancelled=0
- UNION ALL
- SELECT occurrence.id,invited.recipient_user_id,invited.recipient_email,
-   COALESCE(json_extract(invited.payload_json,'$.recipientName'),invited.recipient_email),invited.created_at
- FROM event_occurrences occurrence JOIN email_outbox invited
-   ON substr(invited.idempotency_key,32,36)=occurrence.id AND invited.template_key='meeting-participant-invitation';
-
+-- Compose the explicit invitation/access policy introduced by migration 0061.
 CREATE VIEW meeting_reminder_recipients AS
  WITH invited AS (
-  SELECT invitation.occurrence_id, invitation.recipient_email, invitation.user_id, NULL AS guest_id
+  SELECT invitation.occurrence_id, lower(invitation.recipient_email) AS recipient_email, invitation.user_id, CAST(NULL AS TEXT) AS guest_id
   FROM meeting_occurrence_invitations invitation
   JOIN event_occurrences occurrence ON occurrence.id=invitation.occurrence_id
   JOIN users person ON person.id=invitation.user_id AND person.active=1
@@ -112,11 +105,8 @@ CREATE VIEW meeting_reminder_recipients AS
     AND occurrence.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day')
     AND EXISTS (SELECT 1 FROM current_event_occurrence_subject_eligibility eligibility
       WHERE eligibility.occurrence_id=occurrence.id AND eligibility.user_id=invitation.user_id)
-    AND (person.normalized_email=invitation.recipient_email OR EXISTS (
-    SELECT 1 FROM user_emails address WHERE address.user_id=person.id
-      AND address.normalized_email=invitation.recipient_email AND address.verified_at IS NOT NULL))
   UNION ALL
-  SELECT occurrence.id, guest.normalized_email, NULL, guest.id
+  SELECT occurrence.id, guest.normalized_email, CAST(NULL AS TEXT), guest.id
   FROM event_occurrences occurrence JOIN event_occurrence_guests guest
     ON guest.series_id=occurrence.series_id AND (guest.occurrence_id=occurrence.id OR guest.occurrence_id IS NULL)
   WHERE occurrence.status='scheduled' AND occurrence.starts_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -169,43 +159,29 @@ CREATE VIEW meeting_reminder_delivery_guards AS
    AND EXISTS (SELECT 1 FROM meeting_occurrence_reminders reminder WHERE reminder.outbox_id=outbox.id);
 
 
+-- Infrastructure checks account delivery addresses through the canonical runtime SQL policy.
+CREATE VIEW email_delivery_guard_recipients AS
+ SELECT outbox_id AS guard_id,user_id,recipient_email FROM meeting_occurrence_reminders WHERE user_id IS NOT NULL;
+
 DROP VIEW email_delivery_guard_states;
+CREATE VIEW meeting_invitation_delivery_guard_states AS
+ SELECT id,version,deliverable FROM agenda_email_delivery_guard_states
+ UNION ALL SELECT invitation.id, invitation.version*2 AS version,
+ CASE WHEN invitation.revoked_at IS NULL AND EXISTS (
+ SELECT 1 FROM current_event_occurrence_subject_eligibility eligible
+ JOIN event_occurrences occurrence ON occurrence.id=eligible.occurrence_id
+ WHERE occurrence.series_id=invitation.series_id AND eligible.user_id=invitation.user_id
+ AND (invitation.occurrence_id IS NULL OR occurrence.id=invitation.occurrence_id)
+ AND occurrence.ends_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ ) THEN 1 ELSE 0 END AS deliverable FROM meeting_invitations invitation
+ UNION ALL SELECT invitation.id,invitation.version*2+1,
+ CASE WHEN (invitation.revoked_at IS NOT NULL OR EXISTS(SELECT 1 FROM event_occurrences occurrence WHERE occurrence.id=invitation.occurrence_id AND occurrence.status='cancelled') OR NOT EXISTS(SELECT 1 FROM current_meeting_calendar_recipients eligible WHERE eligible.series_id=invitation.series_id AND eligible.user_id=invitation.user_id)) AND person.active=1 AND person.pii_redacted_at IS NULL AND person.merged_into_user_id IS NULL THEN 1 ELSE 0 END
+ FROM meeting_invitations invitation JOIN users person ON person.id=invitation.user_id
+ UNION ALL SELECT occurrence.id,occurrence.calendar_sequence*2+CASE WHEN occurrence.status='cancelled' THEN 1 ELSE 0 END,
+ CASE WHEN occurrence.status='cancelled' OR occurrence.ends_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE 0 END FROM event_occurrences occurrence
+ UNION ALL SELECT series.id,series.calendar_revision*2+CASE WHEN series.active=0 THEN 1 ELSE 0 END,1 FROM event_series series;
 CREATE VIEW email_delivery_guard_states AS
- SELECT reminder.id,reminder.sequence AS version,
- CASE WHEN reminder.status='queued' AND reminder.due_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') AND reminder.start_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
- AND person.active=1 AND person.email=reminder.recipient_email AND preference.reminder_enabled=1 AND preference.reminder_minutes=reminder.reminder_minutes
- AND participation.status='reserved' AND entry.sequence=reminder.sequence AND entry.status='confirmed'
- AND json_extract(occurrence.value,'$.startAt')=reminder.start_at
- AND registration.status='registered'
- AND EXISTS (
-   SELECT 1 FROM registration_day_attendance attendance
-   JOIN event_days day ON day.id=attendance.event_day_id
-   WHERE attendance.registration_id=registration.id AND day.event_id=registration.event_id
-     AND day.day_date=reminder.day_date
-     AND COALESCE((
-       SELECT CASE WHEN json_valid(option.value) THEN json_extract(option.value,'$.accessMode') END
-       FROM json_each(CASE WHEN json_valid(day.attendance_options_json) THEN day.attendance_options_json ELSE '[]' END) option
-       WHERE CASE WHEN json_valid(option.value) THEN json_extract(option.value,'$.value') END=attendance.attendance_type
-       LIMIT 1
-     ), CASE attendance.attendance_type WHEN 'in_person' THEN 'physical' WHEN 'virtual' THEN 'remote' ELSE 'none' END)=participation.attendance_mode
-     AND NOT EXISTS (
-       SELECT 1 FROM event_day_waitlist_entries waiting
-       WHERE waiting.registration_id=attendance.registration_id AND waiting.event_day_id=attendance.event_day_id
-         AND waiting.status IN ('waiting','offered','expired')
-     )
- )
- THEN 1 ELSE 0 END AS deliverable
- FROM agenda_session_reminders reminder
- JOIN users person ON person.id=reminder.user_id
- JOIN agenda_calendar_preferences preference ON preference.event_id=reminder.event_id AND preference.user_id=reminder.user_id
- LEFT JOIN agenda_session_participations participation ON participation.occurrence_id=reminder.occurrence_id AND participation.user_id=reminder.user_id
- LEFT JOIN agenda_calendar_entries entry ON entry.event_id=reminder.event_id AND entry.occurrence_id=reminder.occurrence_id AND entry.user_id=reminder.user_id
- LEFT JOIN registrations registration ON registration.event_id=reminder.event_id AND registration.user_id=reminder.user_id
- LEFT JOIN event_agenda_state state ON state.event_id=reminder.event_id
- LEFT JOIN event_agenda_publications publication ON publication.event_id=state.event_id AND publication.revision=state.published_revision
- LEFT JOIN json_each(publication.snapshot_json,'$.occurrences') occurrence ON json_extract(occurrence.value,'$.id')=reminder.occurrence_id
- UNION ALL SELECT invitation.id,0 AS version,CASE WHEN invitation.revoked_at IS NULL AND person.active=1 THEN 1 ELSE 0 END AS deliverable
- FROM agenda_session_invitations invitation JOIN users person ON person.id=invitation.user_id
+ SELECT id,version,deliverable FROM meeting_invitation_delivery_guard_states
  UNION ALL SELECT id,version,deliverable FROM meeting_reminder_delivery_guards;
 
 UPDATE email_template_versions
@@ -216,12 +192,12 @@ SET subject_template = 'Starting soon: {{eventName}}',
 
 [Join the meeting]({{joinUrl}})
 
-Sign in to join. This reminder is only for people who accepted this meeting.
+Use your meeting link to join. You may need to sign in or verify your email. This reminder is only for people who accepted this meeting.
 
 {{> sponsors_block}}',
     content_type = 'markdown',
     r2_object_key = NULL,
-    checksum_sha256 = 'c84f21bdd410bef0c53b113b1d24a7f7c753dc1175be9593ab75576fc3e8b0d1'
+    checksum_sha256 = '575cb6147872d7ed532ec5e2d16b944af20fda8b0f0d57950d652dcb4ab8d513'
 WHERE template_key = 'meeting-starting-soon'
   AND version = 1
   AND status = 'active'
@@ -244,12 +220,12 @@ SELECT
 
 [Join the meeting]({{joinUrl}})
 
-Sign in to join. This reminder is only for people who accepted this meeting.
+Use your meeting link to join. You may need to sign in or verify your email. This reminder is only for people who accepted this meeting.
 
 {{> sponsors_block}}',
   'markdown',
   NULL,
-  'c84f21bdd410bef0c53b113b1d24a7f7c753dc1175be9593ab75576fc3e8b0d1',
+  '575cb6147872d7ed532ec5e2d16b944af20fda8b0f0d57950d652dcb4ab8d513',
   'active',
   (SELECT id FROM users WHERE normalized_email = '' LIMIT 1),
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
