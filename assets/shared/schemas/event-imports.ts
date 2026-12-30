@@ -38,7 +38,6 @@ const importedFrontendRoutesSchema = z.object({
   registration: z.string().trim().regex(frontendPathPattern).max(300).optional(),
   registrationConfirm: z.string().trim().regex(frontendPathPattern).max(300).optional(),
   proposal: z.string().trim().regex(frontendPathPattern).max(300).optional(),
-  registrationManage: z.string().trim().regex(frontendPathPattern).max(300).optional(),
   proposalManage: z.string().trim().regex(frontendPathPattern).max(300).optional(),
   speakerManage: z.string().trim().regex(frontendPathPattern).max(300).optional(),
 });

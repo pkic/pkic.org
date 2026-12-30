@@ -11,7 +11,6 @@ interface EventSettingsRoutes {
   registration?: string;
   registrationConfirm?: string;
   proposal?: string;
-  registrationManage?: string;
   proposalManage?: string;
   speakerManage?: string;
   speakerPresentation?: string;
@@ -87,7 +86,6 @@ export interface EventFrontendRoutes {
   registrationPath: string;
   registrationConfirmPath: string;
   proposalPath: string;
-  registrationManagePath: string;
   proposalManagePath: string;
   speakerManagePath: string;
   speakerPresentationPath: string;
@@ -104,7 +102,6 @@ function defaultFrontendPaths(
     registrationPath: buildEventFlowPath(base, "registration"),
     registrationConfirmPath: buildEventFlowPath(base, "registrationConfirm"),
     proposalPath: buildEventFlowPath(base, "proposal"),
-    registrationManagePath: buildEventFlowPath(base, "registrationManage"),
     proposalManagePath: buildEventFlowPath(base, "proposalManage"),
     speakerManagePath: buildEventFlowPath(base, "speakerManage"),
     speakerPresentationPath: buildEventFlowPath(base, "speakerPresentation"),
@@ -168,7 +165,6 @@ export function resolveEventFrontendRoutes(
     registration: normalizeFrontendPath(routes.registration, basePath),
     registrationConfirm: normalizeFrontendPath(routes.registrationConfirm, basePath),
     proposal: normalizeFrontendPath(routes.proposal, basePath),
-    registrationManage: normalizeFrontendPath(routes.registrationManage, basePath),
     proposalManage: normalizeFrontendPath(routes.proposalManage, basePath),
     speakerManage: normalizeFrontendPath(routes.speakerManage, basePath),
     speakerPresentation: normalizeFrontendPath(routes.speakerPresentation, basePath),
@@ -182,7 +178,6 @@ export function resolveEventFrontendRoutes(
     registrationPath: configured.registration ?? defaults.registrationPath,
     registrationConfirmPath: configured.registrationConfirm ?? defaults.registrationConfirmPath,
     proposalPath: configured.proposal ?? defaults.proposalPath,
-    registrationManagePath: configured.registrationManage ?? defaults.registrationManagePath,
     proposalManagePath: configured.proposalManage ?? defaults.proposalManagePath,
     speakerManagePath: configured.speakerManage ?? defaults.speakerManagePath,
     speakerPresentationPath: configured.speakerPresentation ?? defaults.speakerPresentationPath,

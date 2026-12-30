@@ -112,10 +112,16 @@ async function postConfirmation(body: {
   });
 }
 
-function patchManage(token: string, body: unknown, headers?: HeadersInit): Promise<Response> {
+async function patchManage(registrationId: string, body: unknown, headers?: HeadersInit): Promise<Response> {
+  const userId = await env.DB.prepare("SELECT user_id FROM registrations WHERE id=?")
+    .bind(registrationId)
+    .first<string>("user_id");
+  if (!userId) throw new Error("Registration fixture not found");
+  const session = await createMemberSession(env.DB, userId, crypto.randomUUID(), undefined, null);
   const requestHeaders = new Headers(headers);
   requestHeaders.set("content-type", "application/json");
-  return callApi(env, `/api/v1/registrations/access/${encodeURIComponent(token)}`, {
+  requestHeaders.set("authorization", `Bearer ${session}`);
+  return callApi(env, `/api/v1/registrations/${registrationId}`, {
     method: "PATCH",
     headers: requestHeaders,
     body: JSON.stringify(body),
@@ -411,7 +417,7 @@ describe("registration workflows", () => {
     const memberSession = await createMemberSession(env.DB, userId, "member-email-change-session");
 
     const response = await patchManage(
-      confirmed.manageToken,
+      confirmed.registration.id,
       { action: "update", email: "member-new@example.test" },
       { cookie: `pkic_session=${encodeURIComponent(memberSession)}` },
     );
@@ -761,7 +767,7 @@ describe("registration workflows", () => {
         offerExpiresAt: null,
       },
     ]);
-    expect(payload.manageUrl).toContain("/register/manage/");
+    expect(payload.manageUrl).toContain("/portal/#/events/pqc-2026/registrations/");
 
     const outboxRows = await queryAll<{ payload_json: string }>(
       env.DB,
@@ -990,13 +996,13 @@ describe("registration workflows", () => {
       manageUrl: string;
       dayAttendance: Array<{ statusLabel: string; waitlistStatus: string; isWaitlistOffer: boolean }>;
     }>(env.DB, env, offerPayloadRows[0].payload_json);
-    const offeredManageToken = new URL(offerPayload.manageUrl).searchParams.get("token") as string;
+    const offeredRegistrationId = new URL(offerPayload.manageUrl).hash.split("/").at(-1)!;
     expect(offerPayload.waitlistOfferNotice).toBe(true);
     expect(offerPayload.dayAttendance[0].statusLabel).toBe("Waitlist offer sent");
     expect(offerPayload.dayAttendance[0].waitlistStatus).toBe("offered");
     expect(offerPayload.dayAttendance[0].isWaitlistOffer).toBe(true);
 
-    const acceptResponse = await patchManage(offeredManageToken, {
+    const acceptResponse = await patchManage(offeredRegistrationId, {
       action: "update",
       dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
@@ -1025,7 +1031,7 @@ describe("registration workflows", () => {
       .bind(expiredConfirmed.registration.id)
       .run();
 
-    const expiredResponse = await patchManage(expiredConfirmed.manageToken, {
+    const expiredResponse = await patchManage(expiredConfirmed.registration.id, {
       action: "update",
       dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "in_person" }],
       claimDayWaitlistOffers: [fixtureDate("2026-12-01")],
@@ -1251,7 +1257,7 @@ describe("registration workflows", () => {
       waitlistClaimWindowHours: 24,
       signingSecret: "test-signing-secret",
     });
-    const saved = await patchManage(confirmed.manageToken, {
+    const saved = await patchManage(confirmed.registration.id, {
       action: "update",
       firstName: "Published",
       lastName: "Member",
@@ -1260,7 +1266,7 @@ describe("registration workflows", () => {
     expect(await queryAll(env.DB, "SELECT resource_id,reason_code FROM site_publication_requests")).toEqual([
       { resource_id: person.userId, reason_code: "user_profile_changed" },
     ]);
-    const repeated = await patchManage(confirmed.manageToken, {
+    const repeated = await patchManage(confirmed.registration.id, {
       action: "update",
       firstName: "Published",
       lastName: "Member",
@@ -1301,7 +1307,7 @@ describe("registration workflows", () => {
     ).run();
 
     try {
-      const response = await patchManage(confirmed.manageToken, {
+      const response = await patchManage(confirmed.registration.id, {
         action: "update",
         dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
         firstName: "After",
@@ -1350,7 +1356,7 @@ describe("registration workflows", () => {
       signingSecret: "test-signing-secret",
     });
     const request = () =>
-      patchManage(confirmed.manageToken, {
+      patchManage(confirmed.registration.id, {
         action: "update",
         dayAttendance: [{ dayDate: fixtureDate("2026-12-01"), attendanceType: "on_demand" }],
         firstName: "After",

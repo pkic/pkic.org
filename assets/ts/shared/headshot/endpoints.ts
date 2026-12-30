@@ -3,8 +3,8 @@
  * cropped image and one that removes it.
  *
  * Every headshot resource takes the same two methods on its own URL — a
- * person's record, the signed-in user, a proposal speaker, a token-bound
- * registration — and they differ only in how the image travels: as the
+ * person's record, the signed-in user, or a proposal speaker — and they
+ * differ only in how the image travels: as the
  * request body typed by its own media type, or as the `file` field of a form
  * for the routes that read multipart. The tile is written once against this
  * interface rather than once per resource.

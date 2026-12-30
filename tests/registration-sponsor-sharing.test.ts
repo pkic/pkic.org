@@ -29,7 +29,7 @@ import { signAdminManageJwt } from "../functions/_lib/utils/jwt";
 import { sha256Hex } from "../functions/_lib/utils/crypto";
 import { callApi } from "./helpers/app";
 import { createGroup } from "../functions/_lib/services/groups";
-import { createAdminSession, createMemberSession } from "./helpers/auth";
+import { createAdminSession, createMemberSession, registrationOwnerHeaders } from "./helpers/auth";
 import { seedEventAndAdmin } from "./helpers/context";
 import { mutateAfterNextStatement, mutateBeforeNextBatch, mutateBeforeMatchingQuery } from "./helpers/database-races";
 import {
@@ -82,7 +82,7 @@ async function fixture() {
     purpose: "registration_manage",
     resourceId: registrationId,
   });
-  const path = `/api/v1/registrations/access/${encodeURIComponent(token)}`;
+  const path = `/api/v1/registrations/${registrationId}`;
   return { eventId, userId, registrationId, token, path, admin };
 }
 
@@ -91,6 +91,7 @@ async function withdraw(path: string, session?: string, cookieSession?: string) 
     method: "PATCH",
     headers: {
       "content-type": "application/json",
+      ...(!session && !cookieSession ? await registrationOwnerHeaders(env.DB, path.split("/").at(-1)!) : {}),
       ...(session ? { authorization: `Bearer ${session}` } : {}),
       ...(cookieSession ? { cookie: `pkic_session=${encodeURIComponent(cookieSession)}` } : {}),
     },
@@ -98,7 +99,9 @@ async function withdraw(path: string, session?: string, cookieSession?: string) 
   });
 }
 async function read(path: string) {
-  const response = await callApi(env, path);
+  const response = await callApi(env, path, {
+    headers: await registrationOwnerHeaders(env.DB, path.split("/").at(-1)!),
+  });
   expect(response.status, await response.clone().text()).toBe(200);
   return registrationManageReadResponseSchema.parse(await response.json());
 }
@@ -188,22 +191,21 @@ describe("attendee sponsor sharing withdrawal", () => {
     expect(await listSponsorAttendeesForExport(env.DB, f.eventId, 10)).toEqual([]);
   });
 
-  it("refuses another user's authenticated registration and a revoked capability without consent or audit changes", async () => {
+  it("refuses another account and keeps owner access independent of legacy capability rotation", async () => {
     const f = await fixture();
     const before = await acceptanceRows(f.registrationId);
     const other = await insertIndividualMember(env.DB, "H6", "other@synthetic.example");
     const session = await createMemberSession(env.DB, other.userId, crypto.randomUUID(), undefined, other.identityId);
     expect((await withdraw(`/api/v1/registrations/${f.registrationId}`, session)).status).toBe(404);
-    expect((await withdraw(f.path, session)).status).toBe(403);
-    expect((await withdraw(f.path, undefined, session)).status).toBe(403);
+    expect((await withdraw(f.path, session)).status).toBe(404);
+    expect((await withdraw(f.path, undefined, session)).status).toBe(404);
     expect(await acceptanceRows(f.registrationId)).toEqual(before);
     expect(await auditCount(f.registrationId)).toBe(0);
     await env.DB.prepare("UPDATE registrations SET manage_link_secret=? WHERE id=?")
       .bind(crypto.randomUUID(), f.registrationId)
       .run();
-    expect((await withdraw(f.path)).status).toBe(404);
-    expect(await acceptanceRows(f.registrationId)).toEqual(before);
-    expect(await auditCount(f.registrationId)).toBe(0);
+    expect((await withdraw(f.path)).status).toBe(200);
+    expect(await auditCount(f.registrationId)).toBe(1);
   });
 
   it("allows only the owner's live session and refuses delegated administration and mixed actions", async () => {
@@ -218,8 +220,8 @@ describe("attendee sponsor sharing withdrawal", () => {
       ttlSeconds: 3600,
     });
     const delegatedPath = `/api/v1/registrations/access/${encodeURIComponent(delegated)}`;
-    expect((await read(delegatedPath)).sponsorSharing.allowed).toBe(true);
-    expect((await withdraw(delegatedPath)).status).toBe(403);
+    expect((await callApi(env, delegatedPath)).status).toBe(404);
+    expect((await callApi(env, delegatedPath, { method: "PATCH" })).status).toBe(404);
     expect(
       registrationManageSchema.safeParse({ action: "withdraw_sponsor_sharing", attendanceType: "virtual" }).success,
     ).toBe(false);

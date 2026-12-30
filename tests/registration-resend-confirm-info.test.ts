@@ -1,6 +1,4 @@
-import { getEventBySlug } from "../functions/_lib/services/events";
-import { queueRegistrationManageLinkRecovery } from "../functions/_lib/services/registrations/manage-link-recovery";
-import { mutateBeforeMatchingQuery } from "./helpers/database-races";
+import { registrationOwnerHeaders } from "./helpers/auth";
 import { buildCreateIdentityStatement } from "../functions/_lib/services/membership/identities";
 import { insertOrganization } from "./helpers/membership";
 import { seedMemberApplication } from "./helpers/member-applications";
@@ -12,36 +10,21 @@ import { ADMINISTRATOR_FIXTURE_USER_SQL } from "./helpers/administrator";
  * Covers:
  *  - GET  /api/v1/events/:slug/registrations/confirm-info?token=...
  *  - POST /api/v1/events/:slug/registrations/resend-confirmation
- *  - POST /api/v1/events/:slug/registrations/resend-manage-link
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { resetDb } from "./helpers/reset-db";
 import { env } from "cloudflare:workers";
-import { createTestRateLimiter, seedEventAndAdmin, queryAll } from "./helpers/context";
+import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { seedWorkflowEmailTemplates } from "./helpers/event-workflow";
 import { materializeQueuedCapabilityLinks } from "../functions/_lib/services/capability-links";
-import { getRegistrationByManageToken } from "../functions/_lib/services/registrations";
 import { callApi } from "./helpers/app";
 import { gateNextBatch } from "./helpers/d1-batch-gate";
-import {
-  registrationConfirmInfoResponseSchema,
-  registrationManageReadResponseSchema,
-} from "../assets/shared/schemas/registration";
+import { registrationConfirmInfoResponseSchema } from "../assets/shared/schemas/registration";
 import { eventRegistrationManagementUpdateResponseSchema } from "../assets/shared/schemas/route-contracts-event-registration-management";
 import { createAdminSession, signInRegistrant } from "./helpers/auth";
 import { createPendingRegistration } from "./helpers/registration-confirmation";
 import { fixtureDate } from "./helpers/fixture-calendar";
-
-const signingSecret = "test-signing-secret";
-
-function resendManageLink(environment: typeof env, email: string, clientIp = "203.0.113.20"): Promise<Response> {
-  return callApi(environment, "/api/v1/events/pqc-2026/registrations/resend-manage-link", {
-    method: "POST",
-    headers: { "content-type": "application/json", "cf-connecting-ip": clientIp },
-    body: JSON.stringify({ email }),
-  });
-}
 
 /** Organizers correct a registrant's address; an attendee's address follows their identity. */
 async function organizerChangesEmail(registrationId: string, email: string): Promise<Response> {
@@ -138,7 +121,8 @@ describe("confirm-info endpoint", () => {
 
   it("advances only the canonical guard revision for a pending registration's name-only edit", async () => {
     await seedEventAndAdmin(env.DB);
-    const { confirmationToken, manageToken, registrationId } = await registerAttendee();
+    const { confirmationToken, registrationId } = await registerAttendee();
+    const ownerHeaders = await registrationOwnerHeaders(env.DB, registrationId);
     const response = await callApi(
       env,
       `/api/v1/events/pqc-2026/registrations/confirm-info?token=${encodeURIComponent(confirmationToken)}`,
@@ -150,9 +134,9 @@ describe("confirm-info endpoint", () => {
         registrationId,
       ]);
     const [before] = await revisions();
-    const updated = await callApi(env, `/api/v1/registrations/access/${encodeURIComponent(manageToken)}`, {
+    const updated = await callApi(env, `/api/v1/registrations/${registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...ownerHeaders },
       body: JSON.stringify({ action: "update", firstName: "Updated" }),
     });
     expect(updated.status, await updated.clone().text()).toBe(200);
@@ -627,324 +611,5 @@ describe("resend-confirmation endpoint", () => {
     const queuedAfter = (await queryAll<{ count: number }>(env.DB, "SELECT COUNT(*) AS count FROM email_outbox"))[0]
       .count;
     expect(queuedAfter).toBe(queuedBefore);
-  });
-});
-
-describe("resend-manage-link endpoint", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
-
-  beforeEach(async () => {
-    await resetDb();
-    fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202, headers: { "x-message-id": "msg-1" } }));
-    vi.stubGlobal("fetch", fetchMock);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  async function setupRepresentationRecipient() {
-    await seedEventAndAdmin(env.DB);
-    const [admin] = await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL);
-    await seedWorkflowEmailTemplates(env.DB, admin.id);
-    const registered = await registerAttendee();
-    const [{ user_id: userId }] = await queryAll<{ user_id: string }>(
-      env.DB,
-      "SELECT user_id FROM registrations WHERE id=?",
-      [registered.registrationId],
-    );
-    const identity = await buildCreateIdentityStatement(env.DB, {
-      userId,
-      organizationId: await insertOrganization(env.DB, "Recovery representation"),
-      source: "account",
-      startImmediately: true,
-    });
-    const emailId = crypto.randomUUID();
-    const at = new Date().toISOString();
-    await env.DB.batch([
-      identity.statement,
-      env.DB.prepare(`INSERT INTO user_emails (id,user_id,email,normalized_email,verified_at,verification_method,created_at)
-        VALUES (?,?,'work@example.test','work@example.test',?,'staff',?)`).bind(emailId, userId, at, at),
-      env.DB.prepare("UPDATE identities SET email_id=? WHERE id=?").bind(emailId, identity.identityId),
-      env.DB.prepare("UPDATE registrations SET registration_identity_id=?,status='registered' WHERE id=?").bind(
-        identity.identityId,
-        registered.registrationId,
-      ),
-    ]);
-    return { ...registered, emailId, identityId: identity.identityId };
-  }
-
-  it("matches and delivers recovery to the verified representation address", async () => {
-    await setupRepresentationRecipient();
-    expect((await resendManageLink(env, "WORK@example.test")).status).toBe(200);
-    expect(
-      await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'"),
-    ).toEqual([{ recipient_email: "work@example.test" }]);
-  });
-
-  it.each(["not started", "ended", "blocked"])(
-    "uses the account mailbox after the representation is %s",
-    async (state) => {
-      const f = await setupRepresentationRecipient();
-      const recoveryEnvironment = {
-        ...env,
-        EMAIL_RATE_LIMITER: createTestRateLimiter(100),
-        IP_RATE_LIMITER: createTestRateLimiter(100),
-      };
-      const at = new Date().toISOString();
-      // The identities constraint requires blocked identities to be ended too.
-      await env.DB.prepare("UPDATE identities SET started_at=?, ended_at=?, blocked_at=? WHERE id=?")
-        .bind(
-          state === "not started" ? null : at,
-          state === "ended" || state === "blocked" ? at : null,
-          state === "blocked" ? at : null,
-          f.identityId,
-        )
-        .run();
-      const path = `/api/v1/registrations/access/${encodeURIComponent(f.manageToken)}`;
-      const view = await callApi(env, path);
-      expect(view.status).toBe(200);
-      expect(registrationManageReadResponseSchema.parse(await view.json()).user.email).toBe(f.email);
-      const updated = await callApi(env, path, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "update", firstName: "Updated" }),
-      });
-      expect(updated.status, await updated.clone().text()).toBe(200);
-      expect(
-        await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_updated'"),
-      ).toEqual([{ recipient_email: f.email }]);
-      expect((await resendManageLink(recoveryEnvironment, "work@example.test")).status).toBe(200);
-      expect(
-        await queryAll(
-          env.DB,
-          "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'",
-        ),
-      ).toHaveLength(0);
-      expect((await resendManageLink(recoveryEnvironment, f.email)).status).toBe(200);
-      expect(
-        await queryAll(
-          env.DB,
-          "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'",
-        ),
-      ).toEqual([{ recipient_email: f.email }]);
-    },
-  );
-
-  it.each(["work@bücher.example", "WORK@xn--bcher-kva.example"])(
-    "matches the stored normalized representation mailbox for %s",
-    async (email) => {
-      const f = await setupRepresentationRecipient();
-      await env.DB.prepare("UPDATE user_emails SET email=?,normalized_email=? WHERE id=?")
-        .bind("work@bücher.example", "work@xn--bcher-kva.example", f.emailId)
-        .run();
-      const limited = {
-        ...env,
-        EMAIL_RATE_LIMITER: createTestRateLimiter(10),
-        IP_RATE_LIMITER: createTestRateLimiter(10),
-      };
-      expect((await resendManageLink(limited, email)).status).toBe(200);
-      expect(
-        await queryAll(
-          env.DB,
-          "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'",
-        ),
-      ).toEqual([{ recipient_email: "work@bücher.example" }]);
-    },
-  );
-
-  it("recovers through the account address when the registration uses another verified mailbox", async () => {
-    const f = await setupRepresentationRecipient();
-    expect((await resendManageLink(env, f.email)).status).toBe(200);
-    expect(
-      await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'"),
-    ).toEqual([{ recipient_email: f.email }]);
-  });
-
-  it("uses the account address while registration awaits confirmation", async () => {
-    const f = await setupRepresentationRecipient();
-    await env.DB.prepare("UPDATE registrations SET status='pending_email_confirmation' WHERE id=?")
-      .bind(f.registrationId)
-      .run();
-    const event = await getEventBySlug(env.DB, "pqc-2026");
-    expect(
-      await queueRegistrationManageLinkRecovery(env.DB, event, "work@example.test", "https://app.test"),
-    ).toBeNull();
-    expect(await queueRegistrationManageLinkRecovery(env.DB, event, f.email, "https://app.test")).not.toBeNull();
-    expect(
-      await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'"),
-    ).toEqual([{ recipient_email: f.email }]);
-  });
-
-  it("suppresses recovery when the representation address changes before enqueueing", async () => {
-    const f = await setupRepresentationRecipient();
-    const event = await getEventBySlug(env.DB, "pqc-2026");
-    const db = mutateBeforeMatchingQuery(
-      env.DB,
-      (sql) => sql.includes("INSERT") && sql.includes("email_outbox"),
-      () => env.DB.prepare("UPDATE user_emails SET verified_at=NULL WHERE id=?").bind(f.emailId).run(),
-    );
-    expect(await queueRegistrationManageLinkRecovery(db, event, "work@example.test", "https://app.test")).toBeNull();
-    expect(
-      await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'"),
-    ).toHaveLength(0);
-  });
-
-  it("sends a fresh manage link without invalidating the earlier link", async () => {
-    // A public event's manage link is the token page; other events manage in the portal.
-    await seedEventAndAdmin(env.DB, { visibility: "public" });
-    const admin = (await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL))[0];
-    await seedWorkflowEmailTemplates(env.DB, admin.id);
-
-    // Register + confirm
-    const { registrationId, email, manageToken } = await registerAttendee();
-
-    // Confirm the registration to make it "registered"
-    await env.DB.prepare("UPDATE registrations SET status = 'registered', confirmation_link_secret = NULL WHERE id = ?")
-      .bind(registrationId)
-      .run();
-    const secretBefore = (
-      await queryAll<{ manage_link_secret: string }>(
-        env.DB,
-        "SELECT manage_link_secret FROM registrations WHERE id = ?",
-        registrationId,
-      )
-    )[0].manage_link_secret;
-
-    const response = await resendManageLink(env, email);
-
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { success: boolean };
-    expect(body.success).toBe(true);
-
-    const queued = (
-      await queryAll<{ payload_json: string }>(
-        env.DB,
-        "SELECT payload_json FROM email_outbox WHERE template_key = 'registration_manage_link' ORDER BY created_at DESC LIMIT 1",
-      )
-    )[0];
-    const delivered = await materializeQueuedCapabilityLinks(
-      env.DB,
-      env,
-      JSON.parse(queued.payload_json) as Record<string, unknown>,
-    );
-    const freshToken = new URL(delivered.manageUrl as string).searchParams.get("token") as string;
-    expect(new URL(delivered.myAgendaUrl as string).hash).toMatch(/^#\/events\/[^/]+\/agenda\?mine=1$/);
-    const [earlierRegistration, freshRegistration] = await Promise.all([
-      getRegistrationByManageToken(env.DB, manageToken, signingSecret),
-      getRegistrationByManageToken(env.DB, freshToken, signingSecret),
-    ]);
-    expect(earlierRegistration.id).toBe(registrationId);
-    expect(freshRegistration.id).toBe(registrationId);
-    const secretAfter = (
-      await queryAll<{ manage_link_secret: string }>(
-        env.DB,
-        "SELECT manage_link_secret FROM registrations WHERE id = ?",
-        registrationId,
-      )
-    )[0].manage_link_secret;
-    expect(secretAfter).toBe(secretBefore);
-  });
-
-  it("sends a person registered for an event without public pages to their portal registration", async () => {
-    await seedEventAndAdmin(env.DB);
-    const admin = (await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL))[0];
-    await seedWorkflowEmailTemplates(env.DB, admin.id);
-    const { registrationId, email } = await registerAttendee();
-    await env.DB.prepare("UPDATE registrations SET status = 'registered', confirmation_link_secret = NULL WHERE id = ?")
-      .bind(registrationId)
-      .run();
-
-    const limited = {
-      ...env,
-      EMAIL_RATE_LIMITER: createTestRateLimiter(10),
-      IP_RATE_LIMITER: createTestRateLimiter(10),
-    };
-    expect((await resendManageLink(limited, email)).status).toBe(200);
-    const [queued] = await queryAll<{ payload_json: string }>(
-      env.DB,
-      "SELECT payload_json FROM email_outbox WHERE template_key = 'registration_manage_link' ORDER BY created_at DESC LIMIT 1",
-    );
-    const delivered = await materializeQueuedCapabilityLinks(
-      env.DB,
-      env,
-      JSON.parse(queued.payload_json) as Record<string, unknown>,
-    );
-    const manageUrl = new URL(delivered.manageUrl as string);
-    expect(manageUrl.pathname).toBe("/portal/");
-    expect(manageUrl.hash).toBe(`#/events/pqc-2026/registrations/${registrationId}`);
-    expect(manageUrl.searchParams.get("token")).toBeNull();
-  });
-
-  it("never sends a manage capability to an unverified pending address", async () => {
-    await seedEventAndAdmin(env.DB);
-    const admin = (await queryAll<{ id: string }>(env.DB, ADMINISTRATOR_FIXTURE_USER_SQL))[0];
-    await seedWorkflowEmailTemplates(env.DB, admin.id);
-    const { registrationId, email } = await registerAttendee();
-
-    const change = await organizerChangesEmail(registrationId, "unverified-pending@example.test");
-    expect(change.status, await change.clone().text()).toBe(200);
-
-    const before = await queryAll<{ total: number }>(
-      env.DB,
-      "SELECT COUNT(*) AS total FROM email_outbox WHERE template_key = 'registration_manage_link'",
-    );
-    expect((await resendManageLink(env, "unverified-pending@example.test")).status).toBe(200);
-    const afterPendingRequest = await queryAll<{ total: number }>(
-      env.DB,
-      "SELECT COUNT(*) AS total FROM email_outbox WHERE template_key = 'registration_manage_link'",
-    );
-    expect(afterPendingRequest).toEqual(before);
-
-    const limited = {
-      ...env,
-      EMAIL_RATE_LIMITER: createTestRateLimiter(10),
-      IP_RATE_LIMITER: createTestRateLimiter(10),
-    };
-    expect((await resendManageLink(limited, email)).status).toBe(200);
-    await expect(
-      queryAll<{ recipient_email: string }>(
-        env.DB,
-        `SELECT recipient_email FROM email_outbox
-          WHERE template_key = 'registration_manage_link'
-          ORDER BY created_at DESC LIMIT 1`,
-      ),
-    ).resolves.toEqual([{ recipient_email: email }]);
-  });
-
-  it("returns success even for non-existent email (prevents enumeration)", async () => {
-    await seedEventAndAdmin(env.DB);
-
-    const response = await resendManageLink(env, "nobody@example.test");
-
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { success: boolean };
-    expect(body.success).toBe(true);
-  });
-
-  it("rejects with invalid email format", async () => {
-    await seedEventAndAdmin(env.DB);
-
-    const response = await resendManageLink(env, "not-an-email");
-
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({ error: { code: "VALIDATION_ERROR" } });
-  });
-
-  it("rate-limits repeated manage-link resends for the same email", async () => {
-    await seedEventAndAdmin(env.DB);
-    const limitedEnv = {
-      ...env,
-      EMAIL_RATE_LIMITER: createTestRateLimiter(3),
-      IP_RATE_LIMITER: createTestRateLimiter(20),
-    };
-    const email = `rate-limit-${crypto.randomUUID()}@example.test`;
-
-    const makeRequest = () => resendManageLink(limitedEnv, email);
-
-    expect((await makeRequest()).status).toBe(200);
-    expect((await makeRequest()).status).toBe(200);
-    expect((await makeRequest()).status).toBe(200);
-    expect((await makeRequest()).status).toBe(429);
   });
 });

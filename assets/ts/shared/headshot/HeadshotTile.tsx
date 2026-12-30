@@ -98,7 +98,7 @@ export function HeadshotTile(props: HeadshotTileProps) {
           throw readable(cause, "Could not remove the photo.");
         }
       }}
-      onChanged={() => void props.onChanged(changedTo.current)}
+      onChanged={() => props.onChanged(changedTo.current)}
       toast={props.notify}
     />
   );

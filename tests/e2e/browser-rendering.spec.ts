@@ -27,6 +27,7 @@ import { completeIndependentCapacityDisclosure } from "./helpers/independent-cap
 import { agreeToHeadshotTerms, chooseHeadshotThroughUploadButton } from "./helpers/headshot-upload";
 import { headshotUploadResponseSchema } from "../../assets/shared/schemas/registration";
 import { fixtureDate } from "../helpers/fixture-calendar";
+import { acceptConfirmDialog } from "./helpers/confirm-dialog";
 
 const SENDGRID_URL_FILE = process.env.E2E_SENDGRID_URL_FILE ?? "test-results/e2e-sendgrid-url";
 
@@ -545,16 +546,11 @@ test.describe("browser workflows", () => {
     await screenshot("01-partial-capacity-confirmed");
 
     const secondRegisteredEmail = await waitForCapturedEmail(capacityTwo, "confirmed");
-    const secondManageUrl = extractUrlFromEmail(secondRegisteredEmail, "/register/manage/");
+    const secondManageUrl = extractUrlFromEmail(secondRegisteredEmail, "/registrations/");
     await page.goto(secondManageUrl);
 
-    await expect(page.locator("[data-manage-status-badge]")).toHaveText(/Confirmed/i, { timeout: 15_000 });
-    await expect(page.locator("[data-manage-status-banner]")).toContainText(
-      "Some day-specific entries still need attention.",
-    );
-    await expect(page.locator("[data-day-waitlist-section]")).toContainText(
-      "Tuesday 1 December 2026: On the waitlist (general)",
-    );
+    await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+    await expect(page.getByText(/On the waiting list/).first()).toBeVisible();
     await screenshot("02-partial-capacity-manage-friendly-state");
 
     errorMonitor.assertClean();
@@ -594,11 +590,10 @@ test.describe("browser workflows", () => {
 
     // Wait for the "confirmed" email which carries the manage URL
     const confirmedEmail = await waitForCapturedEmail(alice, "confirmed");
-    const manageUrl = extractUrlFromEmail(confirmedEmail, "/register/manage/");
+    const manageUrl = extractUrlFromEmail(confirmedEmail, "/registrations/");
 
-    const registrationManageRoute = `/events/2026/pqc-conference-amsterdam-nl/register/manage/?event=pqc-conference-amsterdam-nl&token=${encodeURIComponent(new URL(manageUrl).searchParams.get("token") ?? "")}`;
-    await page.goto(registrationManageRoute);
-    await expect(page.getByText(/Hi Alice, we're looking forward to seeing you/i)).toBeVisible();
+    await page.goto(manageUrl);
+    await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
     // The page opens on the registration's details; the form waits for Edit details.
     await expect(page.getByRole("definition").filter({ hasText: "Vegetarian" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Save changes/i })).toBeHidden();
@@ -608,23 +603,19 @@ test.describe("browser workflows", () => {
     await onDemandRadio.scrollIntoViewIfNeeded();
     await onDemandRadio.evaluate((el) => (el as HTMLInputElement).click());
     await page.getByRole("button", { name: /Save changes/i }).click();
-    await expect(page.getByText(/Changes saved/i)).toBeVisible();
+    await acceptConfirmDialog(page, "Release seats and save");
+    await expect(page.getByText(/Registration updated/i)).toBeVisible();
     await screenshot("03-attendance-type-changed-to-on-demand");
 
-    const manageToken = new URL(manageUrl).searchParams.get("token");
-    expect(manageToken).toBeTruthy();
-
-    // Invite two attendees via the API using Alice's manage token. The accepted
-    // one names an organization, which then claims their domain: it is their own.
+    // Invite colleagues through the same signed-in account used to register.
     const friendAccept = ownDomainEmail("friend-accept");
     const friendDecline = ownDomainEmail("friend-decline");
     const inviteResp = await page.evaluate(
-      async ({ token, friendAccept, friendDecline }) => {
+      async ({ friendAccept, friendDecline }) => {
         const res = await fetch("/api/v1/events/pqc-conference-amsterdam-nl/invites", {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             invites: [
@@ -635,7 +626,7 @@ test.describe("browser workflows", () => {
         });
         return res.status;
       },
-      { token: manageToken, friendAccept, friendDecline },
+      { friendAccept, friendDecline },
     );
     expect(inviteResp).toBe(200);
 
@@ -646,6 +637,8 @@ test.describe("browser workflows", () => {
     expect(acceptRegistrationUrl).toBeTruthy();
     expect(acceptDeclineUrl).toBeTruthy();
 
+    // The invited colleague opens their own email, without the inviter's account session.
+    await page.context().clearCookies();
     await page.goto(acceptRegistrationUrl);
     await expect(page).toHaveTitle(/Register for/);
     await fillInviteRegistration(page, {
@@ -659,7 +652,7 @@ test.describe("browser workflows", () => {
 
     // Ensure the confirmation email arrived for the accepted invite
     const acceptConfirmedEmail = await waitForCapturedEmail(friendAccept, "confirmed");
-    const acceptManageUrl = extractUrlFromEmail(acceptConfirmedEmail, "/register/manage/");
+    const acceptManageUrl = extractUrlFromEmail(acceptConfirmedEmail, "/registrations/");
     expect(acceptManageUrl).toBeTruthy();
 
     // Decline-invite flow
@@ -676,9 +669,12 @@ test.describe("browser workflows", () => {
     await page.locator("[data-resend-invite-btn]").click();
     await expect(page.getByText(/a fresh link is on its way/i)).toBeVisible({ timeout: 10_000 });
 
-    const recoveredDeclineEmail = await waitForCapturedEmail(friendDecline, "Still considering");
+    const recoveredDeclineEmail = await waitForCapturedEmail(friendDecline, "");
     const recoveredDeclineUrl = extractUrlFromEmail(recoveredDeclineEmail, "/invite/");
     expect(new URL(recoveredDeclineUrl).searchParams.get("token")).toMatch(/^pkc1_/);
+    expect(new URL(recoveredDeclineUrl).searchParams.get("token")).not.toBe(
+      new URL(declineUrl).searchParams.get("token"),
+    );
     await page.goto(recoveredDeclineUrl);
     await expect(page.getByRole("heading", { name: /Not able to make it\?/i })).toBeVisible();
     const scheduleConflictRadio = page.getByRole("radio", { name: /Schedule conflict/i });
@@ -845,41 +841,21 @@ test.describe("browser workflows", () => {
     await screenshot("02-xss-firstname-escaped-on-success-panel");
 
     const confirmedEmail = await waitForCapturedEmail(sec, "confirmed");
-    const manageUrl = extractUrlFromEmail(confirmedEmail, "/register/manage/");
-    const validToken = new URL(manageUrl).searchParams.get("token") ?? "";
-
-    // ── 4. Invalid manage token: graceful error, no crash ─────────────────
+    const manageUrl = extractUrlFromEmail(confirmedEmail, "/registrations/");
+    const registrationId = new URL(manageUrl).hash.split("/").at(-1)!;
     await page.goto(
-      `/events/2026/pqc-conference-amsterdam-nl/register/manage/?event=pqc-conference-amsterdam-nl&token=INVALID_TOKEN_DEFINITELY_NOT_REAL`,
+      "/events/2026/pqc-conference-amsterdam-nl/register/manage/?token=INVALID_TOKEN_DEFINITELY_NOT_REAL",
     );
-    await expect(page.getByText(/invalid|error|expired|not found/i)).toBeVisible({ timeout: 10_000 });
-    await screenshot("04-invalid-manage-token-graceful-error");
-
-    // ── 5. API with fabricated token → 4xx, never 200 or 500 ───────────────
-    const apiResults = await page.evaluate(async () => {
-      const fake = encodeURIComponent("FAKE-TOKEN-000000000000000000000000");
-      const [getStatus, patchStatus] = await Promise.all([
-        fetch(`/api/v1/registrations/access/${fake}`).then((r) => r.status),
-        fetch(`/api/v1/registrations/access/${fake}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "cancel" }),
-        }).then((r) => r.status),
-      ]);
-      return { getStatus, patchStatus };
-    });
-    expect([401, 403, 404]).toContain(apiResults.getStatus);
-    expect([401, 403, 404]).toContain(apiResults.patchStatus);
-
-    // ── 6. Schema validation: SQL-injection in enum field → 400, not 500 ───
-    const invalidEnumStatus = await page.evaluate(async (token) => {
-      const res = await fetch(`/api/v1/registrations/access/${encodeURIComponent(token)}`, {
+    await page.getByRole("link", { name: "View registration", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+    const invalidEnumStatus = await page.evaluate(async (id) => {
+      const res = await fetch(`/api/v1/registrations/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "update", attendanceType: "'; DROP TABLE registrations; --" }),
       });
       return res.status;
-    }, validToken);
+    }, registrationId);
     expect(invalidEnumStatus).toBe(400);
 
     // ── 7. Speaker manage token isolation ─────────────────────────────────
@@ -945,68 +921,6 @@ test.describe("browser workflows", () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────────────
-  test("covers resend of registration manage link", async ({ page }) => {
-    await setupPage(page);
-    const errorMonitor = monitorErrors(page);
-    const screenshot = createScreenshotter(page);
-
-    // Register and confirm a fresh attendee
-    const resendTester = ownDomainEmail("resend-tester");
-    await page.goto("/events/2026/pqc-conference-amsterdam-nl/register/");
-    await fillRegistrationStep1(page, {
-      firstName: "Resend",
-      lastName: "Tester",
-      email: resendTester,
-      organization: `Resend Test Org ${Date.now()}`,
-    });
-    await fillRegistrationStep2(page);
-    await fillRegistrationStep3(page);
-    await fillRegistrationStep4(page, resendTester);
-    await expect(page.getByRole("heading", { name: /You're registered/i })).toBeVisible({ timeout: 15_000 });
-
-    const originalManageEmail = await waitForCapturedEmail(resendTester, "confirmed");
-    const originalManageUrl = extractUrlFromEmail(originalManageEmail, "/register/manage/");
-    const originalManageToken = new URL(originalManageUrl).searchParams.get("token") ?? "";
-    expect(originalManageToken).toMatch(/^pkc1_/);
-
-    // A pre-migration or otherwise invalid token must reveal the resend form.
-    await page.goto(
-      `/events/2026/pqc-conference-amsterdam-nl/register/manage/?event=pqc-conference-amsterdam-nl&token=${"b".repeat(64)}`,
-    );
-    await expect(page.locator("[data-resend-manage-section]")).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/request a fresh management link below/i)).toBeVisible();
-    await screenshot("01-resend-manage-form-visible");
-
-    // Fill the email address and request a fresh link
-    await page.locator("[data-resend-manage-email]").fill(resendTester);
-    await page.locator("[data-resend-manage-btn]").click();
-    await expect(page.getByText(/you will receive an email shortly/i)).toBeVisible({ timeout: 10_000 });
-    await screenshot("02-resend-manage-submitted");
-
-    // Wait for fresh management link email (subject: "Manage your registration for …")
-    const newManageEmail = await waitForCapturedEmail(resendTester, "Manage your registration");
-    const newManageUrl = extractUrlFromEmail(newManageEmail, "/register/manage/");
-    const newManageToken = new URL(newManageUrl).searchParams.get("token") ?? "";
-    expect(newManageToken).toMatch(/^pkc1_/);
-
-    // The refreshed token must load the full management page
-    await page.goto(
-      `/events/2026/pqc-conference-amsterdam-nl/register/manage/?event=pqc-conference-amsterdam-nl&token=${encodeURIComponent(newManageToken)}`,
-    );
-    await expect(page.getByText(/Hi Resend, we're looking forward to seeing you/i)).toBeVisible({ timeout: 10_000 });
-    await screenshot("03-refreshed-manage-link-works");
-
-    // Requesting another message must not invalidate an earlier unexpired link.
-    await page.goto(
-      `/events/2026/pqc-conference-amsterdam-nl/register/manage/?event=pqc-conference-amsterdam-nl&token=${encodeURIComponent(originalManageToken)}`,
-    );
-    await expect(page.getByText(/Hi Resend, we're looking forward to seeing you/i)).toBeVisible({ timeout: 10_000 });
-    await screenshot("04-original-manage-link-still-works");
-
-    errorMonitor.assertClean();
-  });
-
-  // ─────────────────────────────────────────────────────────────────────────────
   test("covers speaker nomination invite, proposal via invite link, decline, and speaker manage link resend", async ({
     page,
   }) => {
@@ -1029,18 +943,12 @@ test.describe("browser workflows", () => {
     await fillRegistrationStep4(page, nominator);
     await expect(page.getByRole("heading", { name: /You're registered/i })).toBeVisible({ timeout: 15_000 });
 
-    const nominatorConfirmedEmail = await waitForCapturedEmail(nominator, "confirmed");
-    const nominatorManageUrl = extractUrlFromEmail(nominatorConfirmedEmail, "/register/manage/");
-    const nominatorManageToken = new URL(nominatorManageUrl).searchParams.get("token") ?? "";
-    expect(nominatorManageToken).toBeTruthy();
-
     // Nominate speakers via the API (no browser page exists for this endpoint)
-    const speakerInviteStatus = await page.evaluate(async (token) => {
+    const speakerInviteStatus = await page.evaluate(async () => {
       const res = await fetch("/api/v1/events/pqc-conference-amsterdam-nl/speakers/invitations", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           invites: [
@@ -1050,7 +958,7 @@ test.describe("browser workflows", () => {
         }),
       });
       return res.status;
-    }, nominatorManageToken);
+    });
     expect(speakerInviteStatus).toBe(200);
     await screenshot("01-speakers-nominated");
 

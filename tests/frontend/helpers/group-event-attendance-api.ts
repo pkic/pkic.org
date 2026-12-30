@@ -2,7 +2,6 @@ import { vi } from "vitest";
 import {
   EVENT_ID,
   REGISTRATION_ENDPOINT,
-  MANAGE_ACCESS_ENDPOINT,
   json,
   registrationList,
   attendanceDetail,
@@ -33,9 +32,7 @@ export function installAttendanceApi(waitlisted: boolean) {
         const detail = attendanceDetail(waitlisted);
         return json({ success: true, ...detail, registration: { ...detail.registration, status: "cancelled" } });
       }
-      if (method === "POST" && url.pathname === MANAGE_ACCESS_ENDPOINT) {
-        return json({ manageUrl: "https://portal.example.test/events/architecture-workshop/manage#token" });
-      }
+
       if (method === "POST" && url.pathname === `${REGISTRATION_ENDPOINT}/notifications`) {
         return json({ success: true, message: "Email queued" });
       }

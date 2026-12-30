@@ -54,7 +54,6 @@ describe("event frontend routes and hydration contracts", () => {
     expect(withBasePath.registrationPath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/");
     expect(withBasePath.registrationConfirmPath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/confirm/");
     expect(withBasePath.proposalPath).toBe("/events/2026/pqc-conference-amsterdam-nl/propose/");
-    expect(withBasePath.registrationManagePath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/manage/");
     expect(withBasePath.proposalManagePath).toBe("/events/2026/pqc-conference-amsterdam-nl/propose/manage/");
   });
 
@@ -84,7 +83,6 @@ describe("event frontend routes and hydration contracts", () => {
     expect(withYear.registrationPath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/");
     expect(withYear.registrationConfirmPath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/confirm/");
     expect(withYear.proposalPath).toBe("/events/2026/pqc-conference-amsterdam-nl/propose/");
-    expect(withYear.registrationManagePath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/manage/");
     expect(withYear.proposalManagePath).toBe("/events/2026/pqc-conference-amsterdam-nl/propose/manage/");
   });
 
@@ -99,7 +97,6 @@ describe("event frontend routes and hydration contracts", () => {
             registration: "register/",
             registrationConfirm: "register/confirm/",
             proposal: "propose/",
-            registrationManage: "register/manage/",
             proposalManage: "propose/manage/",
             speakerManage: "speaker-manage/",
             speakerPresentation: "propose/presentation/",
@@ -113,7 +110,6 @@ describe("event frontend routes and hydration contracts", () => {
     expect(relative.registrationPath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/");
     expect(relative.registrationConfirmPath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/confirm/");
     expect(relative.proposalPath).toBe("/events/2026/pqc-conference-amsterdam-nl/propose/");
-    expect(relative.registrationManagePath).toBe("/events/2026/pqc-conference-amsterdam-nl/register/manage/");
     expect(relative.proposalManagePath).toBe("/events/2026/pqc-conference-amsterdam-nl/propose/manage/");
     // All keys configured, so no fallback needed
     expect(relative.usedFallback).toBe(false);

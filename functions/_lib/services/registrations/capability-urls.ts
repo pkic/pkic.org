@@ -2,36 +2,28 @@ import { AppError } from "../../errors";
 import { queuedCapabilityTokenBoundToSecret } from "../capability-links";
 import { registrationConfirmPageUrl, registrationManagePageUrl, type RegistrationRouteSource } from "../frontend-links";
 import type { RegistrationRecord } from "./types";
-
-const REGISTRATION_MANAGE_CAPABILITY_TTL_SECONDS = 30 * 24 * 60 * 60;
+import { sha256Hex } from "../../utils/crypto";
 
 type RegistrationConfirmationEvent = Pick<
   RegistrationRouteSource,
   "slug" | "base_path" | "starts_at" | "settings_json"
 >;
 
-/**
- * Creates an outbox-only registration-management capability bound to the
- * exact secret generation at enqueue time. The raw secret never enters the
- * queued payload, so a delayed message cannot mint authority after rotation.
- */
-export async function registrationManageCapability(
+/** The portal URL is a locator; queued private content still belongs to this recipient and generation. */
+export async function registrationManagementEmailData(
   appBaseUrl: string,
   event: RegistrationRouteSource,
-  registration: Pick<RegistrationRecord, "id" | "manage_link_secret">,
-): Promise<{ manageToken: string; manageUrl: string }> {
-  if (!registration.manage_link_secret) {
-    throw new AppError(409, "MANAGE_LINK_UNAVAILABLE", "Registration management is no longer available");
-  }
-  const manageToken = await queuedCapabilityTokenBoundToSecret(
-    "registration_manage",
-    registration.id,
-    registration.manage_link_secret,
-    REGISTRATION_MANAGE_CAPABILITY_TTL_SECONDS,
-  );
+  registration: Pick<RegistrationRecord, "id" | "user_id" | "manage_link_secret">,
+  recipientEmail: string,
+) {
   return {
-    manageToken,
-    manageUrl: registrationManagePageUrl(appBaseUrl, event, { token: manageToken, registrationId: registration.id }),
+    manageUrl: registrationManagePageUrl(appBaseUrl, event, { registrationId: registration.id }),
+    __currentRecipient: { userId: registration.user_id, email: recipientEmail },
+    __capabilityGeneration: {
+      purpose: "registration_manage" as const,
+      resourceId: registration.id,
+      linkSecretFingerprint: await sha256Hex(registration.manage_link_secret),
+    },
   };
 }
 

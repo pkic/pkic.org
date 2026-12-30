@@ -25,6 +25,7 @@ import { getRegistrationByManageToken } from "../functions/_lib/services/registr
 import { queueRegistrationStatusEmail } from "../functions/_lib/services/registrations/status-notifications";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { fixtureDate } from "./helpers/fixture-calendar";
+import { validateEmailDeliveryGuard } from "../functions/_lib/email/delivery-guard";
 
 async function createRegistration(
   db: Parameters<typeof createRegistrationRaw>[0],
@@ -356,7 +357,7 @@ describe("Registration Email Change", () => {
       const signingSecret = "test-signing-secret";
       const ownerEventId = await createTestEvent();
       const otherEventId = await createTestEvent();
-      // Only a public event's status email carries the token management link this test follows.
+      // A delayed status email must stop when its recipient's registration generation changes.
       await run(env.DB, "UPDATE events SET visibility = 'public' WHERE id = ?", [ownerEventId]);
       const user = await findOrCreateUser(env.DB, { email: "bound-original@example.com" });
       await env.DB.prepare("UPDATE users SET email_verified_at=?,email_verification_method='magic_link' WHERE id=?")
@@ -456,17 +457,14 @@ describe("Registration Email Change", () => {
       await expect(getRegistrationByManageToken(env.DB, siblingManageToken, signingSecret)).rejects.toMatchObject({
         code: "REGISTRATION_NOT_FOUND",
       });
-      await expect(
-        materializeQueuedCapabilityLinks(
-          env.DB,
-          env,
-          JSON.parse(
-            (await first<{ payload_json: string }>(env.DB, "SELECT payload_json FROM email_outbox WHERE id = ?", [
-              delayedStatus.outboxId,
-            ]))!.payload_json,
-          ) as Record<string, unknown>,
-        ),
-      ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+      const delayedPayload = JSON.parse(
+        (await first<{ payload_json: string }>(env.DB, "SELECT payload_json FROM email_outbox WHERE id = ?", [
+          delayedStatus.outboxId,
+        ]))!.payload_json,
+      ) as Record<string, unknown>;
+      await expect(validateEmailDeliveryGuard(env.DB, delayedPayload)).rejects.toMatchObject({
+        code: "CAPABILITY_RESOURCE_STALE",
+      });
       await expect(
         getRegistrationByManageToken(env.DB, newAddressConfirmation.manageToken, signingSecret),
       ).resolves.toMatchObject({ id: owner.registration.id });
@@ -486,10 +484,9 @@ describe("Registration Email Change", () => {
           ]))!.payload_json,
         ) as Record<string, unknown>,
       );
-      const freshToken = new URL(freshPayload.manageUrl as string).searchParams.get("token")!;
-      await expect(getRegistrationByManageToken(env.DB, freshToken, signingSecret)).resolves.toMatchObject({
-        id: owner.registration.id,
-      });
+      const freshUrl = new URL(freshPayload.manageUrl as string);
+      expect(freshUrl.searchParams.has("token")).toBe(false);
+      expect(freshUrl.hash).toContain(`/registrations/${owner.registration.id}`);
 
       expect(
         await first<{

@@ -3,6 +3,7 @@ import base from "./playwright.config";
 
 /** Routine CI exercises cross-system boundaries; the full suite remains opt-in. */
 const criticalJourneys = [
+  "a nonmember registers, signs in from the registration email and changes the registration in the portal",
   "attendees invite colleagues and confirm a seat release from one day picker",
   "the registration desk switches between immediate labels and full badges",
   "the protected printed short code works through manual offline capture and exact original-operation replay",
@@ -27,6 +28,7 @@ const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\
 export default defineConfig({
   ...base,
   testMatch: [
+    "registration-auth-prefill.spec.ts",
     "event-participant-self-service.spec.ts",
     "portal-agenda-manual-badge-code.spec.ts",
     "browser-rendering.spec.ts",

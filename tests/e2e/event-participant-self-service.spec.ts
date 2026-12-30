@@ -41,7 +41,7 @@ import { clientIpForIdentity, declinePasskeyOffer, openEmailSignIn, signInToPort
 import { eventInvitePreviewResponseSchema } from "../../assets/shared/schemas/event-invite-bulk";
 import { eventAttendeeInvitesListResponseSchema } from "../../assets/shared/schemas/event-invites";
 import { submitProposal, inviteCoSpeaker, PROPOSAL_EVENT_SLUG } from "./helpers/proposals";
-import { registerInBrowser } from "./helpers/registration";
+import { registrationAction, registerInBrowser } from "./helpers/registration";
 import { completeIndependentCapacityDisclosure } from "./helpers/independent-capacity";
 
 import {
@@ -817,10 +817,12 @@ test("attendee manages a registration and downloads a personal event calendar", 
   await expect(eventLink).toHaveCSS("color", "rgb(255, 255, 255)");
   await eventLink.click();
   await page.getByRole("link", { name: "Manage registration", exact: true }).click();
-  // The registration opens read-only: its details are facts, not fields (the invitation link is a read-only copy field).
+  // Registration details open as facts; editing is an explicit action.
   const registration = page.getByRole("region", { name: "Registration", exact: true });
+  const details = registration.getByRole("region", { name: "Your details", exact: true });
   await expect(registration.getByText(email, { exact: true })).toBeVisible();
-  await expect(registration.locator("input:not([readonly]):not([type=hidden]), textarea, select")).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await expect(details.locator("input, textarea, select")).toHaveCount(0);
   await registration.getByRole("button", { name: "Edit details", exact: true }).click();
   await expect(page.getByLabel("Email address", { exact: true })).toHaveCount(0);
   await expect(registration.getByText(email, { exact: true })).toBeVisible();
@@ -846,7 +848,8 @@ test("attendee manages a registration and downloads a personal event calendar", 
   registrationManageUpdateResponseSchema.parse(await saved.json());
   await expect(page.getByText("Registration updated.", { exact: true })).toBeVisible();
   await expect(registration.getByText(/Updated-Attendee/)).toBeVisible();
-  await expect(registration.locator("input:not([readonly]):not([type=hidden]), textarea, select")).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await expect(details.locator("input, textarea, select")).toHaveCount(0);
   await page.reload();
   await expect(registration.getByText(/Updated-Attendee/)).toBeVisible();
   // Discarding an edit sends nothing and returns to the saved facts.
@@ -856,11 +859,10 @@ test("attendee manages a registration and downloads a personal event calendar", 
   await registration.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(registration.getByText(/Updated-Attendee/)).toBeVisible();
   await expect(registration.getByText(/Discarded-Name/)).toHaveCount(0);
-  // Cancelling sits apart at the end of the record, behind the confirmation.
-  await registration.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
+  // Whole-registration commands share the record menu and retain their confirmation.
+  await (await registrationAction(registration, "Cancel my registration…")).click();
   await acceptConfirmDialog(page, "Cancel registration");
-  await expect(page.getByRole("button", { name: "Restore registration" })).toBeVisible();
-  await page.getByRole("button", { name: "Restore registration" }).click();
+  await (await registrationAction(page, "Restore registration")).click();
   await expect(registration.getByRole("button", { name: "Edit details", exact: true })).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(registration.getByText(email, { exact: true })).toBeVisible();
@@ -1185,10 +1187,7 @@ test("attendees invite colleagues and confirm a seat release from one day picker
   await expect(days.getByRole("button")).toHaveCount(1);
   await page.reload();
   await expect(days).toContainText("On demand");
-  await expect(page.getByRole("region", { name: "Cancel registration", exact: true })).not.toContainText(
-    "waiting list",
-  );
-  await page.getByRole("button", { name: "Cancel my registration…", exact: true }).click();
+  await (await registrationAction(page, "Cancel my registration…")).click();
   const cancellation = page.getByRole("alertdialog");
   await expect(cancellation).not.toContainText("next person on the waiting list");
   for (const width of [1280, 375]) {

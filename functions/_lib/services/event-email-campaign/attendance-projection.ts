@@ -4,7 +4,7 @@ import {
   attendanceOptionLabelSql,
   eventDayOptionAccessSql,
   waitlistAlternativeOptionSql,
-} from "../event-attendance-option-sql";
+} from "../../db/event-attendance-options";
 import { dayWaitlistStatusSql } from "../registrations/day-waitlist-policy";
 import type { DatabaseLike } from "../../types";
 import type {

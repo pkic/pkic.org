@@ -1,3 +1,4 @@
+import { registrationOwnerHeaders } from "./helpers/auth";
 import { prepareFormPlacement } from "../functions/_lib/services/forms/placements";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "./helpers/reset-db";
@@ -7,7 +8,6 @@ import { seedEventAndAdmin, queryAll } from "./helpers/context";
 import { callApi } from "./helpers/app";
 import { stubSuccessfulMxLookup } from "./helpers/mx-lookup";
 import { signInRegistrant } from "./helpers/auth";
-import { issueRegistrationManageToken } from "./helpers/registration-confirmation";
 import { fixtureDate } from "./helpers/fixture-calendar";
 
 const TEST_DAY = fixtureDate("2026-12-01");
@@ -234,11 +234,11 @@ describe("custom field validation", () => {
 
     expect(createResponse.status).toBe(200);
     const created = (await createResponse.json()) as { registrationId: string };
-    const manageToken = await issueRegistrationManageToken(env.DB, created.registrationId);
+    const ownerHeaders = await registrationOwnerHeaders(env.DB, created.registrationId);
 
-    const updateResponse = await callApi(env, `/api/v1/registrations/access/${manageToken}`, {
+    const updateResponse = await callApi(env, `/api/v1/registrations/${created.registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...ownerHeaders },
       body: JSON.stringify({
         action: "update",
         dayAttendance: [{ dayDate: TEST_DAY, attendanceType: "in_person" }],

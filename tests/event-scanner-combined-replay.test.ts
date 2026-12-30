@@ -1,3 +1,4 @@
+import { registrationOwnerHeaders } from "./helpers/auth";
 import { withScannedInput } from "./helpers/scanned-input";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -21,7 +22,6 @@ import {
   registrationManageUpdateResponseSchema,
 } from "../assets/shared/schemas/registration";
 import { getAgenda } from "../functions/_lib/services/event-agenda/read";
-import { issueDatabaseCapability } from "../functions/_lib/services/capability-links";
 import {
   physicalOccupiedSql,
   remoteOccupiedSql,
@@ -310,15 +310,10 @@ describe("Combined enrolled attendance and sponsor lead reconciliation", () => {
     expect(JSON.stringify(await anonymous.json())).not.toContain(`${fixture.userId}@example.test`);
     expect(await ledger()).toEqual(scopeBaseline);
 
-    const manageToken = await issueDatabaseCapability({
-      db: env.DB,
-      signingSecret: env.INTERNAL_SIGNING_SECRET!,
-      purpose: "registration_manage",
-      resourceId: registrationId!,
-    });
-    const withdrawn = await callApi(env, `/api/v1/registrations/access/${encodeURIComponent(manageToken)}`, {
+    const ownerHeaders = await registrationOwnerHeaders(env.DB, registrationId!);
+    const withdrawn = await callApi(env, `/api/v1/registrations/${registrationId}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...ownerHeaders },
       body: JSON.stringify(registrationManageSchema.parse({ action: "withdraw_sponsor_sharing" })),
     });
     expect(withdrawn.status, await withdrawn.clone().text()).toBe(200);

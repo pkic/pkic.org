@@ -135,6 +135,13 @@ export async function seedWorkflowEmailTemplates(db: DatabaseLike, adminId: stri
   await seedTemplate(
     db,
     adminId,
+    "registration_unauthorized",
+    "The unauthorized registration for {{eventName}} was removed.",
+    "Unauthorized registration removed",
+  );
+  await seedTemplate(
+    db,
+    adminId,
     "registration_waitlist_offer",
     "A spot is available for {{eventName}}. Manage: {{{manageUrl}}}.",
     "In-person spot available",

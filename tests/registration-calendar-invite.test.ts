@@ -17,7 +17,6 @@ const event = {
 describe("registration calendar invites", () => {
   it("preserve the emailed management link and all four standard reminders", async () => {
     const manageUrl = registrationManagePageUrl("https://app.test", event, {
-      token: "synthetic-manage-token",
       registrationId: "registration-1",
     });
     const calendar = await buildRegistrationIcs(event, "registration-1", manageUrl, [
@@ -35,8 +34,6 @@ describe("registration calendar invites", () => {
         entry.getAllSubcomponents("valarm").map((alarm) => String(alarm.getFirstPropertyValue("trigger"))),
       ).toEqual(["-PT24H", "-PT1H", "-PT15M", "-PT5M"]);
     }
-    expect(manageUrl).toBe(
-      "https://app.test/events/2026/summit/register/manage/?event=summit-2026&token=synthetic-manage-token",
-    );
+    expect(manageUrl).toBe("https://app.test/portal/#/events/summit-2026/registrations/registration-1");
   });
 });

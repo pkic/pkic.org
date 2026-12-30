@@ -3,7 +3,6 @@ import { slugPattern } from "./schemas/api-common";
 export const EVENT_FLOW_SUFFIXES = {
   registration: "register",
   registrationConfirm: "register/confirm",
-  registrationManage: "register/manage",
   proposal: "propose",
   proposalManage: "propose/manage",
   speakerManage: "propose/speaker",
@@ -76,6 +75,7 @@ export function parseEventFlowPath(pathname: string): EventFlowPathContext | nul
 
 /** Capability and management pages are private; the two public entry forms remain revalidatable. */
 export function isPrivateEventFlowPath(pathname: string): boolean {
+  if (legacyRegistrationManagePath(pathname)) return true;
   const flow = parseEventFlowPath(pathname)?.flow;
   return flow !== undefined && flow !== "registration" && flow !== "proposal";
 }
@@ -83,10 +83,16 @@ export function isPrivateEventFlowPath(pathname: string): boolean {
 export const EVENT_FLOW_SHELL_PATHS: Readonly<Record<EventFlowKind, string>> = {
   registration: "/_event-flow-shells/registration/",
   registrationConfirm: "/_event-flow-shells/registration-confirm/",
-  registrationManage: "/_event-flow-shells/registration-manage/",
   proposal: "/_event-flow-shells/proposal/",
   proposalManage: "/_event-flow-shells/proposal-manage/",
   speakerManage: "/_event-flow-shells/speaker-manage/",
   speakerPresentation: "/_event-flow-shells/speaker-presentation/",
   inviteDecline: "/_event-flow-shells/invite-decline/",
 };
+
+/** Only the retired canonical management URL is retained, as a redirect entry point. */
+export function legacyRegistrationManagePath(pathname: string): EventFlowPathContext | null {
+  if (!/\/register\/manage\/?$/.test(pathname)) return null;
+  const context = parseEventFlowPath(pathname.replace(/\/manage\/?$/, "/"));
+  return context?.flow === "registration" ? context : null;
+}

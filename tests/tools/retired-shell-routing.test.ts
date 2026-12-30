@@ -13,7 +13,14 @@ describe("static public routing", () => {
     for (const environment of Object.values(parsed.config.env) as { assets: { run_worker_first: string[] } }[]) {
       const rules = environment.assets.run_worker_first;
       const workerFirst = (path: string) =>
-        rules.some((rule) => (rule.endsWith("*") ? path.startsWith(rule.slice(0, -1)) : path === rule));
+        rules.some((rule) =>
+          new RegExp(
+            `^${rule
+              .split("*")
+              .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+              .join(".*")}$`,
+          ).test(path),
+        );
       for (const path of [
         "/api/v1/openapi.json",
         "/.well-known/oauth-authorization-server",
@@ -21,6 +28,9 @@ describe("static public routing", () => {
         "/.well-known/oauth-protected-resource/api/v1/mcp",
         "/r/example",
         "/donate/r/example",
+        "/events/2026/example/register/manage",
+        "/events/2026/example/register/manage/",
+        "/events/example/register/manage/",
       ]) {
         expect(workerFirst(path), path).toBe(true);
       }
@@ -28,6 +38,7 @@ describe("static public routing", () => {
         "/",
         "/join/",
         "/events/2026/example/",
+        "/events/2026/example/register/",
         "/events/register/",
         "/portal/",
         "/members/example/",

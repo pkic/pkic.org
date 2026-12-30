@@ -1,3 +1,4 @@
+import { eventRegistrationDetailResponseSchema } from "../../assets/shared/schemas/event-registration-detail";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { expect, test, type BrowserContext } from "@playwright/test";
@@ -13,7 +14,7 @@ import {
   eventScanResponseSchema,
 } from "../../assets/shared/schemas/event-participation-scanning";
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
-import { registrationManageReadResponseSchema } from "../../assets/shared/schemas/registration";
+
 import {
   scannerStorage,
   openScannerSessionDetails,
@@ -195,7 +196,7 @@ test("a real browser crash preserves a committed upload lease and reclaims the o
       agendaBefore,
     );
     expect(
-      registrationManageReadResponseSchema.parse(await (await page.request.get(fixture.managePath)).json()),
+      eventRegistrationDetailResponseSchema.parse(await (await page.request.get(fixture.managePath)).json()),
     ).toEqual(fixture.registrationBefore);
     const finalPrivacy = await expectNoStoredSponsorContacts(page, fixture.forbidden, await resumedLogs(true));
     await page.screenshot({

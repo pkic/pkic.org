@@ -10,7 +10,7 @@ import {
 import { databaseIdSchema } from "./identifiers";
 import { registrationBadgePatchSchema, registrationBadgeResponseSchema } from "./participant-roles";
 import { registrationCapabilitySafeProjectionSchema, registrationManageSchema } from "./registration";
-import { httpCapabilityUrlSchema, httpUrlSchema } from "./urls";
+import { httpUrlSchema } from "./urls";
 import { requiresPermissions } from "./route-contract";
 
 export const eventRegistrationParamsSchema = eventSlugParamsSchema.extend({ registrationId: databaseIdSchema });
@@ -44,7 +44,6 @@ export const eventRegistrationBadgeRegenerationResponseSchema = successResponseS
   referralCode: z.string().regex(/^[A-Za-z0-9]{1,64}$/),
   badgeUrl: httpUrlSchema,
 });
-export const eventRegistrationAccessResponseSchema = z.object({ manageUrl: httpCapabilityUrlSchema });
 export const eventRegistrationManagementUpdateResponseSchema = successResponseSchema.extend({
   registration: eventRegistrationDetailResponseSchema.shape.registration.nullable(),
   emailChanged: z.boolean().optional(),
@@ -194,24 +193,6 @@ export const eventRegistrationBadgeCreateRouteSchema = {
     "403": { description: "Event registration-management permission required." },
     "404": { description: "Event, registration, or referral code not found." },
     "409": { description: "Registration state or authorization changed." },
-  },
-};
-
-export const eventRegistrationAccessCreateRouteSchema = {
-  ...requiresPermissions("events:manage"),
-  tags: ["Event registrations"],
-  summary: "Create temporary registration management access",
-  request: { params: eventRegistrationParamsSchema },
-  responses: {
-    "200": {
-      description: "Temporary management URL created.",
-      content: { "application/json": { schema: eventRegistrationAccessResponseSchema } },
-    },
-    "401": { description: "Authentication required." },
-    "403": { description: "Event registration-management permission required." },
-    "404": { description: "Event or registration not found." },
-    "409": { description: "Registration state or authorization changed." },
-    "500": { description: "Management-link signing is not configured." },
   },
 };
 

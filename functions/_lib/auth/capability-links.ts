@@ -326,6 +326,23 @@ export async function verifyDatabaseCapability(payload: {
   });
 }
 
+async function assertCapabilityGeneration(linkSecret: string | null, expectedFingerprint: string): Promise<void> {
+  if (!linkSecret || (await sha256Hex(linkSecret)) !== expectedFingerprint) {
+    throw new AppError(410, "CAPABILITY_RESOURCE_STALE", "Queued capability no longer matches the resource state");
+  }
+}
+
+/** Preserve queued resource-generation policy without issuing a bearer capability. */
+export async function assertDatabaseCapabilityGeneration(
+  db: DatabaseLike,
+  generation: { purpose: CapabilityPurpose; resourceId: string; linkSecretFingerprint: string },
+): Promise<void> {
+  await assertCapabilityGeneration(
+    await loadCapabilityLinkSecret(db, generation.purpose, generation.resourceId),
+    generation.linkSecretFingerprint,
+  );
+}
+
 export async function issueDatabaseCapability(payload: {
   db: DatabaseLike;
   signingSecret: string;
@@ -342,12 +359,8 @@ export async function issueDatabaseCapability(payload: {
     payload.expectedRecipientNormalizedEmail,
   );
   if (!linkSecret) throw new AppError(404, "CAPABILITY_RESOURCE_NOT_FOUND", "Capability resource not found");
-  if (
-    payload.expectedLinkSecretFingerprint !== undefined &&
-    (await sha256Hex(linkSecret)) !== payload.expectedLinkSecretFingerprint
-  ) {
-    throw new AppError(410, "CAPABILITY_RESOURCE_STALE", "Queued capability no longer matches the resource state");
-  }
+  if (payload.expectedLinkSecretFingerprint !== undefined)
+    await assertCapabilityGeneration(linkSecret, payload.expectedLinkSecretFingerprint);
   return signCapabilityToken({ ...payload, linkSecret });
 }
 

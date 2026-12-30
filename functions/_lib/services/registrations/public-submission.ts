@@ -25,7 +25,7 @@ import { findInviteByToken, type InviteRecord } from "../invites";
 import { prepareBadgeRenderJob } from "../badge-render-job-statements";
 import { seedGravatarAndProcessBadgeRenderJob } from "../registration-badge-regeneration";
 import { commitRegistrationSubmission } from "../registration-submission";
-import { registrationManageCapability } from "./capability-urls";
+import { registrationManagementEmailData } from "./capability-urls";
 import { readRegistrationAffiliation } from "./selected-identity";
 import type { VerifiedRegistrationIdentityContext } from "./types";
 import { persistedUtcInstant } from "../../utils/time";
@@ -144,8 +144,13 @@ export async function submitEventRegistration(
   if (registration.status !== "registered") {
     throw new AppError(500, "REGISTRATION_NOT_CONFIRMED", "A signed-in registration must be confirmed at once");
   }
-  // The manage capability travels only through the durable email outbox; the portal serves the signed-in person.
-  const { manageUrl: queuedManageUrl } = await registrationManageCapability(metadata.appBaseUrl, event, registration);
+  const managementEmailData = await registrationManagementEmailData(
+    metadata.appBaseUrl,
+    event,
+    registration,
+    user.email,
+  );
+  const queuedManageUrl = managementEmailData.manageUrl;
   const shareUrl = `${metadata.appBaseUrl}${personalPromotionSharePath(referralCode)}`;
   const dayWaitlist = prepared.plannedDayWaitlist;
   const attendanceData = buildAttendanceEmailData(prepared.dayAttendance, dayWaitlist);
@@ -172,7 +177,7 @@ export async function submitEventRegistration(
     acceptedTermsText: acceptedTermsText || undefined,
     ...statusData,
     registrationId: registration.id,
-    manageUrl: queuedManageUrl,
+    ...managementEmailData,
     shareUrl,
     linkedinShareUrl: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`,
     twitterShareUrl: `https://twitter.com/intent/tweet?text=${encodeURIComponent(`I just registered for ${event.name} — join me! ${shareUrl}`)}`,
@@ -213,7 +218,6 @@ export async function submitEventRegistration(
     recipientUserId: user.id,
     messageType: "transactional",
     subject: `Registration confirmed for ${event.name}`,
-    capabilityLinkValues: [queuedManageUrl],
     ...(awaitingPayment
       ? { sendAt: HELD_UNTIL_PAID }
       : { sendAfterSeconds: env.ASSETS_BUCKET ? Number(env.EMAIL_BADGE_DELAY_SECONDS ?? 90) : 0 }),

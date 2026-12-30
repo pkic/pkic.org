@@ -20,6 +20,7 @@ export async function gravatarHash(email: string): Promise<string> {
 }
 
 const GRAVATAR_SIZE = 512;
+const GRAVATAR_TIMEOUT_MS = 3000;
 export const MAX_GRAVATAR_BYTES = STANDARD_HEADSHOT_MAX_BYTES;
 
 export interface DownloadedGravatar {
@@ -35,7 +36,9 @@ export interface DownloadedGravatar {
  */
 export async function downloadGravatar(email: string): Promise<DownloadedGravatar | null> {
   const emailHash = await gravatarHash(email);
-  const response = await fetch(`https://gravatar.com/avatar/${emailHash}?s=${GRAVATAR_SIZE}&d=404`);
+  // Leave time for rendering and email delivery within the background request lifetime.
+  const signal = AbortSignal.timeout(GRAVATAR_TIMEOUT_MS);
+  const response = await fetch(`https://gravatar.com/avatar/${emailHash}?s=${GRAVATAR_SIZE}&d=404`, { signal });
   if (!response.ok) return null;
 
   const declaredLength = response.headers.get("content-length");
@@ -45,7 +48,7 @@ export async function downloadGravatar(email: string): Promise<DownloadedGravata
     if (!Number.isSafeInteger(parsedLength) || parsedLength > MAX_GRAVATAR_BYTES) return null;
   }
 
-  const result = await readBoundedStream(response.body, MAX_GRAVATAR_BYTES, "Gravatar exceeds the byte limit");
+  const result = await readBoundedStream(response.body, MAX_GRAVATAR_BYTES, "Gravatar exceeds the byte limit", signal);
   if (!result.ok) return null;
   const validation = validateRasterImage(result.bytes);
   if (!validation.ok) return null;

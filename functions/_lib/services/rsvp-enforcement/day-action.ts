@@ -1,5 +1,5 @@
+import { rsvpWarningReceiptSql } from "./warning-delivery";
 import { eventAttendanceAccessMode } from "../../../../assets/shared/event-attendance-access";
-import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
 import { prepareParticipationReconciliation } from "../event-participation/reconciliation";
 import { prepareQueueEmailStatement } from "../../email/outbox";
 import type { DatabaseLike, StatementLike } from "../../types";
@@ -7,8 +7,8 @@ import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareAuditLogAfterOneChange } from "../audit";
 import { resolveAttendanceOptions } from "../event-days";
-import { HAS_NEWER_ACCEPT_SQL, type RsvpEnforcementCandidate } from "./candidates";
-import { rsvpOutboxId } from "./command-utils";
+import type { RsvpEnforcementCandidate } from "./candidates";
+import { currentRsvpWarningSql, rsvpOutboxId, rsvpOutboxKey } from "../../db/calendar-rsvp-policy";
 
 function fallbackAttendance(candidate: RsvpEnforcementCandidate): string | null {
   const options = resolveAttendanceOptions({
@@ -42,20 +42,17 @@ export async function buildRsvpDayAction(
         `UPDATE calendar_rsvp_events
          SET action_executed_at = ?, action_taken = ?, updated_at = ?
          WHERE id = ?
-           AND action_executed_at IS NULL
-           AND response_status IN ('declined', 'tentative')
            AND action_due_at IS NOT NULL
            AND action_due_at <= ?
-           AND event_day_id IS NOT NULL
-           AND NOT EXISTS (${HAS_NEWER_ACCEPT_SQL})
+           AND ${currentRsvpWarningSql("calendar_rsvp_events", "?")}
+           AND ${rsvpWarningReceiptSql()}
            AND EXISTS (
              SELECT 1 FROM registration_day_attendance rda
              WHERE rda.registration_id = calendar_rsvp_events.registration_id
                AND rda.event_day_id = calendar_rsvp_events.event_day_id
                AND rda.attendance_type = ?
                AND EXISTS (SELECT 1 FROM event_days ed WHERE ed.id=rda.event_day_id
-                 AND ed.attendance_options_json IS ? AND ed.in_person_capacity IS ?
-                 AND ${eventDayOptionAccessSql("ed", "rda.attendance_type")} = 'physical')
+                 AND ed.attendance_options_json IS ? AND ed.in_person_capacity IS ?)
            )`,
       )
       .bind(
@@ -64,7 +61,7 @@ export async function buildRsvpDayAction(
         at,
         candidate.id,
         at,
-        candidate.id,
+        candidate.warning_sent_at,
         candidate.current_attendance_type,
         candidate.attendance_options_json,
         candidate.in_person_capacity,
@@ -116,13 +113,14 @@ export async function buildRsvpDayAction(
       )
       .bind(at, candidate.registration_id, candidate.event_day_id),
     prepareQueueEmailStatement(db, {
-      outboxId: await rsvpOutboxId("action", candidate.id),
-      idempotencyKey: `calendar_rsvp:action:${candidate.id}`,
+      outboxId: await rsvpOutboxId("action", candidate.id, candidate.warning_sent_at!),
+      idempotencyKey: rsvpOutboxKey("action", candidate.id, candidate.warning_sent_at!),
       templateKey: "rsvp_downgraded",
       eventId: candidate.event_id,
       recipientUserId: candidate.user_id,
       recipientEmail: candidate.user_email,
       data: {
+        __currentRecipient: { userId: candidate.user_id, email: candidate.user_email },
         firstName: candidate.first_name ?? "",
         event_name: candidate.event_name,
         event_day: candidate.day_label ?? candidate.day_date ?? "",

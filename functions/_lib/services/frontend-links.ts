@@ -15,7 +15,7 @@ export type RegistrationRouteSource = EventRouteSource & Pick<EventRecord, "visi
 /**
  * The one rule for where registration links open: a public event has public
  * registration pages; any other event is visible only after sign-in, so its
- * registration and management open in the portal.
+ * registration opens in the portal.
  */
 export function registrationOpensInPortal(event: Pick<EventRecord, "visibility">): boolean {
   return !eventHasPublicPages(event);
@@ -107,28 +107,13 @@ export function registrationConfirmPageUrl(
   });
 }
 
-/**
- * Where a registrant manages their registration. A public event's page opens
- * with the emailed token; any other event opens the registration in the
- * portal, which the registrant reaches by signing in with the same address.
- */
+/** Registration changes always open the owned record in the portal, after sign-in. */
 export function registrationManagePageUrl(
   appBaseUrl: string,
   event: RegistrationRouteSource,
-  capability: { token: string; registrationId: string },
+  registration: { registrationId: string },
 ): string {
-  if (registrationOpensInPortal(event))
-    return new URL(eventPortalRegistrationRecordPath(event.slug, capability.registrationId), appBaseUrl).toString();
-  return registrationTokenManagePageUrl(appBaseUrl, event, capability.token);
-}
-
-/** The token management page itself, for staff opening a registration with delegated access. */
-export function registrationTokenManagePageUrl(appBaseUrl: string, event: EventRouteSource, token: string): string {
-  const routes = routesForEvent(event);
-  return buildUrl(appBaseUrl, routes.registrationManagePath, {
-    event: event.slug,
-    token,
-  });
+  return new URL(eventPortalRegistrationRecordPath(event.slug, registration.registrationId), appBaseUrl).toString();
 }
 
 export function inviteDeclineUrl(

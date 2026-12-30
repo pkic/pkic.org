@@ -1,7 +1,7 @@
 import { isEventDayCapacityConflict, eventDayCapacityChangedError } from "../../db/event-day-capacity-guard";
 export { isEventDayCapacityConflict, eventDayCapacityChangedError } from "../../db/event-day-capacity-guard";
 import { configuredAttendanceOptions } from "../event-days";
-import { eventDayOptionAccessSql, registrationDayHoldsOptionSql } from "../event-attendance-option-sql";
+import { eventDayOptionAccessSql, registrationDayHoldsOptionSql } from "../../db/event-attendance-options";
 import { AppError } from "../../errors";
 import type { DatabaseLike, StatementLike } from "../../types";
 import { uuid } from "../../utils/ids";

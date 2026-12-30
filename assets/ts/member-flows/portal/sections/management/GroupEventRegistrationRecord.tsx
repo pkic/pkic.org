@@ -8,11 +8,7 @@
  * the group's own attendance route, so a copied URL opens the same record
  * the list row did.
  */
-import {
-  eventRegistrationAccessResponseSchema,
-  eventRegistrationNotificationResponseSchema,
-} from "../../../../../shared/schemas/route-contracts-event-registration-management";
-import { eventRegistrationResourcePath } from "../events/detail/registration-paths";
+import { eventRegistrationNotificationResponseSchema } from "../../../../../shared/schemas/route-contracts-event-registration-management";
 import { useState } from "preact/hooks";
 import {
   eventRegistrationAttendanceDetailResponseSchema,
@@ -163,23 +159,6 @@ export function GroupEventRegistrationRecord({
     }
   }
 
-  /** Opens the registrant-facing manage page through a short-lived signed link. */
-  async function openManagePage(slug: string): Promise<void> {
-    setBusy(true);
-    try {
-      const { manageUrl } = await postJson(
-        eventRegistrationResourcePath(slug, registrationId, "access"),
-        {},
-        eventRegistrationAccessResponseSchema,
-      );
-      window.open(manageUrl, "_blank", "noopener");
-    } catch (error) {
-      toast(friendlyErrorMessage(error), "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const commands: MenuItem[] = canVip
     ? [
         ...(onOpenPromotion && eventSlug
@@ -203,16 +182,6 @@ export function GroupEventRegistrationRecord({
                 label: "Create / print attendee badge",
                 disabled: registration.status !== "registered",
                 onSelect: () => navigate(`${badgesPath}/new?userId=${encodeURIComponent(registration.user_id)}`),
-              },
-            ]
-          : []),
-        ...(eventSlug
-          ? [
-              {
-                id: "open-manage-page",
-                label: "Open attendee manage page",
-                disabled: busy,
-                onSelect: () => void openManagePage(eventSlug),
               },
             ]
           : []),

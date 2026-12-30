@@ -166,6 +166,27 @@ describe("headshot tile", () => {
     expect(showHeadshotDisclaimer).toHaveBeenCalledWith(expect.objectContaining({ texts: OWN_HEADSHOT_DISCLAIMER }));
   });
 
+  it("reports a refresh failure after the photo was saved", async () => {
+    let refuse!: (error: Error) => void;
+    const refreshed = new Promise<void>((_resolve, reject) => {
+      refuse = reject;
+    });
+    // Observe the same promise here so the regression can demonstrate the detached callback safely.
+    void refreshed.catch(() => undefined);
+    const props = tile({ onChanged: () => refreshed });
+    const container = mount(<HeadshotTile {...props} />);
+    await chooseFileThroughPhoto(container, "Upload photo of Ada Lovelace", photo());
+    expect(props.endpoint.upload).toHaveBeenCalledOnce();
+    await act(async () => {
+      refuse(new Error("Refresh failed"));
+      await Promise.resolve();
+    });
+    expect(props.notify).toHaveBeenLastCalledWith(
+      "Photo uploaded, but the page could not refresh. Reload the page.",
+      "error",
+    );
+  });
+
   it("stores nothing and reports nothing when the reader declines the terms", async () => {
     vi.mocked(showHeadshotDisclaimer).mockImplementation(() => Promise.resolve(false));
     const props = tile();
@@ -224,5 +245,25 @@ describe("headshot tile", () => {
     expect(props.endpoint.remove).toHaveBeenCalledTimes(1);
     expect(props.notify).toHaveBeenCalledWith("Photo removed", "success");
     expect(props.onChanged).toHaveBeenCalledWith(null);
+  });
+
+  it("explains that removal succeeded when a generic refresh error follows", async () => {
+    const props = tile({ imageUrl: "/media/ada.jpg", onChanged: () => Promise.reject(new Error("Refresh failed")) });
+    const container = mount(
+      <>
+        <ConfirmDialogHost />
+        <HeadshotTile {...props} />
+      </>,
+    );
+    await act(() => named(container, "Remove photo of Ada Lovelace").click());
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    const confirm = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Remove photo")!;
+    await act(() => confirm.click());
+    await settle();
+    expect(props.endpoint.remove).toHaveBeenCalledOnce();
+    expect(props.notify).toHaveBeenLastCalledWith(
+      "Photo removed, but the page could not refresh. Reload the page.",
+      "error",
+    );
   });
 });

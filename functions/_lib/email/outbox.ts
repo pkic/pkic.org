@@ -16,7 +16,7 @@ import {
   withEventEmailVariables,
 } from "./outbox-processing-context";
 import { assertRequiredEmailActions } from "./required-actions";
-import { validateEmailDeliveryGuard } from "./delivery-guard";
+import { validateEmailDeliveryGuard, withHistoricalRsvpWarningGuard } from "./delivery-guard";
 import { getAvailability } from "../availability";
 import { all, first, run } from "../db/queries";
 import { buildD1JsonMembershipFilter } from "../db/json-membership";
@@ -100,7 +100,12 @@ async function attemptOutboxDelivery(
     }
     // A queued message can change after selection. The atomic claim returns
     // its current payload so a withdrawn snapshot cannot leak from that read.
-    const storedPayload = parseJsonSafe<Record<string, unknown>>(claim.payloadJson, {});
+    const storedPayload = await withHistoricalRsvpWarningGuard(
+      db,
+      row.id,
+      row.template_key,
+      parseJsonSafe<Record<string, unknown>>(claim.payloadJson, {}),
+    );
     // Cancel obsolete guarded deliveries before rendering or resolving capability links.
     // The second check immediately before sending still closes eligibility changes during rendering.
     await validateEmailDeliveryGuard(db, storedPayload);

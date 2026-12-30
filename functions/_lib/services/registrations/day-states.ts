@@ -2,7 +2,7 @@ import type { RegistrationDayState } from "../../../../assets/shared/schemas/eve
 import { buildD1JsonMembershipFilter } from "../../db/json-membership";
 import { all } from "../../db/queries";
 import type { DatabaseLike } from "../../types";
-import { attendanceOptionLabelSql } from "../event-attendance-option-sql";
+import { attendanceOptionLabelSql } from "../../db/event-attendance-options";
 import { dayWaitlistStatusSql } from "./day-waitlist-policy";
 
 interface RegistrationDayStateRow {

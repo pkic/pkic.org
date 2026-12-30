@@ -30,7 +30,7 @@ import type { DatabaseLike, StatementLike } from "../../types";
 import type { UserProfilePatch } from "../users";
 import { registrationRecipientEmailSql } from "./recipient-email";
 import type { RegistrationRecord } from "./types";
-import { registrationConfirmationUrl, registrationManageCapability } from "./capability-urls";
+import { registrationConfirmationUrl, registrationManagementEmailData } from "./capability-urls";
 import { myAgendaPageUrl } from "../frontend-links";
 import { formatCurrencyAmount } from "../../../../assets/shared/format-currency";
 import { ticketPageUrl } from "../event-tickets/payment";
@@ -58,7 +58,7 @@ export interface RegistrationStatusEmailEvent {
   /** Where the event takes place; the calendar invite falls back to it without a venue. */
   city?: string | null;
   country?: CountryCode | null;
-  /** Whether the event has public pages; the management link opens in the portal otherwise. */
+  /** Whether the event has public pages; management always opens in the portal. */
   visibility: EventRecord["visibility"];
 }
 
@@ -203,13 +203,19 @@ export interface RegistrationStatusEmailParams extends RegistrationEmailOverride
 export async function prepareRegistrationStatusEmail(
   db: DatabaseLike,
   params: RegistrationStatusEmailParams,
-): Promise<{ outboxId: string; statement: StatementLike; manageToken: string; manageUrl: string }> {
+): Promise<{ outboxId: string; statement: StatementLike; manageUrl: string }> {
   const context = await loadRegistrationEmailContext(db, params.event, params.registrationId, params);
   const { registration, user, dayWaitlist } = context;
   const details = registrationDetailsData(context, params.recipientEmailOverride ?? user.email);
   const statusData = buildRegistrationEmailStatusData(registration.status, dayWaitlist);
-  const { manageToken, manageUrl } = await registrationManageCapability(params.appBaseUrl, params.event, registration);
   const recipientEmail = params.recipientEmailOverride ?? user.email;
+  const managementEmailData = await registrationManagementEmailData(
+    params.appBaseUrl,
+    params.event,
+    registration,
+    recipientEmail,
+  );
+  const { manageUrl } = managementEmailData;
   const prepared = prepareQueueEmailStatement(db, {
     outboxId: params.outboxId,
     idempotencyKey: params.idempotencyKey,
@@ -220,7 +226,6 @@ export async function prepareRegistrationStatusEmail(
     recipientUserId: user.id,
     messageType: "transactional",
     subject: params.subject,
-    capabilityLinkValues: [manageUrl],
     data: {
       ...buildEventEmailVariables(params.event, params.appBaseUrl),
       ...details,
@@ -230,7 +235,7 @@ export async function prepareRegistrationStatusEmail(
             .join("; ")
         : details.attendanceLabel,
       ...statusData,
-      manageUrl,
+      ...managementEmailData,
       paymentUrl: ticketPageUrl(params.appBaseUrl, params.event.slug),
       myAgendaUrl: myAgendaPageUrl(params.appBaseUrl, params.event),
       shareUrl: null,
@@ -239,16 +244,16 @@ export async function prepareRegistrationStatusEmail(
       unpaidRelease: params.unpaidRelease === true,
     },
   });
-  return { outboxId: prepared.id, statement: prepared.statement, manageToken, manageUrl };
+  return { outboxId: prepared.id, statement: prepared.statement, manageUrl };
 }
 
 export async function queueRegistrationStatusEmail(
   db: DatabaseLike,
   params: RegistrationStatusEmailParams,
-): Promise<{ outboxId: string; manageToken: string; manageUrl: string }> {
+): Promise<{ outboxId: string; manageUrl: string }> {
   const prepared = await prepareRegistrationStatusEmail(db, params);
   await db.batch([prepared.statement]);
-  return { outboxId: prepared.outboxId, manageToken: prepared.manageToken, manageUrl: prepared.manageUrl };
+  return { outboxId: prepared.outboxId, manageUrl: prepared.manageUrl };
 }
 
 export interface RegistrationConfirmedEmailParams extends RegistrationEmailOverrides {
@@ -272,7 +277,13 @@ export async function prepareRegistrationConfirmedEmail(
   const { registration, user, dayAttendance, dayWaitlist } = context;
   const recipientEmail = params.recipientEmailOverride ?? user.email;
   const statusData = buildRegistrationEmailStatusData(registration.status, dayWaitlist);
-  const { manageUrl } = await registrationManageCapability(params.appBaseUrl, params.event, registration);
+  const managementEmailData = await registrationManagementEmailData(
+    params.appBaseUrl,
+    params.event,
+    registration,
+    recipientEmail,
+  );
+  const { manageUrl } = managementEmailData;
   const rsvpAddress = params.internalSigningSecret
     ? await generateSignedRsvpAddress(registration.id, params.internalSigningSecret, params.rsvpEmail)
     : undefined;
@@ -299,7 +310,6 @@ export async function prepareRegistrationConfirmedEmail(
     recipientUserId: user.id,
     messageType: "transactional",
     subject: `Registration confirmed for ${params.event.name}`,
-    capabilityLinkValues: [manageUrl],
     attachments: params.referralCode
       ? [
           buildBadgeAttachment({
@@ -316,7 +326,7 @@ export async function prepareRegistrationConfirmedEmail(
       ...registrationDetailsData(context, recipientEmail),
       ...statusData,
       registrationId: registration.id,
-      manageUrl,
+      ...managementEmailData,
       paymentUrl: ticketPageUrl(params.appBaseUrl, params.event.slug),
       myAgendaUrl: myAgendaPageUrl(params.appBaseUrl, params.event),
       shareUrl,

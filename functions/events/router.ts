@@ -1,3 +1,5 @@
+import { legacyRegistrationManagePath } from "../../assets/shared/event-flow-paths";
+import { legacyRegistrationDestination } from "../_lib/services/registrations/legacy-manage-redirect";
 import { Hono } from "hono";
 import { logError } from "../_lib/logging";
 import { resolveEventFlowShell } from "../_lib/services/events/public-shell";
@@ -59,7 +61,17 @@ async function serveEventPage(request: Request, env: Env): Promise<Response> {
     });
   }
 
-  const pathname = new URL(request.url).pathname;
+  const url = new URL(request.url);
+  const pathname = url.pathname;
+  const legacy = legacyRegistrationManagePath(pathname);
+  if (legacy) {
+    const destination = legacyRegistrationDestination(
+      legacy.eventSlug,
+      url.searchParams.get("token"),
+      url.searchParams.get("event"),
+    );
+    return new Response(null, { status: 302, headers: privateHeaders({ location: destination }) });
+  }
   const shell = resolveEventFlowShell(pathname);
   const assets = getStaticAssetsBinding(env);
   if (!assets)

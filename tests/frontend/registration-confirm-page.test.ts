@@ -329,7 +329,7 @@ describe("registration confirmation shell", () => {
           shareUrl: "https://pkic.org/r/SHARE1",
           dayAttendance: [],
           dayWaitlist: [],
-          manageUrl: "https://pkic.org/events/2026/pqc-2026/register/manage/?token=manage-token-0123456789",
+          manageUrl: "https://pkic.org/portal/#/events/pqc-2026/registrations/registration-id",
           manageToken: "manage-token-0123456789",
         }),
     });
@@ -356,7 +356,7 @@ describe("registration confirmation shell", () => {
     const heading = [...root.querySelectorAll("h1, h2, h3, h4")].map((el) => el.textContent);
     expect(heading).toContain("Next steps");
     const manage = [...root.querySelectorAll("a")].find((link) => link.textContent?.startsWith("Manage registration"));
-    expect(manage?.getAttribute("href")).toContain("/register/manage/");
+    expect(manage?.getAttribute("href")).toContain("/portal/#/events/pqc-2026/registrations/");
     expect(root.textContent).toContain("Invite colleagues by email");
     expect(requests.some(({ path }) => path.startsWith("/api/v1/registrations/access/"))).toBe(false);
   });
@@ -398,7 +398,7 @@ describe("registration confirmation shell", () => {
           shareUrl: null,
           dayAttendance: [],
           dayWaitlist: [],
-          manageUrl: "https://pkic.org/events/2026/pqc-2026/register/manage/?token=manage-token-0123456789",
+          manageUrl: "https://pkic.org/portal/#/events/pqc-2026/registrations/registration-id",
           manageToken: "manage-token-0123456789",
           organizationOutcome: "review_required",
         }),

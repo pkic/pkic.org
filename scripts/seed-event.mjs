@@ -62,7 +62,6 @@ function frontendRoutes(config) {
     registration: `${base}/register/`,
     registrationConfirm: `${base}/register/confirm/`,
     proposal: `${base}/propose/`,
-    registrationManage: `${base}/register/manage/`,
     proposalManage: `${base}/propose/manage/`,
   };
 }

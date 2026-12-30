@@ -344,7 +344,7 @@ test("sponsor captures live consented contacts, exports them and loses disclosur
     await attendee.goto(fixture.manageUrl);
     const sharing = attendee.getByRole("group", { name: "Sponsor contact sharing", exact: true });
     await expect(sharing.getByText("Sharing enabled", { exact: true })).toBeVisible();
-    const managePath = `/api/v1/registrations/access/${fixture.manageToken}`;
+    const managePath = `/api/v1/registrations/${fixture.registrationId}`;
     const withdrawing = attendee.waitForResponse(
       (response) => new URL(response.url()).pathname === managePath && response.request().method() === "PATCH",
     );

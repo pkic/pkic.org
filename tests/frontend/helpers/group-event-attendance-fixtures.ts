@@ -5,7 +5,6 @@ export const EVENT_ID = "20000000-0000-4000-8000-000000000001";
 export const REGISTRATION_ID = "30000000-0000-4000-8000-000000000001";
 export const REGISTRATION_ENDPOINT = `/api/v1/groups/${GROUP_ID}/events/${EVENT_ID}/registrations/${REGISTRATION_ID}`;
 export const EVENT_SLUG = "architecture-workshop";
-export const MANAGE_ACCESS_ENDPOINT = `/api/v1/events/${EVENT_SLUG}/registrations/${REGISTRATION_ID}/access`;
 
 export function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });

@@ -81,7 +81,7 @@ async function fixture(delegated = false) {
         body: JSON.stringify(payload),
       },
     );
-  return { eventId, groupId: group.id, userId: member.userId, body, submit };
+  return { eventId, groupId: group.id, userId: member.userId, token, body, submit };
 }
 
 beforeEach(resetDb);
@@ -134,14 +134,13 @@ describe("group access through the canonical registration route", () => {
       "vevent",
     );
     expect(entries).toHaveLength(1);
-    expect(new URL(payload.manageUrl).searchParams.get("token")).toBeTruthy();
-    expect(new URL(payload.manageUrl).pathname).toContain("/register/manage/");
+    expect(new URL(payload.manageUrl).searchParams.has("token")).toBe(false);
+    expect(new URL(payload.manageUrl).pathname).toBe("/portal/");
     expect(entries[0]!.getFirstPropertyValue("url")).toBe("https://app.test/portal/#/events/pqc-2026/virtual");
     expect(String(entries[0]!.getFirstPropertyValue("description"))).toContain(payload.manageUrl);
-    const access = await callApi(
-      env,
-      `/api/v1/registrations/access/${encodeURIComponent(new URL(payload.manageUrl).searchParams.get("token")!)}`,
-    );
+    const access = await callApi(env, `/api/v1/registrations/${result.registrationId}`, {
+      headers: { authorization: `Bearer ${f.token}` },
+    });
     expect(access.status, await access.clone().text()).toBe(200);
   });
 

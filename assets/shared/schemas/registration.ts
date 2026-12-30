@@ -6,7 +6,6 @@ import { registrationIdentityChangeSchema } from "./registration-identity";
 import { formAnswersSchema, submittedFormAnswersSchema } from "./form-answers";
 import { databaseIdSchema } from "./identifiers";
 import {
-  emailRecoveryRequestSchema,
   firstNameSchema,
   eventIdSchema,
   jobTitleSchema,
@@ -14,7 +13,6 @@ import {
   eventSlugParamsSchema,
   lastNameSchema,
   normalizedEmailSchema,
-  registrationManageTokenParamsSchema,
   successResponseSchema,
   termKeySchema,
   tokenSchema,
@@ -48,12 +46,6 @@ export const headshotImageUploadFormSchema = z.object({
     ),
 });
 
-export const registrationHeadshotUploadFormSchema = headshotImageUploadFormSchema.extend({
-  consent: z
-    .enum(["true"])
-    .describe("Consent declaring the attendee owns/has rights to the uploaded photo of themselves"),
-});
-
 export const headshotUploadResponseSchema = successResponseSchema.extend({
   r2Key: z.string().describe("R2 object key for the uploaded headshot"),
   headshotUrl: httpUrlSchema.describe("URL pointing to the uploaded headshot"),
@@ -62,50 +54,6 @@ export type HeadshotUploadResponse = z.infer<typeof headshotUploadResponseSchema
 export const headshotUrlResponseSchema = successResponseSchema.extend({
   headshotUrl: httpUrlSchema.describe("URL pointing to the uploaded headshot"),
 });
-export const registrationHeadshotUploadResponseSchema = headshotUrlResponseSchema.extend({
-  headshotUrl: httpUrlSchema.describe("The permanent URL pointing to the new uploaded headshot profile asset"),
-});
-
-export const registrationResendManageLinkSchema = emailRecoveryRequestSchema;
-
-export const registrationHeadshotUploadRouteSchema = {
-  tags: ["Registrations", "Headshots"],
-  summary: "Upload or replace registration headshot",
-  description:
-    "Uploads or replaces the attendee's profile headshot image which is dynamically rendered in social badge images. Requires a valid registration management token as path parameter.",
-  request: {
-    params: registrationManageTokenParamsSchema,
-    body: {
-      content: { "multipart/form-data": { schema: registrationHeadshotUploadFormSchema } },
-      required: true,
-    },
-  },
-  responses: {
-    "200": {
-      description: "Headshot image uploaded and processed successfully.",
-      content: { "application/json": { schema: registrationHeadshotUploadResponseSchema } },
-    },
-    "400": { description: "Invalid request payload format, or file parameter is missing." },
-    "413": { description: "Uploaded file exceeds the maximum allowed size." },
-    "503": { description: "R2 upload buckets are not configured/reachable." },
-  },
-};
-
-export const registrationHeadshotDeleteRouteSchema = {
-  tags: ["Registrations", "Headshots"],
-  summary: "Delete registration headshot",
-  description:
-    "Deletes the attendee's profile headshot image from active storage and clears references. Requires a valid registration management token.",
-  request: { params: registrationManageTokenParamsSchema },
-  responses: {
-    "200": {
-      description: "Headshot removed successfully.",
-      content: { "application/json": { schema: successResponseSchema } },
-    },
-    "404": { description: "User details matching parent token were not found." },
-  },
-};
-
 export const userHeadshotUploadResponseSchema = headshotUploadResponseSchema.omit({ headshotUrl: true });
 
 /** Attendance options are configured per event day, so a type is a bounded identifier, never a fixed list. */

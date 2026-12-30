@@ -49,10 +49,10 @@ export function usePictureCommands(options: PictureCommandOptions) {
       await options.onChanged();
     } catch (error) {
       options.toast(
-        error instanceof Error && error.message
-          ? friendlyErrorMessage(error)
-          : uploaded
-            ? `${Noun} uploaded, but the page could not refresh. Reload the page.`
+        uploaded
+          ? `${Noun} uploaded, but the page could not refresh. Reload the page.`
+          : error instanceof Error && error.message
+            ? friendlyErrorMessage(error)
             : `Could not upload ${options.noun}. Please try again.`,
         "error",
       );
@@ -79,10 +79,10 @@ export function usePictureCommands(options: PictureCommandOptions) {
       await options.onChanged();
     } catch (error) {
       options.toast(
-        error instanceof Error && error.message
-          ? friendlyErrorMessage(error)
-          : removed
-            ? `${Noun} removed, but the page could not refresh. Reload the page.`
+        removed
+          ? `${Noun} removed, but the page could not refresh. Reload the page.`
+          : error instanceof Error && error.message
+            ? friendlyErrorMessage(error)
             : `Could not remove ${options.noun}. Please try again.`,
         "error",
       );

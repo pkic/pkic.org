@@ -59,7 +59,6 @@ export const REQUIRED_EMAIL_TEMPLATE_KEYS = [
   "registration_confirmed",
   "registration_email_change",
   "registration_email_change_notice",
-  "registration_manage_link",
   "registration_unauthorized",
   "registration_unfinished_reminder",
   "registration_updated",

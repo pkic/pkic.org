@@ -1,5 +1,5 @@
-import { eventDayOptionAccessSql } from "../event-attendance-option-sql";
-export { eventDayOptionAccessSql } from "../event-attendance-option-sql";
+import { eventDayOptionAccessSql } from "../../db/event-attendance-options";
+export { eventDayOptionAccessSql } from "../../db/event-attendance-options";
 import { instantToCalendarDate } from "../../../../assets/shared/timezone";
 /** Trusted SQL expressions only; entry checks never allocate capacity. */
 export function sessionAccessEligibleSql(

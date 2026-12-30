@@ -19,7 +19,6 @@ const EVENT_BASE_PATH = `/events/${EVENT_YEAR}/${EVENT_SLUG}/`;
 const FLOW_PATHS = [
   ["registration", `${EVENT_BASE_PATH}register/`],
   ["registrationConfirm", `${EVENT_BASE_PATH}register/confirm/`],
-  ["registrationManage", `${EVENT_BASE_PATH}register/manage/`],
   ["proposal", `${EVENT_BASE_PATH}propose/`],
   ["proposalManage", `${EVENT_BASE_PATH}propose/manage/`],
   ["speakerManage", `${EVENT_BASE_PATH}propose/speaker/`],
@@ -188,7 +187,6 @@ describe("portal event public flow shells", () => {
     expect(internalShellPaths).toEqual([
       "/_event-flow-shells/registration/",
       "/_event-flow-shells/registration-confirm/",
-      "/_event-flow-shells/registration-manage/",
       "/_event-flow-shells/proposal/",
       "/_event-flow-shells/proposal-manage/",
       "/_event-flow-shells/speaker-manage/",

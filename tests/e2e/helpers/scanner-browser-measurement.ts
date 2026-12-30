@@ -1,12 +1,10 @@
+import { eventRegistrationDetailResponseSchema } from "../../../assets/shared/schemas/event-registration-detail";
 import { generateBadgeCredential } from "../../../assets/shared/schemas/badge-credential";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { expect, type Page, type BrowserContext, type Route } from "@playwright/test";
 import { agendaRevisionSchema, agendaSnapshotSchema } from "../../../assets/shared/schemas/event-agenda";
-import {
-  registrationCreateSchema,
-  registrationManageReadResponseSchema,
-} from "../../../assets/shared/schemas/registration";
+import { registrationCreateSchema } from "../../../assets/shared/schemas/registration";
 import {
   badgeAttendeesResponseSchema,
   badgeIssueRequestSchema,
@@ -38,7 +36,7 @@ export async function prepareScannerMeasurement(page: Page) {
   });
   const email = ownDomainEmail("measurement-physical");
   const malformed = `not-a-credential-${randomUUID()}`;
-  const { manageToken } = await registerSignedIn(
+  const { registrationId } = await registerSignedIn(
     page,
     measurementSlug,
     registrationCreateSchema.parse({
@@ -82,11 +80,11 @@ export async function prepareScannerMeasurement(page: Page) {
   const [eligible, revoked] = badges;
   if (!eligible || !revoked) throw new Error("Measurement needs independent active and revoked credentials");
   expect((await page.request.delete(`${measurementApi}/badges/${revoked.id}`)).status()).toBe(200);
-  const managePath = `/api/v1/registrations/access/${encodeURIComponent(manageToken)}`;
+  const managePath = `${measurementApi}/registrations/${registrationId}`;
   const manageResponse = await page.request.get(managePath);
   expect(manageResponse.status()).toBe(200);
   expect(manageResponse.headers()["content-type"]).toContain("application/json");
-  const registrationBefore = registrationManageReadResponseSchema.parse(await manageResponse.json());
+  const registrationBefore = eventRegistrationDetailResponseSchema.parse(await manageResponse.json());
   return {
     operatorEmail,
     operatorId: session.identity.id,

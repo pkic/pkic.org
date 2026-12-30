@@ -210,3 +210,17 @@ export async function signInRegistrant(
   const session = await createMemberSession(db, userId, `registrant-${crypto.randomUUID()}`, undefined, identityId);
   return { userId, identityId, session, headers: { authorization: `Bearer ${session}` } };
 }
+
+/** Establish the owner session for a registration fixture; the request still passes through mounted authorization. */
+export async function registrationOwnerHeaders(
+  db: DatabaseLike,
+  registrationId: string,
+): Promise<Record<string, string>> {
+  const userId = await db
+    .prepare("SELECT user_id FROM registrations WHERE id=?")
+    .bind(registrationId)
+    .first<string>("user_id");
+  if (!userId) throw new Error("Registration fixture not found");
+  const token = await createMemberSession(db, userId, crypto.randomUUID(), undefined, null);
+  return { authorization: `Bearer ${token}` };
+}

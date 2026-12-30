@@ -2870,7 +2870,7 @@ describe("speaker nomination by attendees", () => {
     vi.unstubAllGlobals();
   });
 
-  /** Registers a signed-in attendee; a public event's confirmation email also carries a token manage link. */
+  /** Registers a signed-in attendee and reads the emailed portal destination. */
   async function registerSignedInAttendee(
     visibility: "public" | "group_members" = "public",
   ): Promise<{ manageUrl: string; headers: Record<string, string> }> {
@@ -2915,12 +2915,6 @@ describe("speaker nomination by attendees", () => {
     return { manageUrl: emailPayload.manageUrl, headers: attendee.headers };
   }
 
-  function manageTokenOf(manageUrl: string): string {
-    const manageToken = new URL(manageUrl).searchParams.get("token");
-    if (!manageToken) throw new Error("The confirmation email must carry the manage link");
-    return manageToken;
-  }
-
   async function registerAndConfirmAttendeeDirect(): Promise<string> {
     const { eventId } = await setupWorkflow();
     await seedSessionAttendanceDays(env.DB, eventId, [fixtureDate("2026-12-01")]);
@@ -2947,7 +2941,7 @@ describe("speaker nomination by attendees", () => {
     ).manageToken;
   }
 
-  async function postSpeakerNomination(manageToken: string, email: string, expiresAt?: string): Promise<Response> {
+  async function postSpeakerNomination(authorization: string, email: string, expiresAt?: string): Promise<Response> {
     return mountedSpeakerRoute(
       createContext(
         env,
@@ -2955,7 +2949,7 @@ describe("speaker nomination by attendees", () => {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${manageToken}`,
+            authorization,
           },
           body: JSON.stringify({
             ...(expiresAt ? { expiresAt } : {}),
@@ -2968,8 +2962,10 @@ describe("speaker nomination by attendees", () => {
   }
 
   it("allows a registered attendee to nominate a speaker", async () => {
-    const { manageUrl } = await registerSignedInAttendee();
-    const response = await postSpeakerNomination(manageTokenOf(manageUrl), "nominee@example.test");
+    const { manageUrl, headers } = await registerSignedInAttendee();
+    expect(new URL(manageUrl).pathname).toBe("/portal/");
+    expect(new URL(manageUrl).searchParams.get("token")).toBeNull();
+    const response = await postSpeakerNomination(headers.authorization, "nominee@example.test");
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
@@ -3026,7 +3022,7 @@ describe("speaker nomination by attendees", () => {
   it("accepts a custom speaker nomination deadline within the event window", async () => {
     const manageToken = await registerAndConfirmAttendeeDirect();
     const response = await postSpeakerNomination(
-      manageToken,
+      `Bearer ${manageToken}`,
       "custom-deadline-nominee@example.test",
       fixtureDate("2026-12-02T12:00:00.000Z"),
     );
@@ -3050,7 +3046,7 @@ describe("speaker nomination by attendees", () => {
       )
         .bind(status)
         .run();
-      const response = await postSpeakerNomination(token, "eligible-nominee@example.test");
+      const response = await postSpeakerNomination(`Bearer ${token}`, "eligible-nominee@example.test");
       expect(response.status, await response.clone().text()).toBe(200);
       expect(
         await queryAll(
@@ -3068,7 +3064,7 @@ describe("speaker nomination by attendees", () => {
       ["after-event", fixtureDate("2026-12-03T18:00:00.001Z")],
     ] as const) {
       const email = `${label}-nominee@example.test`;
-      const response = await postSpeakerNomination(manageToken, email, expiresAt);
+      const response = await postSpeakerNomination(`Bearer ${manageToken}`, email, expiresAt);
 
       expect(response.status).toBe(400);
       await expect(

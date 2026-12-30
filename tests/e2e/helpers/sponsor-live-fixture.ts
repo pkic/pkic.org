@@ -10,11 +10,8 @@ import { registerSignedIn } from "./registrant";
 import { capturedEmailCount, waitForCapturedEmail } from "./sendgrid";
 import { eventDetailResponseSchema } from "../../../assets/shared/schemas/event-management";
 import { eventTermsResponseSchema } from "../../../assets/shared/schemas/forms";
-import {
-  registrationCreateSchema,
-  registrationManageSchema,
-  registrationManageUpdateResponseSchema,
-} from "../../../assets/shared/schemas/registration";
+import { registrationCreateSchema, registrationManageSchema } from "../../../assets/shared/schemas/registration";
+import { eventRegistrationManagementUpdateResponseSchema } from "../../../assets/shared/schemas/route-contracts-event-registration-management";
 import {
   sponsorshipCreateSchema,
   sponsorshipResponseSchema,
@@ -144,12 +141,11 @@ export async function prepareSponsorLiveFixture(staff: Page, attendee: Page) {
     }
     const consenting = await issueBadge(staff, email);
     const denied = await issueBadge(staff, deniedEmail);
-    const deniedManage = await template.manageLink();
-    const canceled = await attendee.request.patch(`/api/v1/registrations/access/${deniedManage.manageToken}`, {
+    const canceled = await staff.request.patch(`${eventApi}/registrations/${template.result.registrationId}`, {
       data: registrationManageSchema.parse({ action: "cancel" }),
     });
     expect(canceled.status()).toBe(200);
-    registrationManageUpdateResponseSchema.parse(await canceled.json());
+    eventRegistrationManagementUpdateResponseSchema.parse(await canceled.json());
     return {
       sponsorId,
       operator,
@@ -162,7 +158,7 @@ export async function prepareSponsorLiveFixture(staff: Page, attendee: Page) {
       lastName,
       organization,
       manageUrl: confirmedManage.manageUrl,
-      manageToken: confirmedManage.manageToken,
+      registrationId: confirmedManage.registrationId,
       workspace: `/portal/#/events/${sponsorEventSlug}/leads`,
       end,
     };
