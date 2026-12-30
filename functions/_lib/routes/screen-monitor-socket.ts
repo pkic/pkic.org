@@ -12,13 +12,13 @@ import { handleError } from "../http";
 import { requireInternalSecret } from "../request";
 import { prepareEventBySlug, type EventRecord } from "../services/events";
 import {
-  SCREEN_MONITOR_ADMISSION_HEADER,
   prepareScreenMonitorScreenRead,
   screenMonitorAdmissionSchema,
   screenMonitorName,
   staffScreenAccess,
   type ScreenMonitorAdmission,
 } from "../services/event-screens/screen-monitor-access";
+import { openAdmittedSocket } from "../socket-admission";
 import type { Env } from "../types";
 import { nowIso } from "../utils/time";
 import { assertLiveSocketHandshake, refusedLiveSocket } from "./live-socket-handshake";
@@ -106,10 +106,10 @@ export async function screenMonitorSocketRequest(request: Request, env: Env): Pr
         return refusedLiveSocket(error, SCREEN_MONITOR_PROTOCOL);
       throw error;
     }
-    return await monitors.getByName(screenMonitorName(admission.eventId)).fetch(
-      new Request("https://event-screen-monitor/connect", {
-        headers: { upgrade: "websocket", [SCREEN_MONITOR_ADMISSION_HEADER]: JSON.stringify(admission) },
-      }),
+    return await openAdmittedSocket(
+      monitors.getByName(screenMonitorName(admission.eventId)),
+      "https://event-screen-monitor/connect",
+      admission,
     );
   } catch (error) {
     return handleError(error);

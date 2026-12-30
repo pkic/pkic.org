@@ -1,7 +1,7 @@
 import { LIVE_ROOM_PROTOCOL } from "../../../../assets/shared/schemas/live-session-room";
 import { liveRoomPurgeAt } from "../../../../assets/shared/live-session-policy";
 import type { LiveRoomAccessLease } from "./room-access-lease";
-import { LIVE_ROOM_ADMISSION_HEADER, liveRoomAdmissionSchema } from "./room-admission";
+import { liveRoomAdmissionSchema } from "./room-admission";
 import type { LiveRoomBroadcast } from "./room-broadcast";
 import { refreshLiveCreditCopies } from "./room-credit-refresh";
 import type { LiveRoomDatabaseSession } from "./room-database-session";
@@ -27,9 +27,9 @@ interface LiveOccurrenceConnection {
  * validation fault is logged with the fields it rejected before it leaves the
  * room: the Worker only receives a bare "ZodError".
  */
-export async function connectLiveOccurrence(request: Request, parts: LiveOccurrenceConnection): Promise<Response> {
+export async function connectLiveOccurrence(admitted: unknown, parts: LiveOccurrenceConnection): Promise<Response> {
   try {
-    return await openLiveOccurrence(request, parts);
+    return await openLiveOccurrence(admitted, parts);
   } catch (error) {
     const fields = validationFaultFields(error);
     if (fields) console.error("[live room] Connect failed on stored or admitted data:", JSON.stringify(fields));
@@ -37,10 +37,8 @@ export async function connectLiveOccurrence(request: Request, parts: LiveOccurre
   }
 }
 
-async function openLiveOccurrence(request: Request, parts: LiveOccurrenceConnection): Promise<Response> {
-  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
-    return new Response("Expected a WebSocket upgrade", { status: 426 });
-  const admission = liveRoomAdmissionSchema.parse(JSON.parse(request.headers.get(LIVE_ROOM_ADMISSION_HEADER) ?? ""));
+async function openLiveOccurrence(admitted: unknown, parts: LiveOccurrenceConnection): Promise<Response> {
+  const admission = liveRoomAdmissionSchema.parse(admitted);
   parts.databaseSession.seedBookmark(admission.readBookmark ?? admission.participant.sessionClaims?.state);
   parts.store.saveSession(admission.eventId, admission.session, admission.roomIds);
   for (const message of refreshLiveCreditCopies(parts.store, admission.session)) await parts.broadcast.all(message);

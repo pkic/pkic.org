@@ -1,4 +1,3 @@
-import { DurableObject } from "cloudflare:workers";
 import { bytesToBase64 } from "../../../../assets/shared/base64";
 import { SCREEN_POLICY } from "../../../../assets/shared/event-screen-policy";
 import {
@@ -14,11 +13,11 @@ import {
   type ScreenQualitySample,
 } from "../../../../assets/shared/schemas/event-screen-monitor";
 import { liveRoomRefusalCloseCode } from "../../../../assets/shared/schemas/live-session-room";
+import { SocketAdmissionObject } from "../../socket-admission";
 import type { Env } from "../../types";
 import { nowIso } from "../../utils/time";
 import { closeLiveRoomSocket } from "../live-session/room-socket-close";
 import {
-  SCREEN_MONITOR_ADMISSION_HEADER,
   SCREEN_MONITOR_SCREEN_TAG,
   SCREEN_MONITOR_STAFF_TAG,
   prepareScreenMonitorMembership,
@@ -55,7 +54,7 @@ function send(socket: WebSocket, message: unknown): void {
  * rechecks every socket's access in one batch, and a socket past its lease
  * is closed.
  */
-export class EventScreenMonitor extends DurableObject<Env> {
+export class EventScreenMonitor extends SocketAdmissionObject {
   private readonly store: ScreenMonitorStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -66,11 +65,7 @@ export class EventScreenMonitor extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
-      return new Response("Expected a WebSocket upgrade", { status: 426 });
-    const admission = screenMonitorAdmissionSchema.parse(
-      JSON.parse(request.headers.get(SCREEN_MONITOR_ADMISSION_HEADER) ?? ""),
-    );
+    const admission = screenMonitorAdmissionSchema.parse(this.takeSocketAdmission(request));
     const { 0: client, 1: server } = new WebSocketPair();
     const response = new Response(null, {
       status: 101,

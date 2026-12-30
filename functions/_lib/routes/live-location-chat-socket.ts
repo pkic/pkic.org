@@ -1,9 +1,9 @@
 import { LIVE_ROOM_PROTOCOL } from "../../../assets/shared/schemas/live-session-room";
 import { liveProgramParamsSchema } from "../../../assets/shared/schemas/live-room-program";
 import { AppError, isAppError } from "../errors";
+import { openAdmittedSocket } from "../socket-admission";
 import type { Env } from "../types";
 import {
-  LIVE_LOCATION_CHAT_ADMISSION_HEADER,
   admitLiveLocationChatParticipant,
   liveLocationChatAdmissionSchema,
   liveLocationChatScope,
@@ -56,10 +56,10 @@ export async function liveLocationChatSocketRequest(request: Request, env: Env):
       participant,
       readBookmark: env.DB.getBookmark?.() ?? participant.sessionClaims?.state,
     });
-    return await rooms.getByName(liveLocationChatName(record.eventId, record.roomId, record.day)).fetch(
-      new Request("https://live-session-room/chat/connect", {
-        headers: { upgrade: "websocket", [LIVE_LOCATION_CHAT_ADMISSION_HEADER]: JSON.stringify(message) },
-      }),
+    return await openAdmittedSocket(
+      rooms.getByName(liveLocationChatName(record.eventId, record.roomId, record.day)),
+      "https://live-session-room/chat/connect",
+      message,
     );
   } catch (error) {
     return failedLiveSocket(request, error, LIVE_ROOM_PROTOCOL);
