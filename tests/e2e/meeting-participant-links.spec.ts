@@ -72,7 +72,7 @@ for (const broadcast of [false, true]) {
           eventSlug: `e2e-participant-links-${unique}`,
           profileKey: broadcast ? "conference" : "meeting",
           policy: {
-            registrationPolicy: "no_registration",
+            registrationPolicy: broadcast ? "no_registration" : "invitation_only",
             memberEligibility: "owner_group",
             guestPolicy: "occurrence_invitation",
           },
@@ -177,16 +177,56 @@ for (const broadcast of [false, true]) {
     await expect(page.getByRole("form", { name: "Edit occurrence" })).toHaveCount(0);
 
     const since = await capturedEmailCount();
-    await page.getByRole("button", { name: "Occurrence actions" }).click();
-    await page.getByRole("menuitem", { name: "Send join links…" }).click();
-    await acceptConfirmDialog(page, "Send join links");
-    await expect(page.locator(".my-toast", { hasText: /Join links queued for \d+ participants?/ })).toBeVisible();
-    // The header says which round went out, so a manager deciding whether to
-    // remind can see it without opening the audit log.
-    await expect(page.getByText(/^Round 1 went out /)).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: "Occurrence actions" }).click();
-    await expect(page.getByRole("menuitem", { name: "Send join links again…" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    if (broadcast) {
+      await page.getByRole("button", { name: "Occurrence actions" }).click();
+      await page.getByRole("menuitem", { name: "Send join links…" }).click();
+      await acceptConfirmDialog(page, "Send join links");
+      await expect(page.locator(".my-toast", { hasText: /Join links queued for \d+ participants?/ })).toBeVisible();
+      // The header says which round went out, so a manager deciding whether to
+      // remind can see it without opening the audit log.
+      await expect(page.getByText(/^Round 1 went out /)).toBeVisible({ timeout: 15_000 });
+      await page.getByRole("button", { name: "Occurrence actions" }).click();
+      await expect(page.getByRole("menuitem", { name: "Send join links again…" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      await page.getByRole("link", { name: "Invitations", exact: true }).click();
+      await expect(
+        page.getByText("No invitations yet. Choose Invite to send a personal link and calendar invitation."),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Invite", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Invite people" });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("textbox", { name: /^People/ }).fill(participantEmail);
+      await dialog.getByRole("button", { name: new RegExp(`E2E Meeting Participant ${unique}`) }).click();
+      for (const [width, height, label] of [
+        [1280, 900, "desktop"],
+        [375, 812, "phone"],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(dialog).toBeVisible();
+        await page.screenshot({ path: test.info().outputPath(`invitations-dialog-${label}.png`) });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await dialog.getByLabel("Invitation covers").selectOption("date");
+      await dialog.getByRole("button", { name: "Send invitations", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("row").filter({ hasText: `E2E Meeting Participant ${unique}` })).toContainText(
+        "This date",
+      );
+      await expect(page.getByText(/^Round 1 went out /)).toBeVisible();
+      for (const [width, height, label] of [
+        [1280, 900, "desktop"],
+        [375, 812, "phone"],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await page
+          .getByRole("row")
+          .filter({ hasText: `E2E Meeting Participant ${unique}` })
+          .scrollIntoViewIfNeeded();
+        await page.screenshot({ path: test.info().outputPath(`invitations-list-${label}.png`) });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
     // Who was invited, and that their calendar has not answered yet, is a
     // facet of the record.
     await page.getByRole("link", { name: "Invitations" }).click();
@@ -244,11 +284,32 @@ for (const broadcast of [false, true]) {
       await forwardedPage.goto("/portal/#/home");
       const personalMeeting = forwardedPage.getByRole("listitem").filter({ hasText: eventName });
       await expect(
-        personalMeeting.getByRole("link", { name: "Download the full series calendar (.ics)" }),
+        personalMeeting.getByRole("link", {
+          name: broadcast ? "Download the full series calendar (.ics)" : "Download only the next meeting (.ics)",
+        }),
       ).toBeVisible();
       await expect(forwardedPage.getByText("Personal calendar · Do not share")).toBeVisible();
+      if (!broadcast) {
+        await expect(
+          personalMeeting.getByRole("link", { name: "Download the full series calendar (.ics)" }),
+        ).toHaveCount(0);
+        for (const [width, height, label] of [
+          [1280, 900, "desktop"],
+          [375, 812, "phone"],
+        ] as const) {
+          await forwardedPage.setViewportSize({ width, height });
+          await personalMeeting.scrollIntoViewIfNeeded();
+          await forwardedPage.screenshot({ path: test.info().outputPath(`meeting-home-${label}.png`) });
+        }
+        await forwardedPage.setViewportSize({ width: 1280, height: 900 });
+      }
+
       const personalDownloadReady = forwardedPage.waitForEvent("download");
-      await personalMeeting.getByRole("link", { name: "Download the full series calendar (.ics)" }).click();
+      await personalMeeting
+        .getByRole("link", {
+          name: broadcast ? "Download the full series calendar (.ics)" : "Download only the next meeting (.ics)",
+        })
+        .click();
       const personalDownload = await personalDownloadReady;
       expect(personalDownload.suggestedFilename()).toContain("-personal.ics");
       await forwardedPage.goto(joinUrl);
@@ -291,6 +352,21 @@ for (const broadcast of [false, true]) {
       }
     } finally {
       await forwarded.close();
+    }
+    if (!broadcast) {
+      const invitationRow = page.getByRole("row").filter({ hasText: `E2E Meeting Participant ${unique}` });
+      await invitationRow.getByRole("button", { name: /^Actions for/ }).click();
+      await page.getByRole("menuitem", { name: "Resend", exact: true }).click();
+      await expect(page.getByText(/^Round 2 went out /)).toBeVisible();
+      await invitationRow.getByRole("button", { name: /^Actions for/ }).click();
+      await page.getByRole("menuitem", { name: "Withdraw…", exact: true }).click();
+      await acceptConfirmDialog(page, "Withdraw invitation");
+      await expect(invitationRow).toContainText("Withdrawn");
+      await expect(page.getByText(/^Round 3 went out /)).toBeVisible();
+      await invitationRow.getByRole("button", { name: /^Actions for/ }).click();
+      await page.getByRole("menuitem", { name: "Invite again", exact: true }).click();
+      await expect(invitationRow).toContainText("Invited");
+      await expect(page.getByText(/^Round 4 went out /)).toBeVisible();
     }
     await page.goto(`/portal/#/groups/${GROUP_ID}/meetings/${created.seriesId!}/occurrences`);
     const cancelRow = page.getByRole("row").filter({ hasText: "Scheduled" }).first();

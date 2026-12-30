@@ -145,7 +145,11 @@ export function MeetingOccurrenceRecord({
     if (!confirmed) return;
     await command(
       async () => {
-        const { invitations } = await postJson(`${endpoint}/invitations`, {}, eventOccurrenceInvitationsResponseSchema);
+        const { invitations } = await postJson(
+          `${endpoint}/invitations`,
+          { audience: "group" },
+          eventOccurrenceInvitationsResponseSchema,
+        );
         toast(
           `Join links queued for ${String(invitations.recipientCount)} ${
             invitations.recipientCount === 1 ? "participant" : "participants"
@@ -196,7 +200,7 @@ export function MeetingOccurrenceRecord({
             {
               id: "send-links",
               label: current.invitationsRound > 0 ? "Send join links again…" : "Send join links…",
-              disabled: busy || !scheduled || ended,
+              disabled: busy || !scheduled || ended || series.registrationPolicy === "invitation_only",
               onSelect: () => void sendJoinLinks(current),
             },
             ...(scheduled
@@ -319,7 +323,12 @@ export function MeetingOccurrenceRecord({
             )}
             {tab === "invitations" && (
               <section aria-label="Occurrence invitations">
-                <MeetingInvitations endpoint={endpoint} occurrence={occurrence} />
+                <MeetingInvitations
+                  endpoint={endpoint}
+                  occurrence={occurrence}
+                  canManage={canManage}
+                  onChanged={changed}
+                />
               </section>
             )}
             {tab === "guests" && (

@@ -252,7 +252,7 @@ interface SerializedBulkEmailQueueRow {
   idempotencyKey: string | null;
 }
 
-function serializeBulkEmailQueueRow(row: BulkEmailQueueRow, queuedAt: string): SerializedBulkEmailQueueRow {
+export function serializeBulkEmailQueueRow(row: BulkEmailQueueRow, queuedAt: string): SerializedBulkEmailQueueRow {
   // The same reserved keys the single-row queue writes, so the sender reads
   // one payload shape whichever way the row was queued.
   const data: Record<string, unknown> = { ...row.data };

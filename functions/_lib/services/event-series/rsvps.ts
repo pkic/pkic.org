@@ -54,7 +54,7 @@ export async function recordOccurrenceRsvp(db: DatabaseLike, input: OccurrenceRs
               LIMIT 1),
             ?, ?, ?, ?, ?, ?
        FROM event_occurrences occurrence
-      WHERE occurrence.id = ?
+      WHERE occurrence.id = ? AND EXISTS(SELECT 1 FROM meeting_occurrence_invitations invited WHERE invited.occurrence_id=occurrence.id AND invited.recipient_email=?)
      ON CONFLICT(occurrence_id, attendee_email) DO UPDATE SET
        response_status = CASE WHEN excluded.received_at >= event_occurrence_rsvps.received_at
                               THEN excluded.response_status ELSE event_occurrence_rsvps.response_status END,
@@ -74,12 +74,17 @@ export async function recordOccurrenceRsvp(db: DatabaseLike, input: OccurrenceRs
       receivedAt,
       receivedAt,
       input.occurrenceId,
+      attendeeEmail,
     ],
   );
   if (changes !== 1) throw new AppError(404, "EVENT_OCCURRENCE_NOT_FOUND", "Meeting occurrence not found");
 }
 
 interface InvitationRow {
+  id: string | null;
+  series_wide: number;
+  version: number;
+  revoked_at: string | null;
   user_id: string | null;
   name: string;
   email: string;
@@ -117,33 +122,36 @@ export async function listOccurrenceInvitations(
     bindings.push(...search.bindings);
   }
   const fromSql = `FROM (
-      SELECT invited.user_id AS user_id,
-             invited.recipient_name AS name,
-             invited.recipient_email AS email,
-             MAX(invited.sent_at) AS sent_at,
-             COALESCE(rsvp.response_status, series_rsvp.response_status) AS response,
-             COALESCE(rsvp.received_at, series_rsvp.received_at) AS responded_at
-        FROM meeting_occurrence_invitations invited
-        JOIN event_occurrences occurrence ON occurrence.id = invited.occurrence_id
-        LEFT JOIN event_series_rsvps series_rsvp ON series_rsvp.series_id = occurrence.series_id AND series_rsvp.attendee_email = invited.recipient_email
-        LEFT JOIN event_occurrence_rsvps rsvp
-          ON rsvp.occurrence_id = ? AND rsvp.attendee_email = invited.recipient_email
-       WHERE invited.occurrence_id = ?
-       GROUP BY invited.recipient_email
-    ) invitation${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""}`;
+ SELECT invited.invitation_id AS id,invited.user_id,invited.recipient_email AS email,invited.recipient_name AS name,
+ invited.sent_at,invited.version,invited.revoked_at,invited.series_wide,
+ COALESCE(rsvp.response_status,series_rsvp.response_status) AS response,COALESCE(rsvp.received_at,series_rsvp.received_at) AS responded_at
+ FROM meeting_occurrence_invitation_history invited JOIN event_occurrences occurrence ON occurrence.id=invited.occurrence_id
+ LEFT JOIN event_occurrence_rsvps rsvp ON rsvp.occurrence_id=occurrence.id AND rsvp.attendee_email=invited.recipient_email
+ LEFT JOIN event_series_rsvps series_rsvp ON series_rsvp.series_id=occurrence.series_id AND series_rsvp.attendee_email=invited.recipient_email
+ WHERE occurrence.id=?
+ ) invitation${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""}`;
   const { rows, total } = await queryPage<InvitationRow>(db, {
     source: {
       selectSql:
-        "SELECT invitation.user_id, invitation.name, invitation.email, invitation.sent_at, invitation.response, invitation.responded_at",
+        "SELECT invitation.id,invitation.series_wide,invitation.version,invitation.revoked_at,invitation.user_id, invitation.name, invitation.email, invitation.sent_at, invitation.response, invitation.responded_at",
       fromSql,
-      bindings: [occurrenceId, occurrenceId, ...bindings],
+      bindings: [occurrenceId, ...bindings],
     },
-    orderBy: resolveMappedOrderBy(query.sort, INVITATION_SORTS, "invitation.name COLLATE NOCASE", "invitation.email"),
+    orderBy: resolveMappedOrderBy(
+      query.sort,
+      INVITATION_SORTS,
+      "invitation.name COLLATE NOCASE",
+      "invitation.email, invitation.id",
+    ),
     limit: query.limit,
     offset: query.offset,
   });
   return {
     invitations: rows.map((row) => ({
+      id: row.id,
+      seriesWide: row.series_wide === 1,
+      version: row.version,
+      revokedAt: row.revoked_at,
       userId: row.user_id,
       name: row.name,
       email: row.email,

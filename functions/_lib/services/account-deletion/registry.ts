@@ -225,6 +225,7 @@ export const ACCOUNT_DELETION_REMOVED_TABLES: readonly AccountDeletionRemovedTab
     kind: "email",
     links: [user("user_id"), child("queue_id", "google_groups_sync_queue")],
   }),
+  part({ table: "meeting_invitations", kind: "email", links: [user("user_id")] }),
   part({ table: "event_series_calendar_deliveries", kind: "email", links: [user("user_id")] }),
   { table: "referral_codes", kind: "referral_code", links: [user("created_by_user_id")] },
   part({ table: "referral_clicks", kind: "referral_code", links: [child("code", "referral_codes", "code")] }),

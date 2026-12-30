@@ -1,3 +1,4 @@
+import { meetingDateCalendarSequence } from "../../../../assets/shared/meeting-calendar-policy";
 import { all, first } from "../../db/queries";
 import { AppError } from "../../errors";
 import type { DatabaseLike } from "../../types";
@@ -8,7 +9,7 @@ import {
 } from "../resource-grants";
 
 import { MEETING_CALENDAR_OCCURRENCE_LIMIT } from "../../../../assets/shared/meeting-calendar-policy";
-import { CALENDAR_OCCURRENCE_WINDOW_SQL } from "./calendar-schedule";
+import { CALENDAR_OCCURRENCE_WINDOW_SQL, personalSeriesCalendarScope } from "./calendar-schedule";
 import { nowIso } from "../../utils/time";
 import { buildSeriesCalendarPayload, type SeriesCalendar, type SeriesCalendarOccurrence } from "./series-calendar";
 import { buildOccurrenceInviteIcs } from "./invite-calendar";
@@ -29,6 +30,8 @@ interface CalendarRow extends SeriesCalendar {
   status: string | null;
   occurrence_location: string | null;
   calendar_sequence: number | null;
+  invitation_version: number;
+  recipient_sequence: number;
 }
 
 export async function generateGroupSeriesIcs(
@@ -41,12 +44,17 @@ export async function generateGroupSeriesIcs(
   personal?: { userId: string; attendeeEmail: string; organizerEmail: string; signingSecret: string },
 ): Promise<{ content: string; filename: string }> {
   if (personal) {
+    const scope = personalSeriesCalendarScope(personal.userId);
     const eligible = await first<{ allowed: number }>(
       db,
       `SELECT 1 AS allowed FROM current_event_occurrence_subject_eligibility eligibility
        JOIN event_occurrences occurrence ON occurrence.id = eligibility.occurrence_id
-       WHERE eligibility.user_id = ? AND occurrence.series_id = ? LIMIT 1`,
-      [personal.userId, seriesId],
+       JOIN events event ON event.id=eligibility.event_id
+       JOIN event_series series ON series.id=occurrence.series_id
+       WHERE eligibility.user_id = ? AND occurrence.series_id = ?
+       AND (? IS NULL OR occurrence.id=?)
+       AND (? IS NOT NULL OR ${scope.sql}) LIMIT 1`,
+      [personal.userId, seriesId, occurrenceId ?? null, occurrenceId ?? null, occurrenceId ?? null, ...scope.bindings],
     );
     if (!eligible) throw new AppError(403, "MEETING_ACCESS_REVOKED", "You are not eligible for this meeting series");
   }
@@ -57,6 +65,8 @@ export async function generateGroupSeriesIcs(
     `WITH ${accessibleEvents.sql}
      SELECT series.id, series.event_id, event.owner_group_id, owner.slug AS owner_group_slug, event.name AS event_name,
             series.starts_at, series.recurrence_rule, series.duration_minutes, series.timezone,
+            (SELECT COALESCE(MAX(invitation.version),0) FROM meeting_invitations invitation WHERE invitation.occurrence_id=occurrence.id AND invitation.user_id=?) AS invitation_version,
+            COALESCE((SELECT delivery.sequence FROM event_series_calendar_deliveries delivery WHERE delivery.series_id=series.id AND delivery.recipient_email=?),0) AS recipient_sequence,
             series.location, series.calendar_revision, series.calendar_through, series.active,
             occurrence.id AS occurrence_id, occurrence.starts_at AS occurrence_starts_at,
             COALESCE(occurrence.recurrence_id, occurrence.starts_at) AS recurrence_id,
@@ -74,6 +84,8 @@ export async function generateGroupSeriesIcs(
       LIMIT ?`,
     [
       ...accessibleEvents.bindings,
+      personal?.userId ?? null,
+      personal?.attendeeEmail.toLowerCase() ?? null,
       occurrenceId ?? new Date(Date.now() - 30 * 86400_000).toISOString(),
       seriesId,
       MEETING_CALENDAR_OCCURRENCE_LIMIT + 1,
@@ -116,7 +128,9 @@ export async function generateGroupSeriesIcs(
           endsAt: row.ends_at,
           location: row.occurrence_location,
           joinUrl: personalJoinUrl ?? occurrenceJoinUrl(baseUrl, row.occurrence_id),
-          sequence: row.calendar_sequence ?? 0,
+          sequence: personal
+            ? meetingDateCalendarSequence(row.calendar_sequence ?? 0, row.invitation_version)
+            : (row.calendar_sequence ?? 0),
           attendeeEmail: personal?.attendeeEmail,
           organizerEmail: personal?.organizerEmail,
         },
@@ -141,14 +155,23 @@ export async function generateGroupSeriesIcs(
   );
   return {
     filename,
-    content: buildSeriesCalendarPayload(rows[0], occurrences, {
-      baseUrl,
-      cancelled: rows[0].active !== 1,
-      now: nowIso(),
-      published: !personal,
-      attendeeEmail: personal?.attendeeEmail,
-      joinUrl: personalJoinUrl,
-      organizerEmail: personal?.organizerEmail,
-    }).inlineContent!,
+    content: buildSeriesCalendarPayload(
+      {
+        ...rows[0],
+        calendar_revision: personal
+          ? Math.max(rows[0].calendar_revision, rows[0].recipient_sequence)
+          : rows[0].calendar_revision,
+      },
+      occurrences,
+      {
+        baseUrl,
+        cancelled: rows[0].active !== 1,
+        now: nowIso(),
+        published: !personal,
+        attendeeEmail: personal?.attendeeEmail,
+        joinUrl: personalJoinUrl,
+        organizerEmail: personal?.organizerEmail,
+      },
+    ).inlineContent!,
   };
 }

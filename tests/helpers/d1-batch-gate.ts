@@ -114,3 +114,44 @@ export function gateBatchGroup(database: DatabaseLike, participants: number): Da
     },
   });
 }
+
+/** Pause the atomic batch containing a matching prepared SQL statement, ignoring earlier read batches. */
+export function gateMatchingBatch(database: DatabaseLike, matchingSql: string): BatchGate {
+  const matching = new WeakSet<object>();
+  let signalReached!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => {
+    signalReached = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let gated = false;
+  const wrap = (statement: ReturnType<DatabaseLike["prepare"]>): ReturnType<DatabaseLike["prepare"]> => {
+    const wrapped = new Proxy(statement, {
+      get(target, property, receiver) {
+        if (property === "bind") return (...values: unknown[]) => wrap(target.bind(...values));
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    matching.add(wrapped);
+    return wrapped;
+  };
+  const db = interceptDatabase(database, {
+    get(target, property, receiver) {
+      if (property === "prepare")
+        return (sql: string) => (sql.includes(matchingSql) ? wrap(target.prepare(sql)) : target.prepare(sql));
+      if (property === "batch")
+        return async (...args: Parameters<DatabaseLike["batch"]>) => {
+          if (!gated && args[0].some((statement) => matching.has(statement))) {
+            gated = true;
+            signalReached();
+            await released;
+          }
+          return target.batch(...args);
+        };
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  return { db, reached, release };
+}

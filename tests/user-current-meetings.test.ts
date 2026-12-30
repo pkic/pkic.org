@@ -231,6 +231,7 @@ describe("GET /api/v1/users/current/meetings", () => {
       ).json(),
     );
     expect(groupedSecond.series.map((item) => item.seriesId)).toEqual([shared.seriesId]);
+    expect(groupedSecond.series[0]).toMatchObject({ canDownloadOccurrenceCalendar: false, canJoin: false });
     const duringMeeting = currentUserMeetingSeriesListResponseSchema.parse(
       await (
         await getAs(token, `/api/v1/users/current/meetings/series?from=${fixtureDate("2027-07-01")}T10%3A30%3A00.000Z`)

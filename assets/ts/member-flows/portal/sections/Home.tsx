@@ -197,16 +197,18 @@ function MeetingsPanel() {
                 >
                   {meeting.eventName}
                 </Link>
-                <ButtonLink
-                  variant="ghost"
-                  icon
-                  class="pk-push"
-                  aria-label="Download the full series calendar (.ics)"
-                  title="Download the full series calendar (.ics)"
-                  href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, { personal: true })}
-                >
-                  <IconCalendarDownload />
-                </ButtonLink>
+                {meeting.canDownloadSeriesCalendar && (
+                  <ButtonLink
+                    variant="ghost"
+                    icon
+                    class="pk-push"
+                    aria-label="Download the full series calendar (.ics)"
+                    title="Download the full series calendar (.ics)"
+                    href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, { personal: true })}
+                  >
+                    <IconCalendarDownload />
+                  </ButtonLink>
+                )}
               </div>
               <span class="pk-small">{meeting.groupName}</span>
               <div class="pk-cluster">
@@ -217,18 +219,20 @@ function MeetingsPanel() {
                 {formatRelativeDays(meeting.nextStartsAt) && (
                   <span class="pk-small pk-push">({formatRelativeDays(meeting.nextStartsAt)})</span>
                 )}
-                <ButtonLink
-                  variant="ghost"
-                  icon
-                  aria-label="Download only the next meeting (.ics)"
-                  title="Download only the next meeting (.ics)"
-                  href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, {
-                    personal: true,
-                    occurrenceId: meeting.nextOccurrenceId,
-                  })}
-                >
-                  <IconCalendarDownload />
-                </ButtonLink>
+                {meeting.canDownloadOccurrenceCalendar && (
+                  <ButtonLink
+                    variant="ghost"
+                    icon
+                    aria-label="Download only the next meeting (.ics)"
+                    title="Download only the next meeting (.ics)"
+                    href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, {
+                      personal: true,
+                      occurrenceId: meeting.nextOccurrenceId,
+                    })}
+                  >
+                    <IconCalendarDownload />
+                  </ButtonLink>
+                )}
               </div>
               {meetingSchedule(meeting) && <span class="pk-small">{meetingSchedule(meeting)}</span>}
               {meeting.canJoin &&

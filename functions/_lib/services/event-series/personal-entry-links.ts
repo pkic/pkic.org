@@ -7,40 +7,17 @@ import {
   GUEST_PERSONAL_MEETING_TOKEN,
   MEMBER_PERSONAL_MEETING_TOKEN,
 } from "../../../../assets/shared/meeting-personal-token";
-import { base64UrlToBytes, bytesToBase64Url } from "../../auth/capability-payload";
+import { compactUuid, expandUuid, linkTag } from "../../auth/meeting-locator-signature";
 import { newCapabilityLinkSecret } from "../../auth/capability-links";
 import { all, first } from "../../db/queries";
 import { AppError } from "../../errors";
 import type { DatabaseLike } from "../../types";
-import { constantTimeEqual, hmacSha256Bytes } from "../../utils/crypto";
+import { constantTimeEqual, sha256Hex } from "../../utils/crypto";
 import { parseJsonSafe } from "../../utils/json";
 import { nowIso } from "../../utils/time";
 import { personNameSql } from "../people/person-name-sql";
 
-const LINK_DOMAIN = "pkic-meeting-personal-link:v2";
 const USER_SECRET_PAGE = 100;
-
-function compactUuid(id: string): string {
-  const hex = id.replace(/-/g, "");
-  if (!/^[a-f0-9]{32}$/i.test(hex)) throw new Error("Invalid meeting identity ID");
-  return bytesToBase64Url(Uint8Array.from(hex.match(/../g)!, (byte) => Number.parseInt(byte, 16)));
-}
-
-function expandUuid(encoded: string): string | null {
-  try {
-    const bytes = base64UrlToBytes(encoded);
-    if (bytes.length !== 16 || bytesToBase64Url(bytes) !== encoded) return null;
-    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  } catch {
-    return null;
-  }
-}
-
-async function linkTag(payload: string, resourceSecret: string, signingSecret: string): Promise<string> {
-  const mac = await hmacSha256Bytes(signingSecret, `${LINK_DOMAIN}\0${payload}\0${resourceSecret}`);
-  return bytesToBase64Url(mac.slice(0, 16));
-}
 
 function meetingUrl(baseUrl: string, token: string): string {
   return `${baseUrl.replace(/\/$/, "")}${personalMeetingEntryUrl(token)}`;
@@ -206,9 +183,27 @@ export async function memberMeetingLinkUrls(
   recipients: MemberLinkRecipient[],
   appBaseUrl: string,
   signingSecret: string,
-): Promise<Map<string, string>> {
-  const secrets = await userPersonalLinkSecrets(db, recipients);
-  const urls = new Map<string, string>();
+): Promise<MemberMeetingLinks> {
+  return memberMeetingLinkUrlsFromSecrets(
+    seriesId,
+    occurrenceId,
+    recipients,
+    appBaseUrl,
+    signingSecret,
+    await userPersonalLinkSecrets(db, recipients),
+  );
+}
+
+/** Sign and fingerprint the same captured secrets without another database read. */
+export async function memberMeetingLinkUrlsFromSecrets(
+  seriesId: string,
+  occurrenceId: string | null,
+  recipients: MemberLinkRecipient[],
+  appBaseUrl: string,
+  signingSecret: string,
+  secrets: Map<string, string>,
+): Promise<MemberMeetingLinks> {
+  const urls = await fingerprintedLinks(secrets, signingSecret);
   await Promise.all(
     recipients.map(async (recipient) => {
       const linkSecret = secrets.get(recipient.userId);
@@ -226,6 +221,30 @@ export async function memberMeetingLinkUrls(
   return urls;
 }
 
+/** Caller must guard the captured secret values in the same atomic batch as initialization. */
+export function prepareMemberMeetingSecrets(
+  db: DatabaseLike,
+  recipients: Array<{ userId: string; linkSecret: string | null }>,
+) {
+  const unique = [...new Map(recipients.map((row) => [row.userId, row])).values()];
+  const missing = unique
+    .filter((row) => row.linkSecret === null)
+    .map((row) => ({ userId: row.userId, secret: newCapabilityLinkSecret() }));
+  const secrets = new Map(unique.filter((row) => row.linkSecret !== null).map((row) => [row.userId, row.linkSecret!]));
+  for (const row of missing) secrets.set(row.userId, row.secret);
+  return {
+    secrets,
+    statements: missing.length
+      ? [
+          db
+            .prepare(`UPDATE users SET link_secret=(SELECT json_extract(value,'$.secret') FROM json_each(?) WHERE json_extract(value,'$.userId')=users.id)
+    WHERE link_secret IS NULL AND id IN (SELECT json_extract(value,'$.userId') FROM json_each(?))`)
+            .bind(JSON.stringify(missing), JSON.stringify(missing)),
+        ]
+      : [],
+  };
+}
+
 /** Reuse the same per-user secrets for every occurrence in a cancellation batch. */
 export async function memberMeetingOccurrenceLinkUrls(
   db: DatabaseLike,
@@ -233,9 +252,9 @@ export async function memberMeetingOccurrenceLinkUrls(
   recipients: Array<MemberLinkRecipient & { occurrenceId: string }>,
   appBaseUrl: string,
   signingSecret: string,
-): Promise<Map<string, string>> {
+): Promise<MemberMeetingLinks> {
   const secrets = await userPersonalLinkSecrets(db, recipients);
-  const urls = new Map<string, string>();
+  const urls = await fingerprintedLinks(secrets, signingSecret);
   await Promise.all(
     recipients.map(async (recipient) => {
       const linkSecret = secrets.get(recipient.userId);
@@ -333,4 +352,24 @@ export async function requirePersonalMeetingTarget(
     name: row.name,
     policy: meetingEntryPolicyFromSettings(parseJsonSafe(row.settings_json, {})),
   };
+}
+
+export interface MeetingLinkFingerprint {
+  userId: string;
+  secretHash: string;
+  keyHash: string;
+}
+export type MemberMeetingLinks = Map<string, string> & { fingerprints: Map<string, MeetingLinkFingerprint> };
+
+/** Capture the fingerprints from the exact secrets that sign the queued locators. */
+async function fingerprintedLinks(secrets: Map<string, string>, signingSecret: string): Promise<MemberMeetingLinks> {
+  const keyHash = await sha256Hex(signingSecret);
+  const fingerprints = new Map(
+    await Promise.all(
+      [...secrets].map(
+        async ([userId, secret]) => [userId, { userId, secretHash: await sha256Hex(secret), keyHash }] as const,
+      ),
+    ),
+  );
+  return Object.assign(new Map<string, string>(), { fingerprints });
 }
