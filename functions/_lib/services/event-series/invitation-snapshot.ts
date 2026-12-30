@@ -119,7 +119,9 @@ export function meetingInvitationDeliveryTargetsSql(
     UNION ALL
     SELECT lower(mail.recipient_email) AS recipient_email,0 AS sequence FROM email_outbox mail
     WHERE ${occurrence} IS NOT NULL AND json_extract(mail.payload_json,'$.__deliveryGuard.id')=${invitation}
-      AND mail.recipient_user_id=${user} AND mail.status IN ('queued','sending','sent','delivered','retrying','delivery_unknown','bounced')
+      AND mail.recipient_user_id=${user}
+      AND ((json_type(mail.payload_json,'$.__meetingHistoricalDelivery') IS NULL AND mail.status IN ('queued','sending','sent','delivered','retrying','delivery_unknown','bounced'))
+        OR json_extract(mail.payload_json,'$.__meetingHistoricalDelivery')=1)
       AND mail.template_key IN ('meeting-participant-invitation','meeting-occurrence-updated')
     GROUP BY lower(mail.recipient_email)
     ORDER BY recipient_email LIMIT ${MEETING_INVITATION_DELIVERY_TARGET_LIMIT + 1}

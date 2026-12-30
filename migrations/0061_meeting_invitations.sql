@@ -212,8 +212,9 @@ SELECT series_id,MIN(user_id) AS user_id,recipient_email,recipient_name FROM (
 
 UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__meetingCalendarDelivery',json_object(
  'seriesId',delivery.series_id,'email',delivery.recipient_email,'sequence',CAST(substr(mail.idempotency_key,length('meeting-series-invitation:' || delivery.series_id || ':' || delivery.recipient_email || ':')+1) AS INTEGER),
- 'cancelled',CASE WHEN json_extract(payload_json,'$.__calendarInvite.method')='CANCEL' THEN json('true') ELSE json('false') END))
- FROM event_series_calendar_deliveries delivery
+ 'cancelled',CASE WHEN json_extract(payload_json,'$.__calendarInvite.method')='CANCEL' THEN json('true') ELSE json('false') END),
+ '$.__deliveryGuards',json_array(json_object('id',delivery.series_id,'version',delivery.revision*2+CASE WHEN series.active=0 THEN 1 ELSE 0 END)))
+ FROM event_series_calendar_deliveries delivery JOIN event_series series ON series.id=delivery.series_id
  WHERE mail.status IN ('queued','sending','retrying') AND instr(mail.idempotency_key,'meeting-series-invitation:' || delivery.series_id || ':' || delivery.recipient_email || ':')=1;
 UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__deliveryGuard',json_object('id',invitation.id,'version',invitation.version*2))
  FROM meeting_invitations invitation WHERE mail.status IN ('queued','sending','sent','delivered','retrying','delivery_unknown','bounced') AND mail.recipient_user_id=invitation.user_id
@@ -268,7 +269,22 @@ UPDATE email_outbox AS mail SET payload_json=json_set(mail.payload_json,
 -- No surviving invitation owns these historical notices; do not deliver orphaned work.
 UPDATE email_outbox SET status='cancelled',last_error='Meeting invitation no longer exists',
  processing_token=NULL,lease_expires_at=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
- WHERE status IN ('queued','sending','retrying') AND template_key IN ('meeting-occurrence-updated','meeting-occurrence-cancelled')
+ WHERE status IN ('queued','sending','retrying') AND recipient_user_id IS NOT NULL AND template_key IN ('meeting-occurrence-updated','meeting-occurrence-cancelled')
  AND json_extract(payload_json,'$.__deliveryGuard') IS NULL AND json_extract(payload_json,'$.__meetingCalendarDelivery') IS NULL;
 
 CREATE INDEX idx_meeting_delivery_user_scope ON event_series_calendar_deliveries(series_id,user_id,cancelled,recipient_email);
+
+-- Preserve delivery evidence separately from mutable provider status. Marker presence
+-- permanently retires member payloads; true still identifies historical calendar holders.
+UPDATE email_outbox SET payload_json=json_set(payload_json,'$.__meetingHistoricalDelivery',
+ json(CASE WHEN status IN ('sent','delivered','delivery_unknown','bounced') THEN 'true' ELSE 'false' END))
+ WHERE status IN ('sent','delivered','failed','delivery_unknown','bounced','cancelled') AND recipient_user_id IS NOT NULL
+ AND template_key IN ('meeting-participant-invitation','meeting-series-invitation','meeting-occurrence-updated','meeting-occurrence-cancelled')
+ AND json_extract(payload_json,'$.__meetingLinkFingerprint') IS NULL;
+
+-- Grant backfill above preserves historical access before retiring unsafe replayable payloads.
+UPDATE email_outbox SET status='cancelled',last_error='Historical meeting delivery requires a fresh invitation',
+ processing_token=NULL,lease_expires_at=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ WHERE status IN ('failed','delivery_unknown','bounced') AND recipient_user_id IS NOT NULL
+ AND template_key IN ('meeting-participant-invitation','meeting-series-invitation','meeting-occurrence-updated','meeting-occurrence-cancelled')
+ AND json_extract(payload_json,'$.__meetingLinkFingerprint') IS NULL;

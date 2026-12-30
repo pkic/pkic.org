@@ -543,13 +543,14 @@ describe("selected meeting invitations", () => {
       });
   });
 
-  it.each(["secondary seat", "replaced primary"])(
+  it.each(["secondary seat", "replaced primary", "retired unknown", "retired bounced"])(
     "withdraws date calendars at their delivered %s address",
     async (kind) => {
-      const originalEmail = kind === "secondary seat" ? "seat-calendar@example.test" : "original-primary@example.test";
-      const person = await seatParticipant(kind === "secondary seat" ? "current-primary@example.test" : originalEmail);
+      const seat = kind !== "replaced primary";
+      const originalEmail = seat ? "seat-calendar@example.test" : "original-primary@example.test";
+      const person = await seatParticipant(seat ? "current-primary@example.test" : originalEmail);
       const now = new Date().toISOString();
-      if (kind === "secondary seat") {
+      if (seat) {
         const emailId = crypto.randomUUID();
         await env.DB.prepare(
           "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
@@ -570,6 +571,12 @@ describe("selected meeting invitations", () => {
           APP_BASE_URL,
           selectedOptions,
         );
+        if (kind.startsWith("retired"))
+          await env.DB.prepare(
+            "UPDATE email_outbox SET status='cancelled',payload_json=json_set(json_remove(payload_json,'$.__meetingLinkFingerprint'),'$.__meetingHistoricalDelivery',json('true')),last_error='Historical meeting delivery requires a fresh invitation' WHERE recipient_user_id=?",
+          )
+            .bind(person)
+            .run();
       } else {
         await env.DB.prepare("UPDATE users SET email_verified_at=? WHERE id=?").bind(now, person).run();
         await sendSelected([person]);
@@ -600,7 +607,7 @@ describe("selected meeting invitations", () => {
         "SELECT recipient_email,payload_json FROM email_outbox WHERE template_key='meeting-occurrence-cancelled' ORDER BY recipient_email",
       );
       expect(cancellations.map((row) => row.recipient_email)).toEqual(
-        kind === "secondary seat" ? [originalEmail] : [originalEmail, "replacement-primary@example.test"],
+        seat ? [originalEmail] : [originalEmail, "replacement-primary@example.test"],
       );
       for (const row of cancellations) {
         const payload = JSON.parse(row.payload_json);

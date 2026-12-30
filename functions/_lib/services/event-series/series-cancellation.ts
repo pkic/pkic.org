@@ -13,6 +13,9 @@ import { prepareSeriesCancellationNotifications, type OccurrenceNotificationOpti
 import { getEventSeriesById } from "./record";
 import { getManagedGroupEventSeries } from "./series";
 
+const upcomingInvitationDatesSql = `SELECT id, invitations_round, calendar_sequence FROM event_occurrences
+  WHERE series_id = ? AND status = 'scheduled' AND ends_at > ? ORDER BY id`;
+
 export async function cancelGroupEventSeries(
   db: DatabaseLike,
   actor: AuthAdmin,
@@ -26,10 +29,12 @@ export async function cancelGroupEventSeries(
     throw new AppError(409, "EVENT_SERIES_CHANGED", "The meeting series changed; reload before cancelling");
   }
   const now = nowIso();
-  // Capture monotonic recipient revisions before preparing the cancellation notices.
-  const upcoming = await first<{ count: number; invitation_rounds: number }>(
+  // Preserve date identity and monotonic recipient and calendar revisions.
+  // Counts and round totals can collide when an invited date is replaced.
+  const upcoming = await first<{ count: number; invitation_snapshot: string }>(
     db,
-    "SELECT COUNT(*) AS count, COALESCE(SUM(invitations_round), 0) AS invitation_rounds FROM event_occurrences WHERE series_id = ? AND status = 'scheduled' AND ends_at > ?",
+    `SELECT COUNT(*) AS count, json_group_array(json_array(id, invitations_round, calendar_sequence)) AS invitation_snapshot
+       FROM (${upcomingInvitationDatesSql})`,
     [seriesId, now],
   );
   const cancelledOccurrences = upcoming?.count ?? 0;
@@ -44,13 +49,9 @@ export async function cancelGroupEventSeries(
                 JOIN events guarded_event ON guarded_event.id = guarded_series.event_id
                WHERE guarded_series.id = ?
                  AND MAX(guarded_series.updated_at, guarded_event.updated_at) = ?
-                 AND EXISTS (
-                   SELECT COUNT(*) FROM event_occurrences guarded_occurrence
-                    WHERE guarded_occurrence.series_id = guarded_series.id
-                      AND guarded_occurrence.status = 'scheduled' AND guarded_occurrence.ends_at > ?
-                   HAVING COUNT(*) = ? AND COALESCE(SUM(guarded_occurrence.invitations_round), 0) = ?
-                 )`,
-        bindings: [seriesId, expectedUpdatedAt, now, cancelledOccurrences, upcoming?.invitation_rounds ?? 0],
+                 AND (SELECT json_group_array(json_array(id, invitations_round, calendar_sequence))
+                        FROM (${upcomingInvitationDatesSql})) = ?`,
+        bindings: [seriesId, expectedUpdatedAt, seriesId, now, upcoming?.invitation_snapshot ?? "[]"],
       }),
       db
         .prepare(

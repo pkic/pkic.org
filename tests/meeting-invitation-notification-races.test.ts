@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cancelGroupEventSeries,
+  createSeriesOccurrence,
   getGroupEventSeries,
   getSeriesOccurrence,
   updateSeriesOccurrence,
@@ -19,6 +20,7 @@ const OPTIONS = { appBaseUrl: "https://app.test", signingSecret: "meeting-notifi
 
 describe("meeting invitation and schedule notification races", () => {
   beforeEach(resetDb);
+  afterEach(() => vi.useRealTimers());
 
   it.each(["edit", "series cancellation"] as const)(
     "refuses a stale %s notification snapshot after a new date invitation and includes the invitee on retry",
@@ -92,6 +94,97 @@ describe("meeting invitation and schedule notification races", () => {
       expect(notification).not.toBeNull();
       await expect(
         validateEmailDeliveryGuard(env.DB, JSON.parse(notification!.payload_json), {
+          INTERNAL_SIGNING_SECRET: OPTIONS.signingSecret,
+        }),
+      ).resolves.toBeUndefined();
+    },
+  );
+  it.each(["replacement", "date edit"] as const)(
+    "refuses cancellation after a concurrent %s at the same timestamp and round total",
+    async (operation) => {
+      const { admin, seriesId, occurrenceId } = await createMeetingInvitationFixture();
+      const oldPerson = await insertUser(env.DB, "old-date-holder@example.test");
+      const replacementPerson = await insertUser(env.DB, "replacement-date-holder@example.test");
+      for (const person of [oldPerson, replacementPerson])
+        await ensureGroupMembershipCapacity(env.DB, GROUP_ID, person);
+      await sendSelectedMeetingInvitations(
+        env.DB,
+        admin,
+        GROUP_ID,
+        seriesId,
+        occurrenceId,
+        OPTIONS.appBaseUrl,
+        { userIds: [oldPerson], seriesWide: false },
+        OPTIONS,
+      );
+      const series = await getGroupEventSeries(env.DB, GROUP_ID, seriesId);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(series.updatedAt));
+      const gate = gateMatchingBatch(env.DB, "SET status = 'cancelled', calendar_sequence");
+      const pending = cancelGroupEventSeries(gate.db, admin, GROUP_ID, seriesId, series.updatedAt, OPTIONS).then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      await gate.reached;
+      const { occurrence } = await getSeriesOccurrence(env.DB, GROUP_ID, seriesId, occurrenceId);
+      if (operation === "replacement") {
+        await updateSeriesOccurrence(
+          env.DB,
+          admin,
+          GROUP_ID,
+          seriesId,
+          occurrenceId,
+          { expectedUpdatedAt: occurrence.updatedAt, status: "cancelled" },
+          "",
+          OPTIONS,
+        );
+        const replacementStart = new Date(Date.parse(occurrence.startsAt) + 172_800_000).toISOString();
+        const replacement = await createSeriesOccurrence(
+          env.DB,
+          admin,
+          GROUP_ID,
+          seriesId,
+          {
+            startsAt: replacementStart,
+            endsAt: new Date(Date.parse(replacementStart) + 3_600_000).toISOString(),
+            providerJoinUrl: "https://meet.example.test/replacement",
+          },
+          "replacement-meeting-encryption-secret",
+        );
+        await sendSelectedMeetingInvitations(
+          env.DB,
+          admin,
+          GROUP_ID,
+          seriesId,
+          replacement.id,
+          OPTIONS.appBaseUrl,
+          { userIds: [replacementPerson], seriesWide: false },
+          OPTIONS,
+        );
+      } else {
+        await updateSeriesOccurrence(
+          env.DB,
+          admin,
+          GROUP_ID,
+          seriesId,
+          occurrenceId,
+          { expectedUpdatedAt: occurrence.updatedAt, locationOverride: "Changed concurrently" },
+          "",
+          OPTIONS,
+        );
+      }
+      expect((await getGroupEventSeries(env.DB, GROUP_ID, seriesId)).updatedAt).toBe(series.updatedAt);
+      gate.release();
+      await expect(pending).resolves.toMatchObject({ error: { code: "EVENT_SERIES_CHANGED" } });
+      await cancelGroupEventSeries(env.DB, admin, GROUP_ID, seriesId, series.updatedAt, OPTIONS);
+      const notice = await env.DB.prepare(
+        "SELECT payload_json FROM email_outbox WHERE recipient_user_id=? AND template_key='meeting-occurrence-cancelled'",
+      )
+        .bind(operation === "replacement" ? replacementPerson : oldPerson)
+        .first<{ payload_json: string }>();
+      expect(notice).not.toBeNull();
+      await expect(
+        validateEmailDeliveryGuard(env.DB, JSON.parse(notice!.payload_json), {
           INTERNAL_SIGNING_SECRET: OPTIONS.signingSecret,
         }),
       ).resolves.toBeUndefined();

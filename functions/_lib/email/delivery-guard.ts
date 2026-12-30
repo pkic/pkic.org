@@ -18,6 +18,13 @@ export async function validateEmailDeliveryGuard(
   payload: Record<string, unknown>,
   env?: Pick<Env, "INTERNAL_SIGNING_SECRET">,
 ) {
+  // Presence permanently retires a legacy payload; the boolean only records historical address evidence.
+  if (payload.__meetingHistoricalDelivery !== undefined)
+    throw new AppError(
+      409,
+      "CAPABILITY_RESOURCE_STALE",
+      "Send a new meeting invitation instead of retrying this message.",
+    );
   if (payload.__meetingDateContext !== undefined) {
     const context = z
       .object({ occurrenceId: databaseIdSchema, fingerprint: z.string().regex(/^[a-f0-9]{64}$/) })
