@@ -20,7 +20,7 @@ import { first } from "../../db/queries";
 import { resolveMappedOrderBy } from "../../db/sort";
 import { AppError } from "../../errors";
 import { activeEffectiveInviteExpirySql, effectiveMeetingGuestInviteExpirySql } from "../../invite-validity";
-import type { AuthAdmin, DatabaseLike } from "../../types";
+import type { AuthAdmin, DatabaseLike, D1StatementResult } from "../../types";
 import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
 import { isAuditChangeGuardFailure, prepareScopedAuditLogAfterOneChange } from "../audit";
@@ -90,6 +90,20 @@ const SORT_EXPRESSIONS = {
   status: "occurrence.status",
 } satisfies Record<(typeof EVENT_OCCURRENCE_SORT_COLUMNS)[number], string>;
 
+/** The canonical occurrence projection, reusable in a complete request snapshot. */
+export function prepareSeriesOccurrenceRead(db: DatabaseLike, seriesId: string, occurrenceId: string) {
+  return {
+    statement: db
+      .prepare(`${OCCURRENCE_SELECT} ${OCCURRENCE_FROM} WHERE occurrence.id = ? AND occurrence.series_id = ?`)
+      .bind(occurrenceId, seriesId),
+    decode(result: D1StatementResult) {
+      const row = batchFirst<EventOccurrenceRow>(result);
+      if (!row) throw new AppError(404, "EVENT_OCCURRENCE_NOT_FOUND", "Meeting occurrence not found in this series");
+      return toEventOccurrence(row);
+    },
+  };
+}
+
 export async function getSeriesOccurrence(
   db: DatabaseLike,
   groupIdOrSlug: string,
@@ -144,13 +158,8 @@ export async function getManagedSeriesOccurrence(
   occurrenceId: string,
 ) {
   const managed = await getManagedGroupEventSeries(db, actor, groupIdOrSlug, seriesId);
-  const row = await first<EventOccurrenceRow>(
-    db,
-    `${OCCURRENCE_SELECT} ${OCCURRENCE_FROM} WHERE occurrence.id = ? AND occurrence.series_id = ?`,
-    [occurrenceId, seriesId],
-  );
-  if (!row) throw new AppError(404, "EVENT_OCCURRENCE_NOT_FOUND", "Meeting occurrence not found in this series");
-  return { ...managed, occurrence: toEventOccurrence(row) };
+  const read = prepareSeriesOccurrenceRead(db, seriesId, occurrenceId);
+  return { ...managed, occurrence: read.decode({ success: true, ...(await read.statement.all()) }) };
 }
 
 export async function listSeriesOccurrences(
@@ -390,13 +399,14 @@ export async function updateSeriesOccurrence(
   const now = nowIso();
   try {
     await commitEventResourceManagementBatch(db, actor, current.context, "manage", [
+      // Invitation rounds protect the notification recipients without advancing the calendar revision.
       db
         .prepare(
           `UPDATE event_occurrences SET recurrence_id = COALESCE(recurrence_id, starts_at), starts_at = ?, ends_at = ?, status = COALESCE(?, status),
              location_override = CASE WHEN ? = 1 THEN ? ELSE location_override END,
              provider_join_url_ciphertext = CASE WHEN ? = 1 THEN ? ELSE provider_join_url_ciphertext END,
              calendar_sequence = calendar_sequence + ?,
-             updated_at = ? WHERE id = ? AND series_id = ? AND updated_at = ?`,
+             updated_at = ? WHERE id = ? AND series_id = ? AND updated_at = ? AND invitations_round = ?`,
         )
         .bind(
           startsAt,
@@ -411,6 +421,7 @@ export async function updateSeriesOccurrence(
           occurrenceId,
           seriesId,
           input.expectedUpdatedAt,
+          current.occurrence.invitationsRound,
         ),
       prepareScopedAuditLogAfterOneChange(
         db,

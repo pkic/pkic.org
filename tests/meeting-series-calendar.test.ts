@@ -31,7 +31,7 @@ import { createAdminSession, createMemberSession } from "./helpers/auth";
 import { queryAll } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
 import { createD1QueryBudgetedDatabase } from "../functions/_lib/db/query-budget";
-import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { formatDateTimeInZone } from "../assets/shared/format-date";
 import { emailInstant, resolveEmailTemplateData } from "../functions/_lib/email/plain-text";
 
@@ -567,10 +567,13 @@ describe("recurring meeting calendars", () => {
 
   it("rolls back a stale calendar snapshot and sends the newer revision on retry", async () => {
     const series = await createGroupEventSeries(env.DB, admin, GROUP, input());
-    const racing = mutateBeforeNextBatch(env.DB, () =>
-      env.DB.prepare("UPDATE event_series SET calendar_revision = calendar_revision + 1 WHERE id = ?")
-        .bind(series.id)
-        .run(),
+    const racing = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("INSERT INTO authorization_guards"),
+      () =>
+        env.DB.prepare("UPDATE event_series SET calendar_revision = calendar_revision + 1 WHERE id = ?")
+          .bind(series.id)
+          .run(),
     );
     await expect(
       runAutomaticMeetingInvitations(racing, BASE, 20, undefined, { ...options, seriesId: series.id }),
@@ -582,8 +585,10 @@ describe("recurring meeting calendars", () => {
 
   it("rolls back a delivery when membership is revoked after selection", async () => {
     const series = await createGroupEventSeries(env.DB, admin, GROUP, input());
-    const racing = mutateBeforeNextBatch(env.DB, () =>
-      env.DB.prepare("UPDATE users SET active = 0 WHERE id = ?").bind(userId).run(),
+    const racing = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("INSERT INTO authorization_guards"),
+      () => env.DB.prepare("UPDATE users SET active = 0 WHERE id = ?").bind(userId).run(),
     );
     await expect(
       runAutomaticMeetingInvitations(racing, BASE, 20, undefined, { ...options, seriesId: series.id }),

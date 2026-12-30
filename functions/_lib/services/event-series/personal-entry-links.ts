@@ -184,7 +184,25 @@ export async function memberMeetingLinkUrls(
   appBaseUrl: string,
   signingSecret: string,
 ): Promise<MemberMeetingLinks> {
-  const secrets = await userPersonalLinkSecrets(db, recipients);
+  return memberMeetingLinkUrlsFromSecrets(
+    seriesId,
+    occurrenceId,
+    recipients,
+    appBaseUrl,
+    signingSecret,
+    await userPersonalLinkSecrets(db, recipients),
+  );
+}
+
+/** Sign and fingerprint the same captured secrets without another database read. */
+export async function memberMeetingLinkUrlsFromSecrets(
+  seriesId: string,
+  occurrenceId: string | null,
+  recipients: MemberLinkRecipient[],
+  appBaseUrl: string,
+  signingSecret: string,
+  secrets: Map<string, string>,
+): Promise<MemberMeetingLinks> {
   const urls = await fingerprintedLinks(secrets, signingSecret);
   await Promise.all(
     recipients.map(async (recipient) => {
@@ -201,6 +219,30 @@ export async function memberMeetingLinkUrls(
     }),
   );
   return urls;
+}
+
+/** Caller must guard the captured secret values in the same atomic batch as initialization. */
+export function prepareMemberMeetingSecrets(
+  db: DatabaseLike,
+  recipients: Array<{ userId: string; linkSecret: string | null }>,
+) {
+  const unique = [...new Map(recipients.map((row) => [row.userId, row])).values()];
+  const missing = unique
+    .filter((row) => row.linkSecret === null)
+    .map((row) => ({ userId: row.userId, secret: newCapabilityLinkSecret() }));
+  const secrets = new Map(unique.filter((row) => row.linkSecret !== null).map((row) => [row.userId, row.linkSecret!]));
+  for (const row of missing) secrets.set(row.userId, row.secret);
+  return {
+    secrets,
+    statements: missing.length
+      ? [
+          db
+            .prepare(`UPDATE users SET link_secret=(SELECT json_extract(value,'$.secret') FROM json_each(?) WHERE json_extract(value,'$.userId')=users.id)
+    WHERE link_secret IS NULL AND id IN (SELECT json_extract(value,'$.userId') FROM json_each(?))`)
+            .bind(JSON.stringify(missing), JSON.stringify(missing)),
+        ]
+      : [],
+  };
 }
 
 /** Reuse the same per-user secrets for every occurrence in a cancellation batch. */

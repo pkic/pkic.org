@@ -1,3 +1,10 @@
+-- Cutover prerequisite: quiesce all old meeting email writers and delivery workers,
+-- including group sends, occurrence edits/cancellations, automatic invitations,
+-- and outbox drains. Drain their in-flight requests before applying this migration.
+-- Keep these paths paused until the new Worker is active. Old code cannot create
+-- grants/guards after the one-time backfill or safely deliver pre-migration payloads.
+-- Coordinate this separately for preview and production; deployments do not apply
+-- migrations. Never resume these paths on an old Worker after applying this file.
 -- Explicit invitations own access; email history remains delivery evidence only.
 CREATE TABLE meeting_invitations (
  id TEXT PRIMARY KEY NOT NULL,
@@ -257,3 +264,5 @@ UPDATE email_outbox SET status='cancelled',last_error='Meeting invitation no lon
  processing_token=NULL,lease_expires_at=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
  WHERE status IN ('queued','sending','retrying') AND template_key IN ('meeting-occurrence-updated','meeting-occurrence-cancelled')
  AND json_extract(payload_json,'$.__deliveryGuard') IS NULL AND json_extract(payload_json,'$.__meetingCalendarDelivery') IS NULL;
+
+CREATE INDEX idx_meeting_delivery_user_scope ON event_series_calendar_deliveries(series_id,user_id,cancelled,recipient_email);

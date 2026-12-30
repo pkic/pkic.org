@@ -3,6 +3,9 @@ import { zonedDateTimeParts, zonedDateTimeToDate } from "./timezone";
 export const MEETING_CALENDAR_RENEWAL_MONTH = 10;
 export const MEETING_CALENDAR_OCCURRENCE_LIMIT = 600;
 export const MEETING_CALENDAR_RECIPIENT_PAGE = 100;
+/** Bound one atomic chosen-invitation batch, leaving room for D1 envelope and guard statements. */
+export const MEETING_INVITATION_QUEUE_MAX_BYTES = 4_000_000;
+export const MEETING_INVITATION_DELIVERY_TARGET_LIMIT = 50;
 export const MEETING_PERSONAL_CALENDAR_NOTICE =
   "Sign in with your own account. Personal invitations and calendar replies belong to their recipient; do not forward them. Opening a join link records entry, not verified attendance.";
 

@@ -285,6 +285,21 @@ for (const broadcast of [false, true]) {
         }),
       ).toBeVisible();
       await expect(forwardedPage.getByText("Personal calendar · Do not share")).toBeVisible();
+      if (!broadcast) {
+        await expect(
+          personalMeeting.getByRole("link", { name: "Download the full series calendar (.ics)" }),
+        ).toHaveCount(0);
+        for (const [width, height, label] of [
+          [1280, 900, "desktop"],
+          [375, 812, "phone"],
+        ] as const) {
+          await forwardedPage.setViewportSize({ width, height });
+          await personalMeeting.scrollIntoViewIfNeeded();
+          await forwardedPage.screenshot({ path: test.info().outputPath(`meeting-home-${label}.png`) });
+        }
+        await forwardedPage.setViewportSize({ width: 1280, height: 900 });
+      }
+
       const personalDownloadReady = forwardedPage.waitForEvent("download");
       await personalMeeting
         .getByRole("link", {

@@ -22,8 +22,10 @@ export async function validateEmailDeliveryGuard(
       .object({ userId: databaseIdSchema, token: z.string() })
       .strict()
       .safeParse(payload.__meetingLocator);
-    if (!locator.success || !env?.INTERNAL_SIGNING_SECRET)
+    if (!locator.success)
       throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    if (!env?.INTERNAL_SIGNING_SECRET)
+      throw new AppError(503, "MEETING_SECURITY_CONFIG_UNAVAILABLE", "Personal meeting links are not configured");
     const match = MEMBER_PERSONAL_MEETING_TOKEN.exec(locator.data.token);
     const person = await first<{ link_secret: string | null }>(
       db,
@@ -50,8 +52,10 @@ export async function validateEmailDeliveryGuard(
       .object({ userId: databaseIdSchema, secretHash: z.string(), keyHash: z.string() })
       .strict()
       .safeParse(payload.__meetingLinkFingerprint);
-    if (!fingerprint.success || !env?.INTERNAL_SIGNING_SECRET)
+    if (!fingerprint.success)
       throw new AppError(409, "CAPABILITY_RESOURCE_STALE", "This notification is no longer deliverable.");
+    if (!env?.INTERNAL_SIGNING_SECRET)
+      throw new AppError(503, "MEETING_SECURITY_CONFIG_UNAVAILABLE", "Personal meeting links are not configured");
     const person = await first<{ link_secret: string | null }>(
       db,
       "SELECT link_secret FROM users WHERE id=? AND active=1 AND pii_redacted_at IS NULL AND merged_into_user_id IS NULL",

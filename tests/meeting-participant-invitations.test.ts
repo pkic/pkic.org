@@ -109,6 +109,31 @@ describe("meeting participant invitations", () => {
     ({ admin, seriesId, occurrenceId } = await createMeetingInvitationFixture());
   });
 
+  it("sends only to registered group seats when registration is required", async () => {
+    const registered = await seatParticipant("registered-seat@example.test");
+    await seatParticipant("unregistered-seat@example.test");
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE events SET registration_mode='required' WHERE id=(SELECT event_id FROM event_series WHERE id=?)",
+    )
+      .bind(seriesId)
+      .run();
+    await env.DB.prepare(`INSERT INTO registrations(id,event_id,user_id,status,source_type,manage_link_secret,created_at,updated_at)
+      SELECT ?,event_id,?,'registered','staff',?,?,? FROM event_series WHERE id=?`)
+      .bind(crypto.randomUUID(), registered, crypto.randomUUID(), now, now, seriesId)
+      .run();
+    const result = await sendMeetingParticipantInvitations(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      occurrenceId,
+      APP_BASE_URL,
+    );
+    expect(result.recipientCount).toBe(1);
+    expect((await outboxRows()).map((row) => row.recipient_email)).toEqual(["registered-seat@example.test"]);
+  });
+
   it("queues a distinct personal meeting link per participant", async () => {
     await seatParticipant("first-participant@example.test");
     await seatParticipant("second-participant@example.test");

@@ -24,7 +24,7 @@ import { insertUser } from "./helpers/membership";
 import { ensureGroupMembershipCapacity } from "./helpers/group-leadership";
 import { queryAll } from "./helpers/context";
 import { resetDb } from "./helpers/reset-db";
-import { gateNextBatch } from "./helpers/d1-batch-gate";
+import { gateNextBatch, gateMatchingBatch } from "./helpers/d1-batch-gate";
 const GROUP_ID = "20000000-0000-4000-8000-000000000003";
 const APP_BASE_URL = "https://app.test";
 const TEST_SIGNING_SECRET = "meeting-participant-links-test-secret";
@@ -182,36 +182,12 @@ describe("selected meeting invitations", () => {
     const sent = (mail.__calendarInvite as { inlineContent: string }).inlineContent.match(/SEQUENCE:(\d+)/)![1];
     expect(calendar.content).toContain(`SEQUENCE:${sent}`);
   });
-  it("captures a queued link's revocation fingerprint from the same secret used to sign it", async () => {
+  it("refuses a secret rotated after signing without queueing stale work", async () => {
     const person = await seatParticipant("rotating-during-signing@example.test");
     await env.DB.prepare("UPDATE users SET link_secret='before-rotation' WHERE id=?").bind(person).run();
-    let rotated = false;
-    const wrap = (statement: ReturnType<typeof env.DB.prepare>): ReturnType<typeof env.DB.prepare> =>
-      new Proxy(statement, {
-        get(target, key, receiver) {
-          if (key === "bind") return (...values: unknown[]) => wrap(target.bind(...values));
-          if (key === "all")
-            return async () => {
-              const result = await target.all();
-              if (!rotated) {
-                rotated = true;
-                await env.DB.prepare("UPDATE users SET link_secret='after-rotation' WHERE id=?").bind(person).run();
-              }
-              return result;
-            };
-          return Reflect.get(target, key, receiver);
-        },
-      });
-    const racingDb = new Proxy(env.DB, {
-      get(target, key, receiver) {
-        if (key === "prepare")
-          return (sql: string) =>
-            sql.includes("SELECT id, link_secret FROM users") ? wrap(target.prepare(sql)) : target.prepare(sql);
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    await sendSelectedMeetingInvitations(
-      racingDb,
+    const gate = gateMatchingBatch(env.DB, "INSERT INTO event_resource_management_guards");
+    const pending = sendSelectedMeetingInvitations(
+      gate.db,
       admin,
       GROUP_ID,
       seriesId,
@@ -220,10 +196,12 @@ describe("selected meeting invitations", () => {
       { userIds: [person], seriesWide: false },
       selectedOptions,
     );
-    expect(rotated).toBe(true);
-    await expect(validateEmailDeliveryGuard(env.DB, await latestPayload(), deliveryEnv)).rejects.toMatchObject({
-      code: "CAPABILITY_RESOURCE_STALE",
-    });
+    await gate.reached;
+    await env.DB.prepare("UPDATE users SET link_secret='after-rotation' WHERE id=?").bind(person).run();
+    gate.release();
+    await expect(pending).rejects.toMatchObject({ code: "MEETING_INVITATION_CHANGED" });
+    expect(await outboxRows()).toEqual([]);
+    expect(await grants()).toEqual([]);
   });
 
   it.each(["secret", "signing"] as const)(
@@ -454,6 +432,124 @@ describe("selected meeting invitations", () => {
     },
   );
 
+  it.each(["fingerprint", "locator"])("retries missing signing configuration for %s mail", async (kind) => {
+    const person = await seatParticipant("temporary-config@example.test");
+    await sendSelected([person]);
+    const payload = await latestPayload();
+    const guard =
+      kind === "fingerprint"
+        ? payload
+        : {
+            __meetingLocator: { userId: person, token: new URL(payload.joinUrl as string).hash.slice(7) },
+          };
+    await expect(validateEmailDeliveryGuard(env.DB, guard, {})).rejects.toMatchObject({
+      status: 503,
+      code: "MEETING_SECURITY_CONFIG_UNAVAILABLE",
+    });
+    await expect(validateEmailDeliveryGuard(env.DB, guard, deliveryEnv)).resolves.toBeUndefined();
+  });
+
+  it("selects the next eligible date for Home's personal calendar", async () => {
+    const person = await seatParticipant("later-date@example.test");
+    await invitationOnly();
+    const original = occurrenceId;
+    const laterId = (
+      await queryAll<{ id: string }>(
+        env.DB,
+        "SELECT id FROM event_occurrences WHERE series_id=? AND id!=? ORDER BY starts_at LIMIT 1",
+        [seriesId, original],
+      )
+    )[0].id;
+    occurrenceId = laterId;
+    await sendSelected([person]);
+    const page = await listUpcomingMeetingSeriesForMember(env.DB, person, {
+      from: new Date().toISOString(),
+      limit: 20,
+      offset: 0,
+    });
+    expect(page.series.find((row) => row.seriesId === seriesId)).toMatchObject({
+      nextOccurrenceId: laterId,
+      canDownloadSeriesCalendar: false,
+    });
+  });
+
+  it("refuses an oversized legacy withdrawal without canceling only some addresses", async () => {
+    const person = await seatParticipant("too-many-calendars@example.test");
+    const now = new Date().toISOString();
+    await env.DB.batch(
+      Array.from({ length: 51 }, (_, index) =>
+        env.DB.prepare(
+          "INSERT INTO event_series_calendar_deliveries(series_id,recipient_email,user_id,recipient_name,revision,sequence,cancelled,sent_at) VALUES(?,?,?,'',1,1,0,?)",
+        ).bind(seriesId, `legacy-${index}@example.test`, person, now),
+      ),
+    );
+    await expect(
+      sendSelectedMeetingInvitations(
+        env.DB,
+        admin,
+        GROUP_ID,
+        seriesId,
+        occurrenceId,
+        APP_BASE_URL,
+        { userIds: [person], seriesWide: true, action: "withdraw" },
+        selectedOptions,
+      ),
+    ).rejects.toMatchObject({ status: 422, code: "MEETING_INVITATIONS_TOO_LARGE" });
+    expect(await grants()).toEqual([]);
+    expect(await queryAll(env.DB, "SELECT id FROM email_outbox")).toEqual([]);
+    expect(
+      await queryAll(env.DB, "SELECT recipient_email FROM event_series_calendar_deliveries WHERE cancelled=0"),
+    ).toHaveLength(51);
+  });
+
+  it("withdraws legacy recurring invitations at every delivered address", async () => {
+    const person = await seatParticipant("legacy-primary@example.test");
+    const now = new Date().toISOString();
+    for (const [index, email] of ["legacy-secondary@example.test", "legacy-other@example.test"].entries()) {
+      await env.DB.prepare(
+        "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+      )
+        .bind(crypto.randomUUID(), person, email, email, now, now)
+        .run();
+      await env.DB.prepare(
+        "INSERT INTO event_series_calendar_deliveries(series_id,recipient_email,user_id,recipient_name,revision,sequence,cancelled,sent_at) VALUES(?,?,?,'',1,?,0,?)",
+      )
+        .bind(seriesId, email, person, 5 + index, now)
+        .run();
+    }
+    await sendSelectedMeetingInvitations(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      occurrenceId,
+      APP_BASE_URL,
+      { userIds: [person], seriesWide: true, action: "withdraw" },
+      selectedOptions,
+    );
+    expect(
+      await queryAll(
+        env.DB,
+        "SELECT recipient_email,sequence,cancelled FROM event_series_calendar_deliveries ORDER BY recipient_email",
+      ),
+    ).toEqual([
+      { recipient_email: "legacy-other@example.test", sequence: 7, cancelled: 1 },
+      { recipient_email: "legacy-secondary@example.test", sequence: 6, cancelled: 1 },
+    ]);
+    const cancellations = await queryAll<{ recipient_email: string; payload_json: string }>(
+      env.DB,
+      "SELECT recipient_email,payload_json FROM email_outbox WHERE template_key='meeting-occurrence-cancelled' ORDER BY recipient_email",
+    );
+    expect(cancellations.map((row) => row.recipient_email)).toEqual([
+      "legacy-other@example.test",
+      "legacy-secondary@example.test",
+    ]);
+    for (const row of cancellations)
+      await expect(
+        validateEmailDeliveryGuard(env.DB, JSON.parse(row.payload_json), deliveryEnv),
+      ).resolves.toBeUndefined();
+  });
+
   it("offers only the invited calendar scope on Home", async () => {
     const person = await seatParticipant("home-date@example.test");
     await invitationOnly();
@@ -478,11 +574,16 @@ describe("selected meeting invitations", () => {
     const token = await createAdminSession(env.DB, admin.id, "selected-invites");
     const endpoint = `/api/v1/groups/${GROUP_ID}/meetings/series/${seriesId}/occurrences/${occurrenceId}/invitations`;
     const body = meetingInvitationsRequestSchema.parse({ userIds: [person], seriesWide: false });
-    const response = await callApi(env, endpoint, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const response = await callApi(
+      env,
+      endpoint,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      { maxRoundTrips: 2 },
+    );
     expect(response.status).toBe(200);
     const denied = await callApi(env, endpoint, {
       method: "POST",

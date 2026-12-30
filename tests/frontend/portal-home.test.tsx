@@ -118,6 +118,7 @@ function meetingSeries(overrides: Record<string, unknown> = {}): Record<string, 
     nextEndsAt: "2026-10-09T14:00:00.000Z",
     canJoin: true,
     canDownloadSeriesCalendar: true,
+    canDownloadOccurrenceCalendar: true,
     ...overrides,
   };
 }
@@ -251,6 +252,25 @@ describe("portal landing", () => {
     const affiliation = container.querySelector(".pk-home-affiliation");
     expect(affiliation?.querySelector('ul[aria-label="Your organizations"] a')?.textContent).toBe("Organization A");
     expect(affiliation?.querySelector("a[href='#/organizations']")).toBeNull();
+  });
+
+  it("keeps visible meetings without offering inaccessible personal calendars", async () => {
+    portalSession.value = portalSessionFixture({ member: true });
+    stubFeeds(
+      feeds({
+        "/api/v1/users/current/meetings/series": {
+          series: [
+            meetingSeries({ canDownloadSeriesCalendar: false, canDownloadOccurrenceCalendar: false, canJoin: false }),
+          ],
+          page: onePage,
+        },
+      }),
+    );
+    const container = mount();
+    await settle();
+    const panel = panelNamed(container, "Upcoming meetings");
+    expect(panel.textContent).toContain("Monthly sync");
+    expect(panel.querySelector('a[aria-label*="(.ics)"]')).toBeNull();
   });
 
   it("shows Join only when a meeting is about to start or running", async () => {

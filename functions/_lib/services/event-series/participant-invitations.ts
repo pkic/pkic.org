@@ -74,6 +74,7 @@ function listParticipants(db: DatabaseLike, groupId: string, occurrenceId: strin
        JOIN identities identity ON identity.id = membership.identity_id
         AND identity.started_at IS NOT NULL AND identity.ended_at IS NULL AND identity.blocked_at IS NULL
        LEFT JOIN meeting_invitations invitation ON invitation.occurrence_id=? AND invitation.user_id=membership.user_id
+       JOIN event_occurrence_subject_candidates candidate ON candidate.occurrence_id=? AND candidate.user_id=membership.user_id
        LEFT JOIN user_emails seat_email
          ON seat_email.id = identity.email_id
         AND seat_email.user_id = membership.user_id
@@ -83,7 +84,7 @@ function listParticipants(db: DatabaseLike, groupId: string, occurrenceId: strin
         AND participant.pii_redacted_at IS NULL
         AND participant.merged_into_user_id IS NULL
       ORDER BY membership.id LIMIT ?`,
-    [occurrenceId, groupId, MAX_PARTICIPANTS_PER_ROUND + 1],
+    [occurrenceId, occurrenceId, groupId, MAX_PARTICIPANTS_PER_ROUND + 1],
   );
 }
 

@@ -19,9 +19,8 @@ import {
 } from "../../../../../../../../../../_lib/services/event-series";
 
 import {
-  listMeetingInvitationCandidates,
-  sendSelectedMeetingInvitations,
-  withdrawMeetingInvitation,
+  listMeetingInvitationCandidatesFromRequest,
+  changeSelectedMeetingInvitationsFromRequest,
 } from "../../../../../../../../../../_lib/services/event-series/selected-invitations";
 
 export const GroupMeetingParticipantInvitationsList = openApiRoute(
@@ -50,12 +49,12 @@ export const GroupMeetingParticipantInvitationsSend = openApiRoute(
   eventOccurrenceInvitationsSendRouteSchema,
   async (c: AdminContext, data) => {
     const db = requestDb(c);
-    const actor = await requireAdminFromRequest(db, c.req.raw, c.env);
     const invitations =
       "userIds" in data.body
-        ? await sendSelectedMeetingInvitations(
+        ? await changeSelectedMeetingInvitationsFromRequest(
             db,
-            actor,
+            c.req.raw,
+            c.env,
             data.params.groupId,
             data.params.seriesId,
             data.params.occurrenceId,
@@ -65,7 +64,7 @@ export const GroupMeetingParticipantInvitationsSend = openApiRoute(
           )
         : await sendMeetingParticipantInvitations(
             db,
-            actor,
+            await requireAdminFromRequest(db, c.req.raw, c.env),
             data.params.groupId,
             data.params.seriesId,
             data.params.occurrenceId,
@@ -73,11 +72,11 @@ export const GroupMeetingParticipantInvitationsSend = openApiRoute(
             { signingSecret: c.env.INTERNAL_SIGNING_SECRET, rsvpEmail: c.env.RSVP_EMAIL },
           );
     /*
-     * A round is a mailing, not a message: draining the pending outbox once
-     * starts it moving without opening one background task per recipient,
-     * and the scheduled drain carries whatever this pass does not reach.
+     * Keep existing bulk-send acceleration. Chosen invitations are queued atomically
+     * and delivered by the existing scheduled outbox drain, which owns retries.
      */
-    c.executionCtx.waitUntil(processPendingOutboxBackground(db, c.env, invitations.recipientCount));
+    if (!("userIds" in data.body))
+      c.executionCtx.waitUntil(processPendingOutboxBackground(db, c.env, invitations.recipientCount));
     return json(eventOccurrenceInvitationsResponseSchema.parse({ invitations }));
   },
 );
@@ -86,11 +85,11 @@ export const GroupMeetingInvitationCandidates = openApiRoute(
   meetingInvitationCandidatesRouteSchema,
   async (c: AdminContext, data) => {
     const db = requestDb(c);
-    const actor = await requireAdminFromRequest(db, c.req.raw, c.env);
     return json(
-      await listMeetingInvitationCandidates(
+      await listMeetingInvitationCandidatesFromRequest(
         db,
-        actor,
+        c.req.raw,
+        c.env,
         data.params.groupId,
         data.params.seriesId,
         data.params.occurrenceId,
@@ -103,16 +102,15 @@ export const GroupMeetingInvitationWithdraw = openApiRoute(
   meetingInvitationWithdrawRouteSchema,
   async (c: AdminContext, data) => {
     const db = requestDb(c);
-    const actor = await requireAdminFromRequest(db, c.req.raw, c.env);
-    await withdrawMeetingInvitation(
+    await changeSelectedMeetingInvitationsFromRequest(
       db,
-      actor,
+      c.req.raw,
+      c.env,
       data.params.groupId,
       data.params.seriesId,
       data.params.occurrenceId,
-      data.params.invitationId,
-      data.body.expectedVersion,
       resolveAppBaseUrl(c.env, c.req.raw),
+      { invitationId: data.params.invitationId, expectedVersion: data.body.expectedVersion },
       { signingSecret: c.env.INTERNAL_SIGNING_SECRET, rsvpEmail: c.env.RSVP_EMAIL },
     );
     return json({ success: true });

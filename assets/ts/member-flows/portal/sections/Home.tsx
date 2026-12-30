@@ -219,18 +219,20 @@ function MeetingsPanel() {
                 {formatRelativeDays(meeting.nextStartsAt) && (
                   <span class="pk-small pk-push">({formatRelativeDays(meeting.nextStartsAt)})</span>
                 )}
-                <ButtonLink
-                  variant="ghost"
-                  icon
-                  aria-label="Download only the next meeting (.ics)"
-                  title="Download only the next meeting (.ics)"
-                  href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, {
-                    personal: true,
-                    occurrenceId: meeting.nextOccurrenceId,
-                  })}
-                >
-                  <IconCalendarDownload />
-                </ButtonLink>
+                {meeting.canDownloadOccurrenceCalendar && (
+                  <ButtonLink
+                    variant="ghost"
+                    icon
+                    aria-label="Download only the next meeting (.ics)"
+                    title="Download only the next meeting (.ics)"
+                    href={meetingSeriesCalendarPath(meeting.groupId, meeting.seriesId, {
+                      personal: true,
+                      occurrenceId: meeting.nextOccurrenceId,
+                    })}
+                  >
+                    <IconCalendarDownload />
+                  </ButtonLink>
+                )}
               </div>
               {meetingSchedule(meeting) && <span class="pk-small">{meetingSchedule(meeting)}</span>}
               {meeting.canJoin &&

@@ -1,3 +1,5 @@
+import { batchFirst } from "../../db/pagination";
+import type { DatabaseLike, D1StatementResult } from "../../types";
 import {
   eventOccurrenceGuestSchema,
   eventOccurrenceSchema,
@@ -48,6 +50,24 @@ export const EVENT_SERIES_SELECT = `SELECT series.id, series.event_id, event.own
 
 export const EVENT_SERIES_FROM = `FROM event_series series
   JOIN events event ON event.id = series.event_id`;
+
+/** The canonical series projection, reusable in a complete request snapshot. */
+export function prepareEventSeriesRead(db: DatabaseLike, seriesId: string) {
+  return {
+    statement: db.prepare(`${EVENT_SERIES_SELECT} ${EVENT_SERIES_FROM} WHERE series.id = ?`).bind(seriesId),
+    decode: (result: D1StatementResult) => batchFirst<EventSeriesRow>(result),
+  };
+}
+
+export async function getEventSeriesRowById(db: DatabaseLike, seriesId: string): Promise<EventSeriesRow | null> {
+  const read = prepareEventSeriesRead(db, seriesId);
+  return read.decode({ success: true, ...(await read.statement.all()) });
+}
+
+export async function getEventSeriesById(db: DatabaseLike, seriesId: string): Promise<EventSeries | null> {
+  const row = await getEventSeriesRowById(db, seriesId);
+  return row ? toEventSeries(row) : null;
+}
 
 export function eventGuestPolicyFromSettings(settingsJson: string): EventGuestPolicy {
   const raw = parseJsonSafe<Record<string, unknown>>(settingsJson, {}).guestPolicy;

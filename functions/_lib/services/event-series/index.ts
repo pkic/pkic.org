@@ -14,3 +14,4 @@ export * from "./provider-url";
 export * from "./providers";
 export * from "./recurrence";
 export * from "./series";
+export * from "./series-cancellation";
