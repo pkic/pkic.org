@@ -28,6 +28,27 @@ async function fixture() {
 }
 
 describe("registration portal cutover", () => {
+  it.each([true, false])("preserves the historical canonical event slug with a token: %s", async (withToken) => {
+    const f = await fixture();
+    const response = await callApi(
+      env,
+      `/events/2026/public-event-name/register/manage/?event=pqc-2026${withToken ? `&token=${encodeURIComponent(f.manageToken)}` : ""}`,
+      undefined,
+      { maxRoundTrips: 0 },
+    );
+    expect(response.headers.get("location")).toBe(withToken ? f.destination : "/portal/#/events/pqc-2026/register");
+  });
+
+  it.each(["", "https://outside.example/", "../other"])(
+    "ignores invalid historical event context %s",
+    async (event) => {
+      const response = await callApi(env, `${base}?event=${encodeURIComponent(event)}`, undefined, {
+        maxRoundTrips: 0,
+      });
+      expect(response.headers.get("location")).toBe("/portal/#/events/pqc-2026/register");
+    },
+  );
+
   it("redirects a historical email link without granting a session or forwarding its credential", async () => {
     const f = await fixture();
     const response = await callApi(env, `${base}?token=${encodeURIComponent(f.manageToken)}`, undefined, {

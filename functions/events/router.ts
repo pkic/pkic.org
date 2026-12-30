@@ -65,7 +65,11 @@ async function serveEventPage(request: Request, env: Env): Promise<Response> {
   const pathname = url.pathname;
   const legacy = legacyRegistrationManagePath(pathname);
   if (legacy) {
-    const destination = legacyRegistrationDestination(legacy.eventSlug, url.searchParams.get("token"));
+    const destination = legacyRegistrationDestination(
+      legacy.eventSlug,
+      url.searchParams.get("token"),
+      url.searchParams.get("event"),
+    );
     return new Response(null, { status: 302, headers: privateHeaders({ location: destination }) });
   }
   const shell = resolveEventFlowShell(pathname);
