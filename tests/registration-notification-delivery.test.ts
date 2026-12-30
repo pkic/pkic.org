@@ -4,7 +4,14 @@ import { processOutboxById } from "../functions/_lib/email/outbox";
 import { validateEmailDeliveryGuard } from "../functions/_lib/email/delivery-guard";
 import { getEventById } from "../functions/_lib/services/events";
 import { updateRegistrationByIdWithNotification } from "../functions/_lib/services/registrations/update";
-import { queueRegistrationStatusEmail } from "../functions/_lib/services/registrations/status-notifications";
+import {
+  prepareRegistrationConfirmedEmail,
+  queueRegistrationStatusEmail,
+} from "../functions/_lib/services/registrations/status-notifications";
+import { confirmRegistrationByToken } from "../functions/_lib/services/registrations";
+import { buildBadgeAttachment } from "../functions/_lib/email/attachments";
+import { createD1QueryBudgetedDatabase } from "../functions/_lib/db/query-budget";
+import { validPngBytes } from "./helpers/raster-images";
 import { queryAll, seedEventAndAdmin } from "./helpers/context";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { seedWorkflowEmailTemplates } from "./helpers/event-workflow";
@@ -31,7 +38,7 @@ async function fixture() {
       subject: "Registration update",
       recipientEmailOverride,
     });
-  const provider = vi.fn(async () => new Response(null, { status: 202 }));
+  const provider = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 202 }));
   vi.stubGlobal("fetch", provider);
   return { ...registration, eventId, event, queue, provider };
 }
@@ -47,6 +54,38 @@ async function expectCancelled(outboxId: string, provider: ReturnType<typeof vi.
 }
 
 describe("queued registration notification ownership", () => {
+  it("delivers a guarded confirmation with badge and calendar within the scheduler's per-message reserve", async () => {
+    const f = await fixture();
+    await confirmRegistrationByToken(env.DB, {
+      token: f.confirmationToken,
+      signingSecret: env.INTERNAL_SIGNING_SECRET!,
+      waitlistClaimWindowHours: 24,
+    });
+    const badge = buildBadgeAttachment({ badgeCode: f.registrationId, badgeType: "attendee" });
+    await env.ASSETS_BUCKET!.put(badge.r2Key, validPngBytes(), {
+      httpMetadata: { contentType: "image/png" },
+      customMetadata: { badgeRenderer: badge.renderer! },
+    });
+    const prepared = await prepareRegistrationConfirmedEmail(env.DB, {
+      event: f.event,
+      registrationId: f.registrationId,
+      appBaseUrl: "https://app.test",
+      referralCode: f.registrationId,
+    });
+    await env.DB.batch([prepared.statement]);
+    const measured = createD1QueryBudgetedDatabase(env.DB, 20);
+    await expect(processOutboxById(measured.db, env, prepared.outboxId)).resolves.toBe(true);
+    expect(measured.budget.usedQueries()).toBeLessThanOrEqual(20);
+    expect(f.provider).toHaveBeenCalledOnce();
+    const sent = JSON.parse(f.provider.mock.calls[0]![1]!.body as string);
+    expect(sent.attachments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "application/ics" }),
+        expect.objectContaining({ type: "image/png" }),
+      ]),
+    );
+  });
+
   it("cancels old private content after reporting misuse while delivering a fresh receipt", async () => {
     const f = await fixture();
     const old = await f.queue();
