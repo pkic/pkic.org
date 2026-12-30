@@ -264,9 +264,10 @@ async function changeMeetingInvitations(
     secretPlan.secrets,
   );
   const fingerprints = links.fingerprints;
-  const dateContext = snapshot
-    ? null
-    : { occurrenceId, fingerprint: await meetingDateCalendarContextFingerprint(managed.calendarContext) };
+  const dateContext =
+    withdraw || snapshot
+      ? null
+      : { occurrenceId, fingerprint: await meetingDateCalendarContextFingerprint(managed.calendarContext) };
   const definition = snapshot ? prepareSeriesCalendarDefinition(snapshot.series, now, snapshot.occurrences) : null;
   const organizerEmail = await occurrenceOrganizerAddress(selection.seriesWide ? seriesId : occurrenceId, options);
   const intents = recipients.map((r) => ({
@@ -314,14 +315,16 @@ async function changeMeetingInvitations(
             : {}),
           __deliveryGuard: { id: r.id, version: r.version * 2 + (withdraw ? 1 : 0) },
           __currentRecipient: { userId: r.user_id, email: r.email },
-          __deliveryGuards: [
-            snapshot
-              ? { id: seriesId, version: snapshot.series.calendar_revision * 2 + (series.active ? 0 : 1) }
-              : {
-                  id: occurrenceId,
-                  version: occurrence.calendarSequence * 2 + (occurrence.status === "cancelled" ? 1 : 0),
-                },
-          ],
+          __deliveryGuards: withdraw
+            ? undefined
+            : [
+                snapshot
+                  ? { id: seriesId, version: snapshot.series.calendar_revision * 2 + (series.active ? 0 : 1) }
+                  : {
+                      id: occurrenceId,
+                      version: occurrence.calendarSequence * 2 + (occurrence.status === "cancelled" ? 1 : 0),
+                    },
+              ],
         },
         capabilityLinkValues: [joinUrl],
         calendar: snapshot

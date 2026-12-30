@@ -190,4 +190,77 @@ describe("meeting invitation and schedule notification races", () => {
       ).resolves.toBeUndefined();
     },
   );
+  it("delivers a date cancellation after the meeting ends but refuses it after restoration", async () => {
+    const { admin, seriesId, occurrenceId } = await createMeetingInvitationFixture();
+    const person = await insertUser(env.DB, "late-cancellation@example.test");
+    await ensureGroupMembershipCapacity(env.DB, GROUP_ID, person);
+    await sendSelectedMeetingInvitations(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      occurrenceId,
+      OPTIONS.appBaseUrl,
+      { userIds: [person], seriesWide: false },
+      OPTIONS,
+    );
+    const invitation = await env.DB.prepare(
+      "SELECT payload_json FROM email_outbox WHERE recipient_user_id=? AND template_key='meeting-participant-invitation'",
+    )
+      .bind(person)
+      .first<{ payload_json: string }>();
+    const { occurrence } = await getSeriesOccurrence(env.DB, GROUP_ID, seriesId, occurrenceId);
+    await updateSeriesOccurrence(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      occurrenceId,
+      { expectedUpdatedAt: occurrence.updatedAt, status: "cancelled" },
+      "",
+      OPTIONS,
+    );
+    const cancellation = await env.DB.prepare(
+      "SELECT payload_json FROM email_outbox WHERE recipient_user_id=? AND template_key='meeting-occurrence-cancelled'",
+    )
+      .bind(person)
+      .first<{ payload_json: string }>();
+    // SQLite uses its own clock; move the canceled record into history through the canonical edit.
+    const historical = await getSeriesOccurrence(env.DB, GROUP_ID, seriesId, occurrenceId);
+    await updateSeriesOccurrence(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      occurrenceId,
+      {
+        expectedUpdatedAt: historical.occurrence.updatedAt,
+        startsAt: new Date(Date.now() - 3_601_000).toISOString(),
+        endsAt: new Date(Date.now() - 1_000).toISOString(),
+      },
+      "",
+      OPTIONS,
+    );
+    const deliveryEnv = { INTERNAL_SIGNING_SECRET: OPTIONS.signingSecret };
+    await expect(
+      validateEmailDeliveryGuard(env.DB, JSON.parse(cancellation!.payload_json), deliveryEnv),
+    ).resolves.toBeUndefined();
+    await expect(
+      validateEmailDeliveryGuard(env.DB, JSON.parse(invitation!.payload_json), deliveryEnv),
+    ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+    const canceled = await getSeriesOccurrence(env.DB, GROUP_ID, seriesId, occurrenceId);
+    await updateSeriesOccurrence(
+      env.DB,
+      admin,
+      GROUP_ID,
+      seriesId,
+      occurrenceId,
+      { expectedUpdatedAt: canceled.occurrence.updatedAt, status: "scheduled" },
+      "",
+      OPTIONS,
+    );
+    await expect(
+      validateEmailDeliveryGuard(env.DB, JSON.parse(cancellation!.payload_json), deliveryEnv),
+    ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+  });
 });

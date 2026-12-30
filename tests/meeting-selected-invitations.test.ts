@@ -389,6 +389,40 @@ describe("selected meeting invitations", () => {
     await expect(landing(person)).resolves.toBeDefined();
   });
 
+  it.each([false, true])(
+    "delivers a withdrawn calendar after later edits (seriesWide=%s), but rejects it after reinvitation",
+    async (seriesWide) => {
+      const person = await seatParticipant("withdraw-then-edit@example.test");
+      await sendSelected([person], seriesWide);
+      const invitation = (await grants())[0];
+      await withdrawMeetingInvitation(
+        env.DB,
+        admin,
+        GROUP_ID,
+        seriesId,
+        occurrenceId,
+        invitation.id,
+        invitation.version,
+        APP_BASE_URL,
+        selectedOptions,
+      );
+      const cancellation = await latestPayload();
+      const series = await getGroupEventSeries(env.DB, GROUP_ID, seriesId);
+      await updateGroupEventSeries(env.DB, admin, GROUP_ID, seriesId, {
+        expectedUpdatedAt: series.updatedAt,
+        location: "Room changed after withdrawal",
+        eventName: "Renamed after withdrawal",
+      });
+      await moveDate();
+      expect((cancellation.__calendarInvite as { method: string }).method).toBe("CANCEL");
+      await expect(validateEmailDeliveryGuard(env.DB, cancellation, deliveryEnv)).resolves.toBeUndefined();
+      await sendSelected([person], seriesWide, { [person]: invitation.version + 1 });
+      await expect(validateEmailDeliveryGuard(env.DB, cancellation, deliveryEnv)).rejects.toMatchObject({
+        code: "CAPABILITY_RESOURCE_STALE",
+      });
+    },
+  );
+
   it("refuses stale retries rather than reactivating a withdrawn invitation", async () => {
     const person = await seatParticipant("retries@example.test");
     await sendSelected([person]);

@@ -1,3 +1,4 @@
+import { validateEmailDeliveryGuard } from "../functions/_lib/email/delivery-guard";
 import { grantAdministrator } from "./helpers/administrator";
 import { env } from "cloudflare:workers";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
@@ -549,6 +550,36 @@ describe("recurring meeting calendars", () => {
     await dispatch(series.id);
     expect((await deliveries()).at(-1)!.getFirstPropertyValue("method")).toBe("REQUEST");
     expect(await dispatch(series.id)).toEqual({ queued: 0 });
+  });
+
+  it("delivers an automatic cancellation after a later series edit and rejects it after rejoining", async () => {
+    const series = await createGroupEventSeries(env.DB, admin, GROUP, input());
+    await dispatch(series.id);
+    await env.DB.prepare("UPDATE group_memberships SET left_at=? WHERE user_id=?")
+      .bind(new Date().toISOString(), userId)
+      .run();
+    await dispatch(series.id);
+    const row = await env.DB.prepare(
+      "SELECT payload_json FROM email_outbox WHERE recipient_user_id=? AND template_key='meeting-series-invitation' ORDER BY rowid DESC LIMIT 1",
+    )
+      .bind(userId)
+      .first<{ payload_json: string }>();
+    const cancellation = JSON.parse(row!.payload_json);
+    expect(cancellation.__calendarInvite.method).toBe("CANCEL");
+    const current = await getGroupEventSeries(env.DB, GROUP, series.id);
+    await updateGroupEventSeries(env.DB, admin, GROUP, series.id, {
+      expectedUpdatedAt: current.updatedAt,
+      location: "Room changed after departure",
+    });
+    await expect(
+      validateEmailDeliveryGuard(env.DB, cancellation, { INTERNAL_SIGNING_SECRET: signingSecret }),
+    ).resolves.toBeUndefined();
+    expect(await dispatch(series.id)).toEqual({ queued: 0 });
+    await env.DB.prepare("UPDATE group_memberships SET left_at=NULL WHERE user_id=?").bind(userId).run();
+    await dispatch(series.id);
+    await expect(
+      validateEmailDeliveryGuard(env.DB, cancellation, { INTERNAL_SIGNING_SECRET: signingSecret }),
+    ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
   });
 
   it("leaves an unsigned invitation pending and retries safely within a bounded query budget", async () => {

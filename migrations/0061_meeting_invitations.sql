@@ -157,7 +157,7 @@ CREATE VIEW email_delivery_guard_states AS
  CASE WHEN (invitation.revoked_at IS NOT NULL OR EXISTS(SELECT 1 FROM event_occurrences occurrence WHERE occurrence.id=invitation.occurrence_id AND occurrence.status='cancelled') OR NOT EXISTS(SELECT 1 FROM current_meeting_calendar_recipients eligible WHERE eligible.series_id=invitation.series_id AND eligible.user_id=invitation.user_id)) AND person.active=1 AND person.pii_redacted_at IS NULL AND person.merged_into_user_id IS NULL THEN 1 ELSE 0 END
  FROM meeting_invitations invitation JOIN users person ON person.id=invitation.user_id
  UNION ALL SELECT occurrence.id,occurrence.calendar_sequence*2+CASE WHEN occurrence.status='cancelled' THEN 1 ELSE 0 END,
- CASE WHEN occurrence.ends_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE 0 END FROM event_occurrences occurrence
+ CASE WHEN occurrence.status='cancelled' OR occurrence.ends_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE 0 END FROM event_occurrences occurrence
  UNION ALL SELECT series.id,series.calendar_revision*2+CASE WHEN series.active=0 THEN 1 ELSE 0 END,1 FROM event_series series;
 
 -- Delivery addresses belong to the outbox; invitation and profile ownership stay normalized.
@@ -210,10 +210,14 @@ SELECT series_id,MIN(user_id) AS user_id,recipient_email,recipient_name FROM (
  WHERE occurrence.series_id=invitation.series_id AND candidate.user_id=invitation.user_id AND occurrence.ends_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
  ) GROUP BY series_id,recipient_email;
 
-UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__meetingCalendarDelivery',json_object(
+-- Address-specific sequence and cancellation state own recurring cancellation freshness.
+-- A later series edit replaces requests, but must not discard an owed cancellation.
+UPDATE email_outbox AS mail SET payload_json=json_set(
+ CASE WHEN json_extract(payload_json,'$.__calendarInvite.method')='CANCEL' THEN json_remove(payload_json,'$.__deliveryGuards')
+ ELSE json_set(payload_json,'$.__deliveryGuards',json_array(json_object('id',delivery.series_id,'version',delivery.revision*2+CASE WHEN series.active=0 THEN 1 ELSE 0 END))) END,
+ '$.__meetingCalendarDelivery',json_object(
  'seriesId',delivery.series_id,'email',delivery.recipient_email,'sequence',CAST(substr(mail.idempotency_key,length('meeting-series-invitation:' || delivery.series_id || ':' || delivery.recipient_email || ':')+1) AS INTEGER),
- 'cancelled',CASE WHEN json_extract(payload_json,'$.__calendarInvite.method')='CANCEL' THEN json('true') ELSE json('false') END),
- '$.__deliveryGuards',json_array(json_object('id',delivery.series_id,'version',delivery.revision*2+CASE WHEN series.active=0 THEN 1 ELSE 0 END)))
+ 'cancelled',CASE WHEN json_extract(payload_json,'$.__calendarInvite.method')='CANCEL' THEN json('true') ELSE json('false') END))
  FROM event_series_calendar_deliveries delivery JOIN event_series series ON series.id=delivery.series_id
  WHERE mail.status IN ('queued','sending','retrying') AND instr(mail.idempotency_key,'meeting-series-invitation:' || delivery.series_id || ':' || delivery.recipient_email || ':')=1;
 UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__deliveryGuard',json_object('id',invitation.id,'version',invitation.version*2))

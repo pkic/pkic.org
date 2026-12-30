@@ -124,7 +124,13 @@ export async function runAutomaticMeetingInvitations(
           sequence: row.sequence,
           cancelled: row.cancelled === 1,
         },
-        __deliveryGuards: [{ id: seriesId, version: series.calendar_revision * 2 + (series.active === 0 ? 1 : 0) }],
+        ...(row.cancelled
+          ? {}
+          : {
+              __deliveryGuards: [
+                { id: seriesId, version: series.calendar_revision * 2 + (series.active === 0 ? 1 : 0) },
+              ],
+            }),
         ...(row.user_id ? { __currentRecipient: { userId: row.user_id, email: row.recipient_email } } : {}),
         isUpdate: row.previous_sequence > 0,
         location: emailPlainText(outboundMeetingLocation(series.location) ?? ""),

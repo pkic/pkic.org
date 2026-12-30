@@ -219,13 +219,24 @@ describe("meeting invitation migration", () => {
         .soft(
           db
             .prepare(
-              "SELECT json_extract(payload_json,'$.__deliveryGuards[0].version') AS version FROM email_outbox WHERE id='legacy-series-cancel'",
+              "SELECT json_extract(payload_json,'$.__deliveryGuards') AS guards FROM email_outbox WHERE id='legacy-series-cancel'",
             )
             .get(),
         )
-        .toEqual({ version: 2 });
+        .toEqual({ guards: null });
       db.exec("UPDATE event_series SET calendar_revision=calendar_revision+1 WHERE id='series'");
       expect(seriesScheduleGuard()).toBeUndefined();
+      expect(
+        db
+          .prepare(`SELECT delivery.cancelled FROM email_outbox mail
+          JOIN event_series_calendar_deliveries delivery
+          ON delivery.series_id=json_extract(mail.payload_json,'$.__meetingCalendarDelivery.seriesId')
+          AND delivery.recipient_email=json_extract(mail.payload_json,'$.__meetingCalendarDelivery.email')
+          AND delivery.sequence=json_extract(mail.payload_json,'$.__meetingCalendarDelivery.sequence')
+          AND delivery.cancelled=json_extract(mail.payload_json,'$.__meetingCalendarDelivery.cancelled')
+          WHERE mail.id='legacy-series-cancel'`)
+          .get(),
+      ).toEqual({ cancelled: 1 });
       db.exec("UPDATE event_series SET calendar_revision=calendar_revision-1 WHERE id='series'");
       const guardedNotice = () =>
         db
@@ -260,6 +271,20 @@ describe("meeting invitation migration", () => {
         WHERE mail.id='legacy-update'`)
           .get(),
       ).toBeUndefined();
+      db.exec(
+        "UPDATE event_occurrences SET status='cancelled',starts_at='1999-12-31T23:00:00.000Z',ends_at='2000-01-01T00:00:00.000Z' WHERE id='delivered'",
+      );
+      const endedCancellationGuard = () =>
+        db.prepare("SELECT deliverable FROM email_delivery_guard_states WHERE id='delivered' AND version=3").get();
+      expect.soft(endedCancellationGuard()).toEqual({ deliverable: 1 });
+      expect(
+        db.prepare("SELECT deliverable FROM email_delivery_guard_states WHERE id='delivered' AND version=2").get(),
+      ).toBeUndefined();
+      db.exec("UPDATE event_occurrences SET status='scheduled' WHERE id='delivered'");
+      expect(endedCancellationGuard()).toBeUndefined();
+      expect(
+        db.prepare("SELECT deliverable FROM email_delivery_guard_states WHERE id='delivered' AND version=2").get(),
+      ).toEqual({ deliverable: 0 });
     } finally {
       db.close();
     }

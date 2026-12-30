@@ -5,7 +5,10 @@ import { validateEmailDeliveryGuard } from "../functions/_lib/email/delivery-gua
 import { resetFailedOutbox } from "../functions/_lib/email/outbox";
 import { recordEmailDeliveryEvents } from "../functions/_lib/services/email-delivery-events";
 import { getGroupEventSeries, updateGroupEventSeries } from "../functions/_lib/services/event-series";
-import { sendSelectedMeetingInvitations } from "../functions/_lib/services/event-series/selected-invitations";
+import {
+  sendSelectedMeetingInvitations,
+  withdrawMeetingInvitation,
+} from "../functions/_lib/services/event-series/selected-invitations";
 import {
   memberMeetingLinkUrl,
   memberMeetingLinkUrls,
@@ -19,52 +22,92 @@ import { ensureGroupMembershipCapacity } from "./helpers/group-leadership";
 describe("legacy meeting recipient address guards", () => {
   beforeEach(resetDb);
 
-  it("refuses a migrated series calendar after a canonical edit before delivery reconciliation", async () => {
-    const { admin, seriesId, occurrenceId } = await createMeetingInvitationFixture();
-    const groupId = "20000000-0000-4000-8000-000000000003";
-    const email = "legacy-series-revision@example.test";
-    const userId = await insertUser(env.DB, email);
-    await ensureGroupMembershipCapacity(env.DB, groupId, userId);
-    const signingSecret = "legacy-series-revision-signing-secret";
-    await sendSelectedMeetingInvitations(
-      env.DB,
-      admin,
-      groupId,
-      seriesId,
-      occurrenceId,
-      "https://app.test",
-      { userIds: [userId], seriesWide: true },
-      { signingSecret },
-    );
-    const delivery = await env.DB.prepare(
-      "SELECT delivery.revision,delivery.sequence,series.active FROM event_series_calendar_deliveries delivery JOIN event_series series ON series.id=delivery.series_id WHERE delivery.series_id=? AND delivery.user_id=?",
-    )
-      .bind(seriesId, userId)
-      .first<{ revision: number; sequence: number; active: number }>();
-    const mail = await env.DB.prepare("SELECT payload_json FROM email_outbox WHERE recipient_user_id=?")
-      .bind(userId)
-      .first<{ payload_json: string }>();
-    const payload = JSON.parse(mail!.payload_json);
-    payload.__deliveryGuards = [{ id: seriesId, version: delivery!.revision * 2 + (delivery!.active === 0 ? 1 : 0) }];
-    const deliveryEnv = { INTERNAL_SIGNING_SECRET: signingSecret };
-    await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).resolves.toBeUndefined();
-    const series = await getGroupEventSeries(env.DB, groupId, seriesId);
-    await updateGroupEventSeries(env.DB, admin, groupId, seriesId, {
-      expectedUpdatedAt: series.updatedAt,
-      location: "Changed recurring meeting room",
-    });
-    expect(
-      await env.DB.prepare("SELECT sequence FROM event_series_calendar_deliveries WHERE series_id=? AND user_id=?")
+  it.each(["REQUEST", "CANCEL"] as const)(
+    "keeps migrated series %s freshness with its owning lifecycle",
+    async (method) => {
+      const { admin, seriesId, occurrenceId } = await createMeetingInvitationFixture();
+      const groupId = "20000000-0000-4000-8000-000000000003";
+      const email = "legacy-series-revision@example.test";
+      const userId = await insertUser(env.DB, email);
+      await ensureGroupMembershipCapacity(env.DB, groupId, userId);
+      const signingSecret = "legacy-series-revision-signing-secret";
+      await sendSelectedMeetingInvitations(
+        env.DB,
+        admin,
+        groupId,
+        seriesId,
+        occurrenceId,
+        "https://app.test",
+        { userIds: [userId], seriesWide: true },
+        { signingSecret },
+      );
+      if (method === "CANCEL") {
+        const invitation = await env.DB.prepare(
+          "SELECT id,version FROM meeting_invitations WHERE series_id=? AND user_id=? AND occurrence_id IS NULL",
+        )
+          .bind(seriesId, userId)
+          .first<{ id: string; version: number }>();
+        await withdrawMeetingInvitation(
+          env.DB,
+          admin,
+          groupId,
+          seriesId,
+          occurrenceId,
+          invitation!.id,
+          invitation!.version,
+          "https://app.test",
+          { signingSecret },
+        );
+      }
+      const delivery = await env.DB.prepare(
+        "SELECT delivery.revision,delivery.sequence,series.active FROM event_series_calendar_deliveries delivery JOIN event_series series ON series.id=delivery.series_id WHERE delivery.series_id=? AND delivery.user_id=?",
+      )
         .bind(seriesId, userId)
-        .first(),
-    ).toEqual({ sequence: delivery!.sequence });
-    await expect(
-      validateEmailDeliveryGuard(env.DB, { ...payload, __deliveryGuards: undefined }, deliveryEnv),
-    ).resolves.toBeUndefined();
-    await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).rejects.toMatchObject({
-      code: "CAPABILITY_RESOURCE_STALE",
-    });
-  });
+        .first<{ revision: number; sequence: number; active: number }>();
+      const mail = await env.DB.prepare(
+        "SELECT payload_json FROM email_outbox WHERE recipient_user_id=? AND json_extract(payload_json,'$.__calendarInvite.method')=?",
+      )
+        .bind(userId, method)
+        .first<{ payload_json: string }>();
+      const payload = JSON.parse(mail!.payload_json);
+      // Match the migration: requests carry their captured schedule revision; cancellations
+      // retain the address-specific sequence and canceled state instead.
+      payload.__deliveryGuards =
+        method === "REQUEST"
+          ? [{ id: seriesId, version: delivery!.revision * 2 + (delivery!.active === 0 ? 1 : 0) }]
+          : undefined;
+      const deliveryEnv = { INTERNAL_SIGNING_SECRET: signingSecret };
+      await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).resolves.toBeUndefined();
+      const series = await getGroupEventSeries(env.DB, groupId, seriesId);
+      await updateGroupEventSeries(env.DB, admin, groupId, seriesId, {
+        expectedUpdatedAt: series.updatedAt,
+        location: "Changed recurring meeting room",
+      });
+      expect(
+        await env.DB.prepare("SELECT sequence FROM event_series_calendar_deliveries WHERE series_id=? AND user_id=?")
+          .bind(seriesId, userId)
+          .first(),
+      ).toEqual({ sequence: delivery!.sequence });
+      await expect(
+        validateEmailDeliveryGuard(env.DB, { ...payload, __deliveryGuards: undefined }, deliveryEnv),
+      ).resolves.toBeUndefined();
+      if (method === "REQUEST")
+        await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).rejects.toMatchObject({
+          code: "CAPABILITY_RESOURCE_STALE",
+        });
+      else {
+        await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).resolves.toBeUndefined();
+        await env.DB.prepare(
+          "UPDATE event_series_calendar_deliveries SET sequence=sequence+1 WHERE series_id=? AND user_id=?",
+        )
+          .bind(seriesId, userId)
+          .run();
+        await expect(validateEmailDeliveryGuard(env.DB, payload, deliveryEnv)).rejects.toMatchObject({
+          code: "CAPABILITY_RESOURCE_STALE",
+        });
+      }
+    },
+  );
 
   it("excludes migration-canceled historical work from operator replay", async () => {
     const userId = await insertUser(env.DB, "historical-replay@example.test");
