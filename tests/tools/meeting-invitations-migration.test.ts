@@ -38,6 +38,7 @@ describe("meeting invitation migration", () => {
       });
       for (const [id, status, key] of [
         ["legacy-date", "queued", "meeting-participant-invitation:delivered:person:2"],
+        ["legacy-date-malformed", "queued", "meeting-participant-invitation:delivered:person:3"],
         ["legacy-series", "retrying", "meeting-series-invitation:series:delivered@example.test:1"],
         ["legacy-update", "queued", "meeting-occurrence-updated:delivered:delivered@example.test:0"],
       ]) {
@@ -47,10 +48,10 @@ describe("meeting invitation migration", () => {
           id,
           id === "legacy-update"
             ? "meeting-occurrence-updated"
-            : id === "legacy-date"
+            : id.startsWith("legacy-date")
               ? "meeting-participant-invitation"
               : "meeting-series-invitation",
-          legacyPayload,
+          id === "legacy-date-malformed" ? legacyPayload.replace("SEQUENCE:0", "SEQUENCE:garbage") : legacyPayload,
           status,
           now,
           now,
@@ -116,6 +117,13 @@ describe("meeting invitation migration", () => {
         WHERE mail.id='legacy-date'`)
           .get();
       expect(dateScheduleGuard()).toEqual({ deliverable: 1 });
+      expect(
+        db
+          .prepare(`SELECT state.deliverable FROM email_outbox mail,json_each(json_extract(mail.payload_json,'$.__deliveryGuards')) guard
+        JOIN email_delivery_guard_states state ON state.id=json_extract(guard.value,'$.id') AND state.version=json_extract(guard.value,'$.version')
+        WHERE mail.id='legacy-date-malformed'`)
+          .get(),
+      ).toBeUndefined();
       db.prepare("UPDATE meeting_invitations SET version=version+1,revoked_at=? WHERE user_id='person'").run(now);
       expect(guardedNotice()).toBeUndefined();
       db.exec("UPDATE meeting_invitations SET version=version-1,revoked_at=NULL");

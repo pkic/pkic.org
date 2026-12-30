@@ -219,14 +219,18 @@ UPDATE email_outbox AS mail SET payload_json=json_set(payload_json,'$.__meetingL
  AND instr(json_extract(payload_json,'$.joinUrl'),'#token=m2.')>0;
 
 -- The original date invitation also becomes stale when its queued schedule is replaced.
+WITH pending_sequence AS (
+ SELECT id,CASE WHEN instr(json_extract(payload_json,'$.__calendarInvite.inlineContent'),char(10) || 'SEQUENCE:')>0
+ THEN substr(json_extract(payload_json,'$.__calendarInvite.inlineContent'),instr(json_extract(payload_json,'$.__calendarInvite.inlineContent'),char(10) || 'SEQUENCE:')+10) END AS suffix
+ FROM email_outbox WHERE status IN ('queued','sending','retrying') AND template_key='meeting-participant-invitation'
+), parsed_sequence AS (
+ SELECT id,rtrim(substr(suffix,1,instr(suffix,char(10))-1),char(13)) AS value FROM pending_sequence
+)
 UPDATE email_outbox AS mail SET payload_json=json_set(mail.payload_json,'$.__deliveryGuards',json_array(json_object(
- 'id',invitation.occurrence_id,'version',CASE
- WHEN instr(json_extract(mail.payload_json,'$.__calendarInvite.inlineContent'),'SEQUENCE:')>0
- THEN CAST(substr(json_extract(mail.payload_json,'$.__calendarInvite.inlineContent'),instr(json_extract(mail.payload_json,'$.__calendarInvite.inlineContent'),'SEQUENCE:')+9) AS INTEGER)*2
- ELSE -1 END)))
- FROM meeting_invitations invitation
- WHERE mail.status IN ('queued','sending','retrying') AND mail.template_key='meeting-participant-invitation'
- AND invitation.id=json_extract(mail.payload_json,'$.__deliveryGuard.id');
+ 'id',invitation.occurrence_id,'version',CASE WHEN parsed.value!='' AND parsed.value NOT GLOB '*[^0-9]*'
+ THEN CAST(parsed.value AS INTEGER)*2 ELSE -1 END)))
+ FROM meeting_invitations invitation,parsed_sequence parsed
+ WHERE parsed.id=mail.id AND invitation.id=json_extract(mail.payload_json,'$.__deliveryGuard.id');
 
 -- Pending legacy date notices must follow the same invitation and schedule lifecycle.
 UPDATE email_outbox AS mail SET payload_json=json_set(mail.payload_json,
