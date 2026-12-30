@@ -136,10 +136,10 @@ for (const broadcast of [false, true]) {
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await editSeries();
     await expect(page.getByLabel("Meeting name")).toHaveValue(eventName);
-    for (const label of ["Time zone", "First occurrence", "Duration (minutes)"]) {
+    for (const label of ["Time zone", "First meeting", "Duration"]) {
       await expect(page.getByLabel(label)).toBeDisabled();
     }
-    await page.getByLabel("Physical location", { exact: true }).fill("Online meeting room");
+    await page.getByLabel("Location (optional)", { exact: true }).fill("Online meeting room");
     await page.getByLabel("Minutes before the meeting").fill("30");
     await page.getByLabel("Reminder delivery").selectOption("bcc");
     const savedSeries = page.waitForResponse(
@@ -154,7 +154,7 @@ for (const broadcast of [false, true]) {
     await expect(page.getByText("30 minutes before the start", { exact: true })).toBeVisible();
     await expect(page.getByText("Shared meeting link (BCC)", { exact: true })).toBeVisible();
     await editSeries();
-    await expect(page.getByLabel("Physical location", { exact: true })).toHaveValue("Online meeting room");
+    await expect(page.getByLabel("Location (optional)", { exact: true })).toHaveValue("Online meeting room");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
     await page.goto(`/portal/#/groups/${GROUP_ID}/meetings/${created.seriesId!}/occurrences`);
@@ -302,7 +302,7 @@ for (const broadcast of [false, true]) {
       const calendarName = `Forms review ${unique}`;
       const beforeCreation = await capturedEmailCount();
       await page.goto(`/portal/#/groups/${GROUP_ID}/meetings/new`);
-      await expect(page.getByText(/Occurrences are generated automatically through year-end/)).toBeVisible();
+      await expect(page.getByRole("paragraph").filter({ hasText: /^Every week on / })).toBeVisible();
       await page.getByRole("button", { name: "Create meeting", exact: true }).click();
       await expect(page.getByLabel("Meeting name")).toHaveAttribute("aria-invalid", "true");
       await page.getByLabel("Meeting name").fill(calendarName);

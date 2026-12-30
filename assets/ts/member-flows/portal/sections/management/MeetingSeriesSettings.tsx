@@ -1,4 +1,4 @@
-import { MeetingReminderFields } from "./MeetingReminderFields";
+import { REMINDER_DELIVERY_LABELS } from "./MeetingReminderFields";
 import { formatNumber } from "../../../../../shared/format-number";
 import { MEETING_CALENDAR_HELP } from "../../../../../shared/meeting-calendar-policy";
 import { useState } from "preact/hooks";
@@ -16,7 +16,7 @@ import { Checkbox } from "../../../../ui/Checkbox";
 import { PanelHeader } from "../../../../ui/Panel";
 import { patchJson } from "../../../../shared/api-client";
 import { toast } from "../../ui";
-import { MeetingSeriesFields, ELIGIBILITY_LABELS, GUEST_LABELS } from "./MeetingSeriesFields";
+import { ELIGIBILITY_LABELS, GUEST_LABELS, MeetingSeriesFields } from "./MeetingSeriesFields";
 import { draftFromSeries, seriesChanges } from "./meeting-series-draft";
 import { useContractForm } from "../../../../hooks/useContractForm";
 import { EditActions } from "../../../../ui/EditActions";
@@ -37,21 +37,16 @@ export function MeetingSeriesSettings({
   onChanged: () => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState(() => draftFromSeries(series));
-  const [reminderPolicy, setReminderPolicy] = useState(series.reminderPolicy);
   const [active, setActive] = useState(series.active);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const base = `/api/v1/groups/${encodeURIComponent(groupId)}/meetings/series/${encodeURIComponent(series.id)}`;
 
-  const form = useContractForm(eventSeriesUpdateSchema, {
-    ...seriesChanges(series, draft, active),
-    ...(JSON.stringify(reminderPolicy) !== JSON.stringify(series.reminderPolicy) ? { reminderPolicy } : {}),
-  });
+  const form = useContractForm(eventSeriesUpdateSchema, seriesChanges(series, draft, active));
   function reset() {
     setDraft(draftFromSeries(series));
     setActive(series.active);
-    setReminderPolicy(series.reminderPolicy);
     form.reset();
     setError("");
   }
@@ -60,7 +55,6 @@ export function MeetingSeriesSettings({
   useRevisionEffect(() => {
     setDraft(draftFromSeries(series));
     setActive(series.active);
-    setReminderPolicy(series.reminderPolicy);
     setEditing(false);
   }, draftRevision);
 
@@ -122,38 +116,16 @@ export function MeetingSeriesSettings({
               disabled={saving}
               scheduleLocked={series.occurrenceCount > 0}
               onChange={setDraft}
-              fieldProps={{
-                name: form.of("eventName"),
-                profileKey: form.of("profileKey"),
-                startsAt: form.of("startsAt"),
-                timezone: form.of("timezone"),
-                durationMinutes: form.of("durationMinutes"),
-                location: form.of("location"),
-                providerJoinUrl: form.of("providerJoinUrl"),
-                registrationPolicy: form.of("policy.registrationPolicy"),
-                visibility: form.of("policy.visibility"),
-                memberEligibility: form.of("policy.memberEligibility"),
-                guestPolicy: form.of("policy.guestPolicy"),
-                meetingEntryAuthentication: form.of("policy.meetingEntryPolicy.authentication"),
-                meetingEntryRememberDays: form.of("policy.meetingEntryPolicy.rememberDays"),
-              }}
+              of={form.of}
+              linkSaved={series.providerConfigured}
+              settingsOpen
             />
-            <MeetingReminderFields
-              policy={reminderPolicy}
-              disabled={saving}
-              onChange={setReminderPolicy}
-              fields={{
-                enabled: form.of("reminderPolicy.enabled"),
-                minutesBefore: form.of("reminderPolicy.minutesBefore"),
-                delivery: form.of("reminderPolicy.delivery"),
-              }}
-            />
+            <p class="pk-muted pk-small">{MEETING_CALENDAR_HELP}</p>
             {/* A note about the whole form, not the help text of one control:
             `pk-field__help` belongs to a control inside a `pk-field`. */}
             {series.occurrenceCount > 0 && (
               <p class="pk-muted pk-small">
-                The recurring schedule is locked after occurrences are generated. Mutable policy, profile, name,
-                location, and active state remain editable.
+                The recurring schedule is locked after meetings are generated. Everything else can still be changed.
               </p>
             )}
             <Checkbox
@@ -168,36 +140,33 @@ export function MeetingSeriesSettings({
           <DescriptionList
             items={[
               { term: "Meeting name", value: series.eventName },
-              { term: "Event profile", value: EVENT_PROFILE_LABELS[series.profileKey] },
-              { term: "First occurrence", value: formatDateTimeInZone(series.startsAt, series.timezone) },
+              { term: "Meeting type", value: EVENT_PROFILE_LABELS[series.profileKey] },
+              { term: "First meeting", value: formatDateTimeInZone(series.startsAt, series.timezone) },
               { term: "Repeats", value: recurrence ? describeRecurrenceShape(recurrence) : series.recurrenceRule },
               { term: "Time zone", value: series.timezone },
               { term: "Duration", value: `${series.durationMinutes} minutes` },
-              { term: "Physical location", value: series.location },
-              { term: "Private destination", value: series.providerConfigured ? "Configured" : "Not configured" },
+              { term: "Location", value: series.location },
+              { term: "Meeting link", value: series.providerConfigured ? "Added" : "Not added" },
               { term: "Registration", value: EVENT_REGISTRATION_POLICY_LABELS[series.registrationPolicy] },
-              { term: "Visibility", value: EVENT_VISIBILITY_LABELS[series.visibility] },
-              { term: "Attendee eligibility", value: ELIGIBILITY_LABELS[series.memberEligibility ?? "owner_group"] },
+              { term: "Who can see this meeting", value: EVENT_VISIBILITY_LABELS[series.visibility] },
+              { term: "Who can attend", value: ELIGIBILITY_LABELS[series.memberEligibility ?? "owner_group"] },
               { term: "External guests", value: GUEST_LABELS[series.guestPolicy ?? "none"] },
               {
-                term: "Meeting entry authentication",
+                term: "Confirm identity when joining",
                 value:
                   series.meetingEntryPolicy.authentication === "always"
-                    ? "Verify on every entry"
+                    ? "Every time"
                     : `Remember this browser for ${String(series.meetingEntryPolicy.rememberDays)} days`,
               },
               {
-                term: "Meeting reminder",
+                term: "Meeting reminders",
                 value: series.reminderPolicy.enabled
                   ? `${formatNumber(series.reminderPolicy.minutesBefore)} minutes before the start`
                   : "Off",
               },
               {
                 term: "Reminder delivery",
-                value:
-                  series.reminderPolicy.delivery === "personal"
-                    ? "Personal meeting links"
-                    : "Shared meeting link (BCC)",
+                value: REMINDER_DELIVERY_LABELS[series.reminderPolicy.delivery],
               },
               { term: "Status", value: series.active ? "Active" : "Inactive" },
             ]}

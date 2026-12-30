@@ -53,7 +53,7 @@ export const eventVisibilitySchema = z.enum(EVENT_VISIBILITIES);
 export type EventVisibility = z.infer<typeof eventVisibilitySchema>;
 export const EVENT_VISIBILITY_LABELS = {
   invitation_only: "Invited participants only",
-  group_members: "Members of this group and of the groups it is shared with",
+  group_members: "This group and shared groups",
   all_members: "All consortium members",
   public: "Public",
 } as const satisfies Record<EventVisibility, string>;
@@ -70,7 +70,7 @@ export const eventRegistrationPolicySchema = z.enum(EVENT_REGISTRATION_POLICIES)
 export type EventRegistrationPolicy = z.infer<typeof eventRegistrationPolicySchema>;
 export const EVENT_REGISTRATION_POLICY_LABELS = {
   no_registration: "No registration",
-  automatic: "Automatic for group members (opt-out)",
+  automatic: "Automatic for group members",
   optional: "Optional registration",
   invitation_only: "Invitation only",
   required: "Registration required",
@@ -84,8 +84,7 @@ export const EVENT_REGISTRATION_POLICY_LABELS = {
  */
 export const EVENT_REGISTRATION_POLICY_HELP = {
   no_registration: "Nobody registers; managers send join links by hand.",
-  automatic:
-    "Every group member receives one recurring calendar invitation. New members receive the current calendar; changed or canceled meetings send updates. Calendar accept and decline responses are recorded.",
+  automatic: "Group members are invited automatically and can decline.",
   optional: "Members may register, but attending does not require it.",
   invitation_only: "Only people with an invitation may register.",
   required: "Attending requires a registration.",
@@ -175,7 +174,10 @@ export type GroupEventSeries = z.infer<typeof groupEventSeriesSchema>;
 export const meetingLocationSchema = trimmedString(0, 500)
   .transform((value) => value || null)
   .nullable()
-  .refine((value) => !isMeetingLocationUrl(value), "Use the private meeting destination field for URLs");
+  .refine(
+    (value) => !isMeetingLocationUrl(value),
+    "Enter a place, not a web link. Add the web link as the meeting link instead.",
+  );
 
 export const eventSeriesCreateSchema = z.object({
   reminderPolicy: meetingReminderPolicySchema.optional(),

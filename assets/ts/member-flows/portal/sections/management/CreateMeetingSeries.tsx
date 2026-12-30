@@ -8,12 +8,12 @@ import { useData } from "../../../../hooks/useData";
 import { Button } from "../../../../ui/Button";
 import { Panel, PanelBody, PanelHeader } from "../../../../ui/Panel";
 import { getJson, postJson } from "../../../../shared/api-client";
-import { MeetingSeriesFields, type MeetingSeriesDraft } from "./MeetingSeriesFields";
+import { MeetingSeriesFields } from "./MeetingSeriesFields";
+import { DEFAULT_MEETING_SETTINGS, type MeetingSeriesDraft } from "./meeting-series-draft";
 import { instantFromLocal } from "../../../../components/forms/SubmissionWindowFields";
 import { viewerTimeZone } from "../../../../../shared/timezone";
 import { localDateTimeValue } from "./meeting-form-utils";
-import { slugify } from "../../../../../shared/slug";
-import { DEFAULT_MEETING_ENTRY_POLICY } from "../../../../../shared/schemas/meeting-entry-policy";
+import { slugify, slugifyOr } from "../../../../../shared/slug";
 
 export function CreateMeetingSeries(props: {
   groupId: string;
@@ -46,19 +46,15 @@ function defaultStart(timeZone: string): string {
 function initialDraft(): MeetingSeriesDraft {
   const timezone = viewerTimeZone();
   return {
+    ...DEFAULT_MEETING_SETTINGS,
     name: "",
-    profileKey: "meeting",
     startsAt: defaultStart(timezone),
     recurrenceRule: "FREQ=WEEKLY;INTERVAL=1",
     timezone,
     durationMinutes: 60,
     location: "",
     providerJoinUrl: "",
-    registrationPolicy: "automatic",
-    visibility: "group_members",
     memberEligibility: "owner_group",
-    guestPolicy: "occurrence_invitation",
-    meetingEntryPolicy: DEFAULT_MEETING_ENTRY_POLICY,
   };
 }
 
@@ -86,10 +82,11 @@ function MeetingSeriesForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const form = useContractForm(eventSeriesCreateSchema, {
+  const body = {
     existingEventId: existingEvent?.id,
     eventName: draft.name,
-    eventSlug: existingEvent?.slug ?? slugify(draft.name),
+    // A name with no Latin letters or digits makes no slug; the start tells such meetings apart.
+    eventSlug: existingEvent?.slug ?? slugifyOr(draft.name, slugify(`meeting ${draft.startsAt}`)),
     profileKey: draft.profileKey,
     policy: {
       registrationPolicy: draft.registrationPolicy,
@@ -105,7 +102,9 @@ function MeetingSeriesForm({
     location: draft.location.trim() || null,
     providerJoinUrl: draft.providerJoinUrl.trim() || null,
     providerType: draft.providerJoinUrl.trim() ? "external_url" : null,
-  });
+    reminderPolicy: draft.reminderPolicy,
+  };
+  const form = useContractForm(eventSeriesCreateSchema, body);
 
   async function submit(event: Event): Promise<void> {
     event.preventDefault();
@@ -129,44 +128,21 @@ function MeetingSeriesForm({
 
   return (
     <Panel aria-label="Schedule a meeting">
-      <PanelHeader title="Schedule a meeting" headingLevel={2} breadcrumb>
-        <Button disabled={saving} onClick={onCancel}>
-          Cancel
-        </Button>
-      </PanelHeader>
+      <PanelHeader title="Schedule a meeting" headingLevel={2} breadcrumb />
       <PanelBody>
         <form class="pk-stack" noValidate {...form.handlers} onSubmit={(event) => void submit(event)}>
-          <p class="pk-small">
-            A meeting happens once or repeats on a schedule. Attendance eligibility, registration and guest access are
-            set once here and apply to every occurrence.
-          </p>
           {error && <ErrorAlert error={error} />}
-          <MeetingSeriesFields
-            draft={draft}
-            disabled={saving}
-            onChange={setDraft}
-            fieldProps={{
-              name: form.of("eventName"),
-              profileKey: form.of("profileKey"),
-              startsAt: form.of("startsAt"),
-              timezone: form.of("timezone"),
-              durationMinutes: form.of("durationMinutes"),
-              location: form.of("location"),
-              providerJoinUrl: form.of("providerJoinUrl"),
-              recurrenceRule: form.of("recurrenceRule"),
-              registrationPolicy: form.of("policy.registrationPolicy"),
-              visibility: form.of("policy.visibility"),
-              memberEligibility: form.of("policy.memberEligibility"),
-              guestPolicy: form.of("policy.guestPolicy"),
-              meetingEntryAuthentication: form.of("policy.meetingEntryPolicy.authentication"),
-              meetingEntryRememberDays: form.of("policy.meetingEntryPolicy.rememberDays"),
-            }}
-          />
+          <MeetingSeriesFields draft={draft} disabled={saving} onChange={setDraft} of={form.of} />
           <div class="pk-cluster">
             {/* `loading` announces the save through aria-busy and shows the
                 spinner; `disabled` is what actually stops a second submit. */}
             <Button type="submit" variant="primary" loading={saving} disabled={saving}>
               {saving ? "Creating…" : "Create meeting"}
+            </Button>
+            {/* Leaving a required field shows its error and moves this button
+                before the click lands, so pressing it leaves focus where it is. */}
+            <Button disabled={saving} onMouseDown={(event) => event.preventDefault()} onClick={onCancel}>
+              Cancel
             </Button>
           </div>
         </form>

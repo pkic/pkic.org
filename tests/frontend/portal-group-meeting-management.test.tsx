@@ -147,7 +147,7 @@ describe("portal group meeting management", () => {
     // generated id, so each is resolved through that pair — the lookup then
     // fails exactly when the labeling contract is broken rather than when an
     // id is renamed.
-    for (const label of ["Repeats", "Time zone", "First occurrence", "Duration (minutes)"]) {
+    for (const label of ["Repeats", "Time zone", "First meeting", "Duration"]) {
       expect(controlFor(container, label).disabled).toBe(true);
     }
     await typeInto(controlFor(container, "Meeting name"), "Updated materialized call");
@@ -210,7 +210,7 @@ describe("portal group meeting management", () => {
     });
   });
 
-  it("keeps an invalid reminder lead time editable after reminders are switched off", async () => {
+  it("saves with reminders off after the lead time was cleared, keeping the last valid one", async () => {
     const series = baseSeries();
     const fetch = vi.fn(async (_input: unknown, _init: RequestInit) => json({ series }));
     vi.stubGlobal("fetch", fetch);
@@ -221,20 +221,15 @@ describe("portal group meeting management", () => {
     const toggle = controlFor<HTMLInputElement>(container, "Remind people who accepted");
     await act(async () => toggle.click());
     expect(toggle.checked).toBe(false);
-    expect(minutes.disabled).toBe(false);
-    await act(async () => {
-      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
-    expect(fetch).not.toHaveBeenCalled();
-    expect(minutes.getAttribute("aria-invalid")).toBe("true");
-    await typeInto(minutes, "30");
+    expect(labelNames(container)).not.toContain("Minutes before the meeting");
+    expect(labelNames(container)).not.toContain("Reminder delivery");
     await act(async () => {
       container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(fetch).toHaveBeenCalledOnce();
     expect(eventSeriesUpdateSchema.parse(JSON.parse(String(fetch.mock.calls[0][1]?.body))).reminderPolicy).toEqual({
       enabled: false,
-      minutesBefore: 30,
+      minutesBefore: 15,
       delivery: "personal",
     });
   });

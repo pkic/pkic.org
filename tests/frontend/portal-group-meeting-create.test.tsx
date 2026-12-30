@@ -10,9 +10,10 @@
 import { render, type ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { eventSeriesCreateSchema } from "../../assets/shared/schemas/event-series";
 import { groupEventSeriesFixture } from "./helpers/meeting-series-fixture";
 import { GroupMeetings } from "../../assets/ts/member-flows/portal/sections/management/GroupMeetings";
-import { buttonNamed, controlFor, typeInto } from "./helpers/labeled-control";
+import { buttonNamed, chooseOption, controlFor, submitForm, toggleChoice, typeInto } from "./helpers/labeled-control";
 
 vi.mock("wouter/use-hash-location", () => ({ useHashLocation: () => ["", vi.fn()] }));
 
@@ -143,5 +144,136 @@ describe("scheduling a group meeting series", () => {
       eventSlug: "meeting-pqc",
       timezone: "Europe/Amsterdam",
     });
+  });
+
+  it("creates a weekly meeting with a link from the main fields alone", async () => {
+    let submitted: unknown;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (init.method === "POST") {
+          submitted = JSON.parse(String(init.body));
+          return json({ series: groupEventSeriesFixture(GROUP_ID) });
+        }
+        return json({ series: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } });
+      }),
+    );
+    const container = mount(<GroupMeetings groupId={GROUP_ID} canManage seriesSegment="new" />);
+    await settle();
+    await typeInto(controlFor(container, "Meeting name"), "Architecture call");
+    await toggleChoice(controlFor(container, "Anyone"));
+    await typeInto(controlFor(container, "Meeting link"), "https://meet.example.test/architecture");
+    await submitForm(container);
+
+    expect(eventSeriesCreateSchema.parse(submitted)).toMatchObject({
+      eventName: "Architecture call",
+      recurrenceRule: "FREQ=WEEKLY;INTERVAL=1",
+      durationMinutes: 60,
+      providerJoinUrl: "https://meet.example.test/architecture",
+      policy: {
+        registrationPolicy: "automatic",
+        // Opening attendance to anyone does not list the meeting publicly.
+        memberEligibility: "public",
+        visibility: "group_members",
+        guestPolicy: "occurrence_invitation",
+        meetingEntryPolicy: { authentication: "remember_browser", rememberDays: 30 },
+      },
+      reminderPolicy: { enabled: true, minutesBefore: 15, delivery: "personal" },
+    });
+  });
+
+  it("never leaves a refused setting behind a closed fold", async () => {
+    const fetch = vi.fn(async () => json({ series: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } }));
+    vi.stubGlobal("fetch", fetch);
+    const container = mount(<GroupMeetings groupId={GROUP_ID} canManage seriesSegment="new" />);
+    await settle();
+    const days = controlFor(container, "Remember for (days)");
+    expect(days.closest("[hidden]")).not.toBeNull();
+    await typeInto(controlFor(container, "Meeting name"), "Architecture call");
+    await typeInto(days, "91");
+    expect(days.closest("[hidden]")).toBeNull();
+    fetch.mockClear();
+    await submitForm(container);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(days.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(days);
+
+    // Correcting it does not close the fold around the reader, not even
+    // after a try at closing it.
+    await act(async () => container.querySelector<HTMLButtonElement>(".pk-fold__summary")!.click());
+    await typeInto(days, "9");
+    expect(days.getAttribute("aria-invalid")).toBeNull();
+    expect(days.closest("[hidden]")).toBeNull();
+  });
+
+  it("creates the meeting after a refused number of days was put out of use", async () => {
+    let submitted: unknown;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (init.method === "POST") {
+          submitted = JSON.parse(String(init.body));
+          return json({ series: groupEventSeriesFixture(GROUP_ID) });
+        }
+        return json({ series: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } });
+      }),
+    );
+    const container = mount(<GroupMeetings groupId={GROUP_ID} canManage seriesSegment="new" />);
+    await settle();
+    // A name without Latin letters still makes a usable address.
+    await typeInto(controlFor(container, "Meeting name"), "会議");
+    await typeInto(controlFor(container, "First meeting"), "2027-01-04T15:00");
+    await typeInto(controlFor(container, "Remember for (days)"), "91");
+    await chooseOption(controlFor(container, "Confirm identity when joining"), "always");
+    await submitForm(container);
+
+    expect(eventSeriesCreateSchema.parse(submitted)).toMatchObject({
+      eventName: "会議",
+      eventSlug: "meeting-2027-01-04t15-00",
+      policy: { meetingEntryPolicy: { authentication: "always", rememberDays: 30 } },
+    });
+  });
+
+  it("keeps focus in the field while Cancel is pressed, so its error cannot move the button", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ series: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } })),
+    );
+    const container = mount(<GroupMeetings groupId={GROUP_ID} canManage seriesSegment="new" />);
+    await settle();
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    buttonNamed(container, "Cancel").dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it("states a missing name once, at the name", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ series: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } })),
+    );
+    const container = mount(<GroupMeetings groupId={GROUP_ID} canManage seriesSegment="new" />);
+    await settle();
+    await submitForm(container);
+
+    expect(controlFor(container, "Meeting name").getAttribute("aria-invalid")).toBe("true");
+    // The slug derived from the name is not a second complaint.
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it("puts the refusal of an unusual length on the minutes field", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ series: [], page: { limit: 25, offset: 0, total: 0, hasMore: false } })),
+    );
+    const container = mount(<GroupMeetings groupId={GROUP_ID} canManage seriesSegment="new" />);
+    await settle();
+    await typeInto(controlFor(container, "Meeting name"), "Architecture call");
+    await chooseOption(controlFor(container, "Duration"), "other");
+    await typeInto(controlFor(container, "Length in minutes"), "0");
+    await submitForm(container);
+
+    expect(controlFor(container, "Length in minutes").getAttribute("aria-invalid")).toBe("true");
+    expect(controlFor(container, "Duration").getAttribute("aria-invalid")).toBeNull();
   });
 });
