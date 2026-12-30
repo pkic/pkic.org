@@ -18,6 +18,7 @@ import {
 import { LiveAttendeeChat } from "../../../../../../live-session/LocationChat";
 import type { LiveLocationChatConnection } from "../../../../../../live-session/useLocationChat";
 import { LiveAttendeeQuestions, LiveQuestionsClosed } from "../../../../../../live-session/SessionQuestions";
+import { LiveRatingAlone } from "../../../../../../live-session/LiveRatingCard";
 import { useLiveRoom, type LiveRoomConnection } from "../../../../../../live-session/useLiveRoom";
 import { useLiveWindow, useMinuteClock } from "../../../../../../live-session/useLiveWindow";
 import type { RoomMoment, RoomSession } from "./virtual-room-schedule";
@@ -120,8 +121,14 @@ export function useRoomLive(
 /** The questions and polls of the session the location is on. */
 export function VirtualRoomQuestions({ live, askIn }: { live: RoomLive; askIn: HTMLElement | null }) {
   if (!live.session) return <LiveQuestionsClosed askIn={askIn} note="No session ahead in this location." />;
-  if (live.closedEarly) return <LiveQuestionsClosed askIn={askIn} note="The organizers closed questions." />;
-  if (!live.open) return <LiveQuestionsClosed askIn={askIn} />;
+  if (live.closedEarly || !live.open)
+    return (
+      <div class="pk-stack pk-stack--snug">
+        <LiveQuestionsClosed askIn={askIn} note={live.closedEarly ? "The organizers closed questions." : undefined} />
+        {/* A session without questions is still rated. */}
+        <LiveRatingAlone room={live.room} />
+      </div>
+    );
   return (
     <LiveAttendeeQuestions
       room={live.room}

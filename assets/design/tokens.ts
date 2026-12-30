@@ -485,6 +485,8 @@ export const constants = {
   "public-media-glow": `radial-gradient(60% 80% at 92% 100%, color-mix(in srgb, ${palette.blue} 40%, transparent), transparent 70%), radial-gradient(55% 65% at 5% 0%, color-mix(in srgb, ${palette.green} 42%, transparent), transparent 70%)`,
   "public-on-media": "#ffffff",
   "tour-highlight": palette.blue,
+  // A star that was given: the palette's yellow, dark enough to stand out on a light surface.
+  "star-given": `color-mix(in oklab, ${palette.yellow} 78%, #000)`,
   ...scannerTokens,
   stripe: `linear-gradient(90deg, ${palette.green} 0%, ${palette.blue} 50%, ${palette.orange} 100%)`,
 } as const;
@@ -553,6 +555,7 @@ export const publicationBrand = {
 export const featureTokenGroups = {
   content: ["text-lead"],
   tour: ["tour-highlight"],
+  stars: ["star-given"],
   agenda: Object.keys(constants).filter((name) => name.startsWith("agenda-")),
   scanner: [
     "grad-state-ok",

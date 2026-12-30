@@ -13,6 +13,8 @@ import {
 import type { LiveRoomParticipant } from "./room-admission";
 import type { CustomAnswerValue } from "../../../../assets/shared/form-answer-rules";
 import type { LivePollStore } from "./room-poll-store";
+import { projectLiveRating } from "./room-rating";
+import type { LiveRatingStore } from "./room-rating-store";
 import { projectLivePreparedQuestion, type LivePreparedQuestionStore } from "./room-prepared-question-store";
 import {
   projectLivePoll,
@@ -63,6 +65,7 @@ export class LiveRoomBroadcast {
     private readonly ctx: DurableObjectState,
     private readonly store: LiveRoomStore,
     private readonly polls: LivePollStore,
+    private readonly ratings: LiveRatingStore,
     private readonly prepared: LivePreparedQuestionStore,
     private readonly chat: LiveChatFeed,
     private readonly db: DatabaseLike,
@@ -125,6 +128,12 @@ export class LiveRoomBroadcast {
       screenSync: seesRoomOutputs(viewer) ? this.store.screenSync() : DEFAULT_LIVE_SCREEN_SYNC,
       opening: this.store.opening(),
       movedOn: this.store.movedOn(),
+      rating: projectLiveRating(
+        this.ratings,
+        viewer,
+        viewer.userId ? this.ratings.given(viewer.userId) : null,
+        operator ? this.ratings.results() : null,
+      ),
       sources: desk ? this.sources() : NO_LIVE_ROOM_SOURCES,
     });
   }

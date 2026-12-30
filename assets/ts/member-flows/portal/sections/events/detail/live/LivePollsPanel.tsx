@@ -25,6 +25,7 @@ import {
 import { LivePollDialog, livePollWritten } from "./LivePollDialog";
 import { LivePollEditor } from "./LivePollEditor";
 import { LivePollStatusBadge } from "./LivePollStatusBadge";
+import { LiveRatingRow } from "./LiveRatingRow";
 import { StudioItemRow } from "./studio/StudioItemRow";
 import { liveOutputsDisabled, type LiveTargets } from "./live-output-targets";
 import { takeLiveStage } from "./live-stage-preview";
@@ -195,8 +196,11 @@ export function LivePollsPanel({ targets, send }: { targets: LiveTargets; send: 
   const current = open === null ? null : (state.polls.find((poll) => poll.id === open) ?? null);
   return (
     <div class="pk-live-polls">
-      {state.polls.length ? (
+      {state.rating || state.polls.length ? (
         <ol class="pk-studio-rows">
+          {state.rating ? (
+            <LiveRatingRow session={state.session} rating={state.rating} disabled={targets.disabled} send={send} />
+          ) : null}
           {state.polls.map((poll) => (
             <LivePollRow
               key={poll.id}
@@ -208,7 +212,8 @@ export function LivePollsPanel({ targets, send }: { targets: LiveTargets; send: 
             />
           ))}
         </ol>
-      ) : (
+      ) : null}
+      {state.polls.length ? null : (
         <EmptyState
           title="No polls yet"
           body="Prepare a poll with New poll and open voting when the session is ready."

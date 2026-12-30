@@ -10,7 +10,7 @@ const countSchema = z.number().int().nonnegative();
 
 /**
  * How each session's audience took part, from the live sessions' durable
- * copies: reactions, chat, questions and poll answers. Chat counts every
+ * copies: reactions, chat, questions, poll answers and ratings. Chat counts every
  * attendee message sent and how many people sent one, never the messages. A reaction total counts one
  * per person per reaction in each counting window, so it reflects people
  * rather than clicks.
@@ -30,6 +30,9 @@ export const sessionPopularityReportRowSchema = z
     questions: countSchema,
     questionVotes: countSchema,
     pollAnswers: countSchema,
+    ratings: countSchema,
+    /** The stars given on average, to one decimal; null before anyone rated the session. */
+    averageRating: z.number().min(1).max(5).nullable(),
   })
   .strict();
 export type SessionPopularityReportRow = z.infer<typeof sessionPopularityReportRowSchema>;
@@ -44,6 +47,8 @@ export const SESSION_POPULARITY_REPORT_SORTS = [
   "questions",
   "questionVotes",
   "pollAnswers",
+  "ratings",
+  "averageRating",
 ] as const;
 export const sessionPopularityReportQuerySchema = listQuerySchema(SESSION_POPULARITY_REPORT_SORTS).strict();
 export type SessionPopularityReportQuery = z.infer<typeof sessionPopularityReportQuerySchema>;
@@ -59,7 +64,7 @@ export type SessionPopularityReportResponse = z.infer<typeof sessionPopularityRe
 export const sessionPopularityReportRouteSchema = {
   ...requiresPermissions("agenda:read"),
   tags: ["Events"],
-  summary: "Compare how each session's audience reacted, chatted, asked questions and answered polls",
+  summary: "Compare how each session's audience reacted, chatted, asked questions, answered polls and rated it",
   request: { params: eventSlugParamsSchema, query: sessionPopularityReportQuerySchema },
   responses: {
     ...ok("Sessions with any audience interaction and their counts", sessionPopularityReportResponseSchema),

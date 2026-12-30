@@ -1,0 +1,7 @@
+/* GENERATED FILE — source: assets/design/tokens.ts. */
+@layer legacy, tokens, base, components, utilities;
+@layer tokens {
+  :root {
+    --pk-star-given: color-mix(in oklab, #ffc000 78%, #000);
+  }
+}

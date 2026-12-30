@@ -53,6 +53,8 @@ const PEOPLE = [
   ["question_answers", "author_user_id"],
   ["question_answer_votes", "user_id"],
   ["session_poll_ballots", "user_id"],
+  ["session_ratings", "user_id"],
+  ["session_rating_feedback", "user_id"],
   ["room_participation_blocks", "user_id"],
   ["room_event_blocks", "user_id"],
 ] as const;

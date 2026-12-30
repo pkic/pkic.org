@@ -149,6 +149,7 @@ it("offers the live session downloads and the chat erase to the event's organize
     "Download chat (CSV)",
     "Erase chat…",
     "Download questions (CSV)",
+    "Download ratings (CSV)",
     "Download participation (CSV)",
   ]);
 });

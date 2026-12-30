@@ -49,6 +49,7 @@ export type LiveDeskCommand = Exclude<
       | "question.vote"
       | "reaction.send"
       | "poll.vote"
+      | `rating.${string}`
       | "question.moderate"
       | `chat.${string}`
       | "author.lookup"

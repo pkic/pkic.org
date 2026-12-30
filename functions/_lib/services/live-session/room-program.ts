@@ -189,7 +189,7 @@ export class LiveRoomProgram {
         selection.occurrenceId,
       );
     if (selection.occurrenceId && previousOccurrenceId !== selection.occurrenceId && this.env.LIVE_SESSION_ROOMS)
-      await this.env.LIVE_SESSION_ROOMS.getByName(liveRoomName(eventId, selection.occurrenceId)).enterProgram();
+      await this.env.LIVE_SESSION_ROOMS.getByName(liveRoomName(eventId, selection.occurrenceId)).enterProgram(roomId);
     // Carry room graphics into the newly active session; session-bound questions and polls stay behind.
     if (previousOccurrenceId && selection.occurrenceId && previousOccurrenceId !== selection.occurrenceId) {
       const rooms = this.env.LIVE_SESSION_ROOMS;
