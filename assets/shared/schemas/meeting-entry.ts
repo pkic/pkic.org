@@ -1,3 +1,4 @@
+import { meetingEntryPolicySchema } from "./meeting-entry-policy";
 import { protectsPublicAction } from "./abuse-protection";
 /**
  * Meeting-entry contracts: the occurrence-owned landing, intentional join
@@ -66,13 +67,22 @@ export const meetingPersonalLinkResolveResponseSchema = z.object({
   startsAt: utcInstantSchema,
   name: z.string(),
 });
-export const meetingPersonalLinkSessionResponseSchema = z.object({
-  status: z.enum(["ready", "verify"]),
+const meetingPersonalLinkSessionBaseSchema = z.object({
+  authentication: meetingEntryPolicySchema.shape.authentication,
   verification: z.enum(["member", "guest"]),
   occurrenceId: databaseIdSchema,
   eventName: z.string(),
   name: z.string(),
 });
+export const meetingPersonalLinkSessionResponseSchema = z.discriminatedUnion("status", [
+  meetingPersonalLinkSessionBaseSchema.extend({ status: z.literal("ready") }),
+  meetingPersonalLinkSessionBaseSchema.extend({
+    status: z.literal("verify"),
+    reason: z.enum(["sign_in_required", "account_mismatch", "sign_in_too_old", "sign_in_already_used"]),
+  }),
+]);
+export type MeetingPersonalLinkSessionResponse = z.infer<typeof meetingPersonalLinkSessionResponseSchema>;
+
 export const meetingInvitationVerificationCreateResponseSchema = z.object({
   verificationId: databaseIdSchema,
   expiresAt: utcInstantSchema,

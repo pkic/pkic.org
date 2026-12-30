@@ -1,6 +1,8 @@
+import { useSessionExpiry } from "./member-flows/portal/use-session-expiry";
+import { useEffect } from "preact/hooks";
 import { render } from "preact";
 import { AccountMenu } from "./ui/AccountMenu";
-import { getJson } from "./shared/api-client";
+import { ApiClientError, getJson } from "./shared/api-client";
 import { userAuthSessionResponseSchema } from "../shared/schemas/user-auth";
 import { myProfileSchema } from "../shared/schemas/me";
 import {
@@ -22,7 +24,40 @@ import {
 } from "./member-flows/portal/state";
 
 function PublicAccountMenu() {
+  useSessionExpiry(clearAuth);
   const session = portalSession.value;
+  useEffect(() => {
+    if (!session) return;
+    const sessionId = session.sessionId;
+    let current = true;
+    let pending = false;
+    async function checkSession() {
+      if (pending || portalSession.value !== session) return;
+      pending = true;
+      try {
+        const checked = await getJson("/api/v1/auth/session", userAuthSessionResponseSchema);
+        if (!current || portalSession.value !== session) return;
+        if (checked.sessionId !== sessionId) clearAuth();
+        else savePortalSession(checked, { restoreReturnPath: false });
+      } catch (error) {
+        if (current && portalSession.value === session && error instanceof ApiClientError && error.status === 401)
+          clearAuth();
+      } finally {
+        pending = false;
+      }
+    }
+    const check = () => {
+      void checkSession();
+    };
+    window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check);
+    return () => {
+      current = false;
+      window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
+    };
+  }, [session]);
+
   if (authStatus.value !== "authenticated" || !session)
     return (
       <a class="pkic-nav-link pkic-nav-signin" href="/portal/">

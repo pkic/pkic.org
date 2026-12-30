@@ -18,7 +18,7 @@ export function meetingSeriesEntrySignInUrl(seriesId: string): string {
 }
 
 export function personalMeetingEntrySignInUrl(token: string): string {
-  return `/portal/#/meeting-link/${encodeURIComponent(token)}`;
+  return `/portal/#/meeting-link/${encodeURIComponent(token)}/sign-in`;
 }
 
 export function personalMeetingEntryUrl(token: string): string {
@@ -33,4 +33,10 @@ export function meetingEntryReturnUrl(hash: string): string | null {
   const id = databaseIdSchema.safeParse(match?.[2]);
   if (!id.success) return null;
   return match?.[1] === "meeting-series-entry" ? meetingSeriesEntryUrl(id.data) : meetingEntryUrl(id.data);
+}
+
+/** Explicit sign-in never resumes an existing session without a new ceremony. */
+export function personalMeetingSignInReturnPath(hash: string): string | null {
+  const match = /^#\/meeting-link\/([^/?#]+)\/sign-in$/.exec(hash);
+  return match && isPersonalMeetingToken(match[1]) ? `/meeting-link/${match[1]}` : null;
 }

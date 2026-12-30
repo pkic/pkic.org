@@ -5,7 +5,7 @@
  * The consortium wanted to know who actually comes to a meeting, which one
  * address forwarded around a company cannot answer (#6). The stable personal
  * calendar link names the recipient, but a new browser still needs a fresh
- * member sign-in before it can join or remember that identity.
+ * account sign-in before it can join or remember that identity.
  *
  * @covers event.3.10
  */
@@ -202,7 +202,7 @@ for (const broadcast of [false, true]) {
 
     /*
      * The forwarded URL can identify the invitee, but cannot open the provider
-     * without a separate member sign-in on this browser.
+     * without a separate account sign-in on this browser.
      */
     const forwarded = await browser.newContext({ storageState: undefined });
     const forwardedPage = await forwarded.newPage();
@@ -211,7 +211,19 @@ for (const broadcast of [false, true]) {
       await expect(forwardedPage.getByRole("alert")).toContainText(`Welcome, E2E Meeting Participant ${unique}.`, {
         timeout: 15_000,
       });
-      await expect(forwardedPage.getByRole("button", { name: "Verify and continue" })).toBeVisible();
+      await expect(forwardedPage.getByRole("link", { name: "Sign in to continue", exact: true })).toBeVisible();
+      if (!broadcast) {
+        await forwardedPage.screenshot({ path: test.info().outputPath("meeting-sign-in-desktop.png"), fullPage: true });
+        await forwardedPage.setViewportSize({ width: 375, height: 812 });
+        await forwardedPage.screenshot({ path: test.info().outputPath("meeting-sign-in-phone.png"), fullPage: true });
+        const accountSwitch = await forwardedPage
+          .getByRole("button", { name: "Sign in with another account", exact: true })
+          .boundingBox();
+        expect(accountSwitch!.x + accountSwitch!.width).toBeLessThanOrEqual(375);
+        expect(await forwardedPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+        await forwardedPage.setViewportSize({ width: 1280, height: 800 });
+      }
+
       await expect(forwardedPage.getByRole("heading", { name: eventName })).toHaveCount(0);
       await expect(forwardedPage.getByRole("button", { name: /join meeting/i })).toHaveCount(0);
       expect(await forwardedPage.content()).not.toContain("jfKfPfyJRdk");
@@ -222,7 +234,7 @@ for (const broadcast of [false, true]) {
       expect(await anonymous.text()).not.toContain("jfKfPfyJRdk");
 
       await forwardedPage.setExtraHTTPHeaders({ "cf-connecting-ip": clientIpForIdentity(participantEmail) });
-      await forwardedPage.getByRole("button", { name: "Verify and continue" }).click();
+      await forwardedPage.getByRole("link", { name: "Sign in to continue", exact: true }).click();
       await openEmailSignIn(forwardedPage);
       await forwardedPage.getByLabel("Email").fill(participantEmail);
       const signInSince = await capturedEmailCount();
@@ -247,9 +259,16 @@ for (const broadcast of [false, true]) {
       await personalMeeting.getByRole("link", { name: "Download the full series calendar (.ics)" }).click();
       const personalDownload = await personalDownloadReady;
       expect(personalDownload.suggestedFilename()).toContain("-personal.ics");
+      // Reopening from a signed-in browser must work without an existing meeting proof.
+      await forwarded.clearCookies({ name: "pkic_meeting_entry" });
       await forwardedPage.goto(joinUrl);
       await expect(forwardedPage.getByRole("heading", { name: eventName })).toBeVisible();
       if (!broadcast) {
+        await forwardedPage.screenshot({ path: test.info().outputPath("meeting-join-desktop.png"), fullPage: true });
+        await forwardedPage.setViewportSize({ width: 375, height: 812 });
+        await forwardedPage.screenshot({ path: test.info().outputPath("meeting-join-phone.png"), fullPage: true });
+        expect(await forwardedPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+        await forwardedPage.setViewportSize({ width: 1280, height: 800 });
         await forwardedPage.route("https://meet.example.test/**", (route) =>
           route.fulfill({ contentType: "text/plain", body: "External meeting provider" }),
         );

@@ -7,10 +7,10 @@ import {
   requirePersonalMeetingTarget,
   type PersonalMeetingLink,
 } from "../services/event-series/personal-entry-links";
-import { requireMemberFromRequest } from "./member";
 import { getMeetingGuestSessionCookieToken, requireMeetingGuestSessionToken } from "./meeting-guest-session";
 import { getSessionCookieToken, serializeExpiredSessionCookie, serializeSessionCookie } from "./session-engine";
-import { getUserSessionToken, resolveUserSessionFromRequest } from "./user-session";
+import type { MeetingPersonalLinkSessionResponse } from "../../../assets/shared/schemas/meeting-entry";
+import { getUserSessionToken, resolveUserSessionFromRequest, type UserSessionResult } from "./user-session";
 
 export const MEETING_ENTRY_BROWSER_COOKIE_NAME = "pkic_meeting_entry";
 const MEETING_ENTRY_BROWSER_COOKIE_PATH = "/api/v1/meetings/occurrences";
@@ -178,19 +178,15 @@ async function sourceSession(
   request: Request,
   link: PersonalMeetingLink,
   env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
+  portal: UserSessionResult | null,
 ): Promise<{ kind: "member" | "guest"; id: string; createdAt: string } | null> {
   if (link.user_id) {
-    try {
-      const member = await requireMemberFromRequest(db, request, env);
-      if (member.userId !== link.user_id || !member.sessionId) return null;
-      const row = await first<{ created_at: string }>(db, "SELECT created_at FROM sessions WHERE id = ?", [
-        member.sessionId,
-      ]);
-      return row ? { kind: "member", id: member.sessionId, createdAt: row.created_at } : null;
-    } catch (error) {
-      if (error instanceof AppError && error.status < 500) return null;
-      throw error;
-    }
+    if (!portal || portal.identity.id !== link.user_id) return null;
+    const row = await first<{ created_at: string }>(db, "SELECT created_at FROM sessions WHERE id = ?", [
+      portal.sessionId,
+    ]);
+    // The existing grant discriminator identifies the user-session transport, not membership authority.
+    return row ? { kind: "member", id: portal.sessionId, createdAt: row.created_at } : null;
   }
   const token = getMeetingGuestSessionCookieToken(request);
   if (!token) return null;
@@ -217,24 +213,24 @@ export async function establishMeetingEntryBrowser(
   token: string,
   occurrenceId: string,
   env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
-): Promise<{
-  status: "ready" | "verify";
-  verification: "member" | "guest";
-  name: string;
-  eventName: string;
-  occurrenceId: string;
-  cookie?: string;
-}> {
+): Promise<MeetingPersonalLinkSessionResponse & { cookie?: string }> {
   const signingSecret = env.INTERNAL_SIGNING_SECRET;
   if (!signingSecret) throw new AppError(503, "MEETING_SECURITY_CONFIG_UNAVAILABLE", "Meeting entry is not configured");
   const link = await requirePersonalMeetingLink(db, token, signingSecret);
   const target = await requirePersonalMeetingTarget(db, link, occurrenceId);
   const verification: "member" | "guest" = link.user_id ? "member" : "guest";
-  const base = { verification, name: target.name, eventName: target.eventName, occurrenceId };
+  const base = {
+    verification,
+    name: target.name,
+    eventName: target.eventName,
+    occurrenceId,
+    authentication: target.policy.authentication,
+  };
+  let portal: UserSessionResult | null = null;
   if (link.user_id && getUserSessionToken(request)) {
     try {
-      const portal = await resolveUserSessionFromRequest(db, request, env);
-      if (portal.identity.id !== link.user_id) return { status: "verify", ...base };
+      portal = await resolveUserSessionFromRequest(db, request, env);
+      if (portal.identity.id !== link.user_id) return { status: "verify", reason: "account_mismatch", ...base };
     } catch (error) {
       if (!(error instanceof AppError && error.status < 500)) throw error;
     }
@@ -243,14 +239,14 @@ export async function establishMeetingEntryBrowser(
     return { status: "ready", ...base };
   }
 
-  const source = await sourceSession(db, request, link, env);
-  if (
-    !source ||
-    (target.policy.authentication === "always" &&
-      (Date.now() >= Date.parse(source.createdAt) + FRESH_AUTH_MS ||
-        (await hasJoinedSinceAuthentication(db, link, source.createdAt))))
-  )
-    return { status: "verify", ...base };
+  const source = await sourceSession(db, request, link, env, portal);
+  if (!source) return { status: "verify", reason: "sign_in_required", ...base };
+  if (target.policy.authentication === "always") {
+    if (Date.now() >= Date.parse(source.createdAt) + FRESH_AUTH_MS)
+      return { status: "verify", reason: "sign_in_too_old", ...base };
+    if (await hasJoinedSinceAuthentication(db, link, source.createdAt))
+      return { status: "verify", reason: "sign_in_already_used", ...base };
+  }
 
   const authenticatedAt = Date.now();
   const expiresAt =

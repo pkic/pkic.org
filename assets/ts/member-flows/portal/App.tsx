@@ -59,7 +59,7 @@ import { usePortalHashLocation } from "./hash-location";
 import { portalDefaultPath } from "./shell/portal-navigation";
 import type { PortalSession } from "./types";
 import { McpAuthorization } from "./shell/McpAuthorization";
-import { meetingEntryReturnUrl } from "../../../shared/meeting-entry-navigation";
+import { meetingEntryReturnUrl, personalMeetingSignInReturnPath } from "../../../shared/meeting-entry-navigation";
 import { MeetingEntryReturn } from "./shell/MeetingEntryReturn";
 import { useSessionExpiry } from "./use-session-expiry";
 import { useSessionActivity } from "./use-session-activity";
@@ -393,6 +393,17 @@ export function App() {
       </Button>
     </Alert>
   ) : null;
+  const meetingSignInReturnPath = personalMeetingSignInReturnPath(window.location.hash);
+  if (meetingSignInReturnPath)
+    return (
+      <Login
+        notice={sessionNotice ?? pendingNotice}
+        onSignedIn={() => {
+          window.location.replace(meetingEntryReturnUrl(`#${meetingSignInReturnPath}`) ?? "/portal/");
+        }}
+      />
+    );
+
   const collectorRoute = scannerCollectorPath(window.location.hash);
   if (!isAuthed.value && scannerTransportUnavailable.value && !showOfflineSignIn)
     return (
