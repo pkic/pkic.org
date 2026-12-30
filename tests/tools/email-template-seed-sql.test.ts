@@ -64,7 +64,6 @@ const EXPECTED_BASELINE_TEMPLATE_KEYS = [
   "registration_confirm_email",
   "registration_confirmation_reminder",
   "registration_confirmed",
-  "registration_manage_link",
   "registration_unauthorized",
   "registration_unfinished_reminder",
   "registration_updated",
