@@ -9,12 +9,12 @@ import {
 import { LIVE_ROOM_PROTOCOL, type LiveRoomClientMessage } from "../../../../assets/shared/schemas/live-session-room";
 import type { Env } from "../../types";
 import { nowIso } from "../../utils/time";
-import { LIVE_LOCATION_CHAT_ADMISSION_HEADER, liveLocationChatAdmissionSchema } from "./location-chat-admission";
+import { LIVE_LOCATION_CHAT_JOIN_HEADER, liveLocationChatJoinSchema } from "./location-chat-admission";
 import { copyLiveLocationChatToD1 } from "./location-chat-copy";
 import type { LiveLocationChatStore } from "./location-chat-store";
 import { liveProgramName } from "./room-program";
 import type { LiveRoomAccessLease } from "./room-access-lease";
-import { liveRoomName, type LiveRoomParticipant } from "./room-admission";
+import { liveRoomName, liveRoomRefusalResponse, type LiveRoomParticipant } from "./room-admission";
 import type { LiveRoomBroadcast } from "./room-broadcast";
 import type { LiveRoomChatActions } from "./room-chat-actions";
 import type { LiveChatFeed } from "./room-chat-feed";
@@ -171,10 +171,23 @@ export class LiveLocationChatRoom {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
       return new Response("Expected a WebSocket upgrade", { status: 426 });
     const { ctx, store, access, env } = this.parts;
-    const admission = liveLocationChatAdmissionSchema.parse(
-      JSON.parse(request.headers.get(LIVE_LOCATION_CHAT_ADMISSION_HEADER) ?? ""),
+    const join = liveLocationChatJoinSchema.parse(
+      JSON.parse(request.headers.get(LIVE_LOCATION_CHAT_JOIN_HEADER) ?? ""),
     );
-    this.parts.seedBookmark(admission.readBookmark ?? admission.participant.sessionClaims?.state);
+    this.parts.seedBookmark(join.readBookmark ?? join.sessionClaims.state);
+    // The chat decides who joins, in a read shared by everyone joining now; nothing opens before that.
+    let participant: LiveRoomParticipant;
+    try {
+      const decision = await access.join(
+        { eventId: join.eventId, location: { roomId: join.scope.roomId, day: join.scope.day } },
+        { role: "attendee", userId: join.sessionClaims.sub, name: null, sessionClaims: join.sessionClaims },
+      );
+      if (!decision.ok) throw decision.error;
+      participant = decision.participant;
+    } catch (error) {
+      return liveRoomRefusalResponse(error);
+    }
+    const admission = { eventId: join.eventId, scope: join.scope, participant };
     // A chat that starts while the studio already runs a session learns of it here; the studio tells it of later ones.
     if (store.save(admission) && env.LIVE_SESSION_ROOMS)
       store.loaded(

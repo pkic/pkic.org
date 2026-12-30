@@ -8,7 +8,7 @@ import {
   liveRoomOpeningSchema,
   type LiveRoomOpening,
 } from "../../../../assets/shared/schemas/live-room-opening";
-import type { LiveLocationChatAdmission } from "./location-chat-admission";
+import type { LiveLocationChatJoin } from "./location-chat-admission";
 import { liveLocationChatName } from "./room-admission";
 import type { LiveRoomAccessScope } from "./room-command-read-scope";
 import type { LiveRoomSql } from "./room-sql";
@@ -66,7 +66,7 @@ export class LiveLocationChatStore {
   }
 
   /** Saves the day as the latest admission read it; the loaded session and the opening stay. Answers whether it is new. */
-  save(admission: Pick<LiveLocationChatAdmission, "eventId" | "scope">): boolean {
+  save(admission: Pick<LiveLocationChatJoin, "eventId" | "scope">): boolean {
     const created = this.state() === null;
     this.sql.exec(
       `INSERT INTO location_chat(id, event_id, room_id, day, record_json) VALUES (1, ?, ?, ?, ?)
