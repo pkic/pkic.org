@@ -149,7 +149,7 @@ describe("PictureTile logo confirmation", () => {
     await settle();
 
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith("Refresh failed", "error");
+    expect(toast).toHaveBeenLastCalledWith("Logo removed, but the page could not refresh. Reload the page.", "error");
     expect(namedControl(container, "Remove logo of Example Corp").disabled).toBe(false);
   });
 
