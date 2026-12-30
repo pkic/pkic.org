@@ -115,6 +115,15 @@ describe("registration portal cutover", () => {
     },
   );
 
+  it.each([false, true])("removes delegated access issuance with authentication: %s", async (authenticated) => {
+    const f = await fixture();
+    const response = await callApi(env, `/api/v1/events/pqc-2026/registrations/${f.registrationId}/access`, {
+      method: "POST",
+      ...(authenticated ? { headers: f.headers } : {}),
+    });
+    expect(response.status).toBe(404);
+  });
+
   it.each(["GET", "PATCH", "PUT", "DELETE"])("removes the old %s management API", async (method) => {
     const f = await fixture();
     const response = await callApi(env, `/api/v1/registrations/access/${encodeURIComponent(f.manageToken)}`, {

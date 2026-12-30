@@ -304,10 +304,6 @@ describe("protected endpoint — rejects unauthenticated requests", () => {
         ),
     ],
     [
-      "POST /api/v1/events/:slug/registrations/:registrationId/access",
-      () => callApp(anonPost(`https://app.test/api/v1/events/${eventSlug}/registrations/${registrationId}/access`)),
-    ],
-    [
       "POST /api/v1/events/:slug/registrations/:registrationId/badge",
       () => callApp(anonPost(`https://app.test/api/v1/events/${eventSlug}/registrations/${registrationId}/badge`)),
     ],
