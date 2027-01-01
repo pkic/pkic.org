@@ -1,4 +1,6 @@
 import { formResponsesSection } from "./form-responses";
+import { DeviceApprovalReview } from "../../components/sign-in/DeviceApprovalReview";
+import { LoginFrame } from "../../components/sign-in/LoginFrame";
 import { grantPermissionsSection, grantTargetSection } from "./GrantPermissionsPreview";
 import { guidedTourSection } from "./GuidedTourPreview";
 import { imageCarouselSection } from "./image-carousel";
@@ -248,6 +250,26 @@ function RowListSpecimen() {
 const wallLogo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16" viewBox="0 0 100 40"><path fill="currentColor" d="M0 0h28v40H0zm36 0h28v40H36zm36 0h28v40H72z"/></svg>')}`;
 
 export const patternSections: PreviewSection[] = [
+  {
+    id: "device-sign-in",
+    title: "Device sign-in approval",
+    note: "An explicit device and account confirmation, using the shared sign-in frame.",
+    render: () => (
+      <LoginFrame
+        label="Device sign-in"
+        title="Sign in your other device"
+        lede="Check the code on the device you want to sign in."
+      >
+        <DeviceApprovalReview
+          account="alex@example.com"
+          device="Safari on iPhone"
+          code="ABCD 2345"
+          onApprove={() => {}}
+          onDecline={() => {}}
+        />
+      </LoginFrame>
+    ),
+  },
   formResponsesSection,
   grantTargetSection,
   guidedTourSection,

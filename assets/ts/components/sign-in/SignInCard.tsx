@@ -46,6 +46,7 @@ import { Spinner } from "../../ui/Spinner";
 import type { PortalLoginCopy } from "../../../shared/schemas/portal-login-copy";
 import type { EmailFirstFlow } from "../../../shared/email-first-copy";
 import { friendlyErrorMessage } from "../../shared/error-copy";
+import { DeviceSignInRequest } from "./DeviceSignInRequest";
 
 async function requestMagicLink(body: ReturnType<typeof userAuthRequestSchema.parse>): Promise<void> {
   // The route the sign-in interrupted rides along, so the link the email
@@ -70,7 +71,7 @@ export function SignInCard({
   destination: pageDestination = null,
   embedded,
 }: {
-  onSignedIn: () => void | Promise<void>;
+  onSignedIn: (method?: "device" | "passkey") => void | Promise<void>;
   onAttempt?: () => void;
   copy?: PortalLoginCopy;
   busy?: boolean;
@@ -89,6 +90,7 @@ export function SignInCard({
 }) {
   const [passkeySubmitting, setPasskeySubmitting] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [deviceOpen, setDeviceOpen] = useState(false);
   const [email, setEmail] = useState("");
   // "New here?": the work-or-personal email step that starts an account, opened from the card's lower band.
   const [createOpen, setCreateOpen] = useState(false);
@@ -181,7 +183,7 @@ export function SignInCard({
     setPasskeySubmitting(true);
     try {
       await signInWithPasskey();
-      await onSignedIn();
+      await onSignedIn("passkey");
     } catch (err) {
       magicLink.setError(err instanceof Error ? friendlyErrorMessage(err) : "Verification failed. Please try again.");
     } finally {
@@ -231,18 +233,24 @@ export function SignInCard({
   return (
     <LoginFrame
       label="Sign in"
-      title={detail.title ?? destination?.title ?? (createOpen ? "Start with your email" : "Sign in")}
+      title={
+        deviceOpen
+          ? "Sign in from another device"
+          : (detail.title ?? destination?.title ?? (createOpen ? "Start with your email" : "Sign in"))
+      }
       lede={
-        createOpen
-          ? "We send a link to confirm the address is yours. Then you continue where you were going."
-          : (destination?.lede ??
-            "Your passkey is the fastest and safest way in — nothing to remember, nothing to phish.")
+        deviceOpen
+          ? "Use a device where you are already signed in to approve this request."
+          : createOpen
+            ? "We send a link to confirm the address is yours. Then you continue where you were going."
+            : (destination?.lede ??
+              "Your passkey is the fastest and safest way in — nothing to remember, nothing to phish.")
       }
       busy={busy}
       copy={copy}
       backdrop={!embedded}
       foot={
-        createOpen || magicLink.sent ? undefined : (
+        deviceOpen || createOpen || magicLink.sent ? undefined : (
           <div class="pk-login__controls pk-stack">
             <div class="pk-stack pk-stack--tight">
               <SectionHeading level={embedded ? 3 : 2} class="pk-login__start-title">
@@ -273,6 +281,15 @@ export function SignInCard({
         </p>
       }
     >
+      {deviceOpen && (
+        <DeviceSignInRequest
+          onSignedIn={() => onSignedIn("device")}
+          onCancel={() => {
+            setDeviceOpen(false);
+            pendingFocus.current = "sign-in";
+          }}
+        />
+      )}
       {!magicLink.sent && !magicLink.error && notice}
       {status && <Spinner size="sm" label={status} />}
       {/* While the session check runs (`busy`) the sign-in actions stay disabled one by one, so the
@@ -315,7 +332,7 @@ export function SignInCard({
       <fieldset
         ref={signInMethods}
         class="pk-login__controls pk-stack"
-        hidden={createOpen}
+        hidden={createOpen || deviceOpen}
         disabled={passkeySubmitting || magicLink.submitting}
       >
         {magicLink.sent && (
@@ -351,6 +368,18 @@ export function SignInCard({
             Sign in with an email link
           </Button>
         )}
+
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            onAttempt?.();
+            magicLink.clearFeedback();
+            setDeviceOpen(true);
+          }}
+        >
+          Sign in from another device
+        </Button>
 
         {emailShown &&
           (embedded ? (

@@ -82,6 +82,14 @@ export function AccountMenu({
                   },
                 },
                 {
+                  id: "device-sign-in",
+                  label: "Sign in another device",
+                  onSelect: () => {
+                    closeNavigation();
+                    navigate("/devices/approve");
+                  },
+                },
+                {
                   id: "applications",
                   label: "My applications",
                   onSelect: () => {

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { fromHono } from "chanfana";
 import oauthAuthorizationsRouter from "./oauth/authorizations/router";
 import passkeys_Router from "./passkeys/router";
+import devicesRouter from "./devices";
 import type { RequestDbContext } from "../../../_lib/db/context";
 import { UserAuthRequestLink } from "./request-link";
 import { UserAuthVerifyLink } from "./verify-link";
@@ -15,6 +16,7 @@ export const openapi = fromHono(app);
 
 openapi.route("/oauth/authorizations", oauthAuthorizationsRouter);
 openapi.route("/passkeys", passkeys_Router);
+openapi.route("/devices", devicesRouter);
 openapi.post("/request-link", UserAuthRequestLink);
 openapi.post("/verify-link", UserAuthVerifyLink);
 openapi.post("/sign-up", UserAuthSignUp);
