@@ -34,6 +34,7 @@ export const REQUIRED_EMAIL_TEMPLATE_KEYS = [
   "meeting-occurrence-updated",
   "meeting-participant-invitation",
   "meeting-series-invitation",
+  "meeting-starting-soon",
   "member-account-claim",
   "member-vote-representative-notify",
   "membership-participation-warning",

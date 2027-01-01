@@ -27,3 +27,20 @@ SELECT DISTINCT series.id, invited.recipient_user_id, occurrence.id
   JOIN users person ON person.id = invited.recipient_user_id
  WHERE event.registration_mode = 'invitation_only'
    AND occurrence.ends_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+
+-- Default copy for the BCC meeting reminder. Reminders need no schema: the outbox is their record.
+INSERT INTO email_template_versions (
+  id, template_key, version, subject_template, body, content_type, checksum_sha256, status, created_at
+)
+SELECT '98bd8caa-dfa5-47c6-8044-9a447d38e3ff', 'meeting-starting-soon', 1, 'Starting soon: {{eventName}}',
+  'Hello,
+
+**{{eventName}}** starts at {{startsAt}}.
+
+[Join the meeting]({{joinUrl}})
+
+Sign in with your passkey or email to join. You are receiving this reminder because you accepted the meeting.
+
+{{> sponsors_block}}',
+  'markdown', '5e15ff0746ad6fc456b9388d19f1560171ccd8d5b41ce0cbdc11fe76ab9e56d0', 'active', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE NOT EXISTS (SELECT 1 FROM email_template_versions WHERE template_key = 'meeting-starting-soon');

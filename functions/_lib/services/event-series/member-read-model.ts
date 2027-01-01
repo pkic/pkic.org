@@ -151,7 +151,8 @@ export function buildMemberMeetingSeriesPageQuery(userId: string, query: MemberM
             JOIN (SELECT ? AS id) caller
             WHERE ${conditions.join(" AND ")}
           ), ranked AS (
-            SELECT visible_occurrences.*,
+            SELECT series_id, event_id, group_id, group_name, event_name, starts_at, recurrence_rule, timezone,
+                   next_occurrence_id, next_starts_at, next_ends_at, user_id, invited_to_series, invited, has_provider,
                    ROW_NUMBER() OVER (PARTITION BY series_id ORDER BY invited DESC, next_starts_at, next_occurrence_id) AS series_rank
               FROM visible_occurrences
           )

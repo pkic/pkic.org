@@ -24,7 +24,7 @@ export type OutboundEmailSenderConfig = Pick<
   "FROM_EMAIL" | "FROM_NAME" | "SENDGRID_FROM_EMAIL" | "SENDGRID_FROM_NAME"
 >;
 
-export function outboundEmailSender(env: OutboundEmailSenderConfig, message: OutboundEmail) {
+export function outboundEmailSender(env: OutboundEmailSenderConfig, message: Pick<OutboundEmail, "from">) {
   return {
     email: message.from?.email ?? env.FROM_EMAIL ?? env.SENDGRID_FROM_EMAIL ?? "noreply@pkic.org",
     name: message.from?.name ?? env.FROM_NAME ?? env.SENDGRID_FROM_NAME ?? "PKI Consortium",

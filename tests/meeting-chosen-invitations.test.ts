@@ -252,17 +252,17 @@ describe("chosen meeting invitations", () => {
     await insertUser(env.DB, "http-outsider@example.test");
     const endpoint = `/api/v1/groups/${GROUP_ID}/meetings/series/${seriesId}/occurrences/${occurrenceId}/invitations`;
     const post = (token: string, body: unknown) =>
-      callApi({ ...env, INTERNAL_SIGNING_SECRET: CALENDAR.signingSecret }, endpoint, {
+      callApi(env, endpoint, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify(body),
       });
     const manager = await createAdminSession(env.DB, admin.id, crypto.randomUUID());
     const member = await createMemberSession(env.DB, person, crypto.randomUUID());
-    expect((await post(member, { userIds: [person], seriesWide: false })).status).toBe(401);
+    expect((await post(member, { userIds: [person], seriesWide: false })).status).toBe(403);
     expect((await post(manager, {})).status).toBe(400);
     expect((await post(manager, { userIds: [person], seriesWide: false })).status).toBe(200);
-    const candidates = await callApi(env, `${endpoint}/candidates?q=http&limit=10`, {
+    const candidates = await callApi(env, `${endpoint}/candidates?q=http&limit=8`, {
       headers: { authorization: `Bearer ${manager}` },
     });
     const text = await candidates.text();
