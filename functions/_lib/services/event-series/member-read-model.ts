@@ -20,6 +20,7 @@ import {
   memberResourceGrantCapabilitiesFor,
 } from "../resource-grants";
 import type { DatabaseLike } from "../../types";
+import { invitedSubjectSql, invitedToSeriesSql } from "./invitation-access";
 
 const EVENT_GRANT_DEFINITION = getResourceGrantDefinition("event");
 // Member-facing occurrence visibility excludes leadership-only `manage`/`manage_attendance`.
@@ -126,32 +127,42 @@ interface MemberMeetingSeriesRow {
   next_occurrence_id: string;
   next_starts_at: string;
   next_ends_at: string;
-  can_join: number;
+  has_provider: number;
+  invited_to_series: number;
+  can_attend: number;
 }
 
 /** Page the next scheduled occurrence of each visible series after grouping in D1. */
 export function buildMemberMeetingSeriesPageQuery(userId: string, query: MemberMeetingsQuery): OffsetPageQuery {
   const { conditions, bindings } = memberMeetingScope(userId, query, true);
   return {
+    // The next date the caller may attend leads its series; access is then evaluated once per series, not per date.
     sql: `WITH visible_occurrences AS (
             SELECT series.id AS series_id, event.id AS event_id,
                    event.owner_group_id AS group_id, owner_group.name AS group_name,
                    event.name AS event_name, series.starts_at, series.recurrence_rule, series.timezone,
                    occurrence.id AS next_occurrence_id, occurrence.starts_at AS next_starts_at,
-                   occurrence.ends_at AS next_ends_at,
-                   CASE WHEN COALESCE(occurrence.provider_join_url_ciphertext,
-                                     json_extract(series.provider_data_json, '$.joinUrlCiphertext')) IS NOT NULL
-                         AND EXISTS (
-                           SELECT 1 FROM current_event_occurrence_subject_eligibility eligibility
-                            WHERE eligibility.occurrence_id = occurrence.id AND eligibility.user_id = ?
-                         ) THEN 1 ELSE 0 END AS can_join,
-                   ROW_NUMBER() OVER (PARTITION BY series.id ORDER BY occurrence.starts_at, occurrence.id) AS series_rank
+                   occurrence.ends_at AS next_ends_at, caller.id AS user_id,
+                   ${invitedToSeriesSql("caller.id")} AS invited_to_series,
+                   ${invitedSubjectSql("occurrence.id", "caller.id")} AS invited,
+                   COALESCE(occurrence.provider_join_url_ciphertext,
+                            json_extract(series.provider_data_json, '$.joinUrlCiphertext')) IS NOT NULL AS has_provider
             ${MEMBER_MEETING_FROM_SQL}
+            JOIN (SELECT ? AS id) caller
             WHERE ${conditions.join(" AND ")}
+          ), ranked AS (
+            SELECT series_id, event_id, group_id, group_name, event_name, starts_at, recurrence_rule, timezone,
+                   next_occurrence_id, next_starts_at, next_ends_at, user_id, invited_to_series, invited, has_provider,
+                   ROW_NUMBER() OVER (PARTITION BY series_id ORDER BY invited DESC, next_starts_at, next_occurrence_id) AS series_rank
+              FROM visible_occurrences
           )
           SELECT series_id, event_id, group_id, group_name, event_name, starts_at,
-                 recurrence_rule, timezone, next_occurrence_id, next_starts_at, next_ends_at, can_join
-          FROM visible_occurrences WHERE series_rank = 1`,
+                 recurrence_rule, timezone, next_occurrence_id, next_starts_at, next_ends_at, has_provider, invited_to_series,
+                 invited AND EXISTS (
+                   SELECT 1 FROM current_event_occurrence_subject_eligibility eligibility
+                    WHERE eligibility.occurrence_id = next_occurrence_id AND eligibility.user_id = ranked.user_id
+                 ) AS can_attend
+          FROM ranked WHERE series_rank = 1`,
     bindings: [userId, ...bindings],
     orderBy: "ORDER BY next_starts_at ASC, series_id ASC",
     limit: query.limit,
@@ -179,7 +190,9 @@ export async function listUpcomingMeetingSeriesForMember(
         nextOccurrenceId: row.next_occurrence_id,
         nextStartsAt: row.next_starts_at,
         nextEndsAt: row.next_ends_at,
-        canJoin: row.can_join === 1,
+        canJoin: row.can_attend === 1 && row.has_provider === 1,
+        canDownloadSeriesCalendar: row.can_attend === 1 && row.invited_to_series === 1,
+        canDownloadOccurrenceCalendar: row.can_attend === 1,
       }),
     ),
     total,

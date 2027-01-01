@@ -80,7 +80,7 @@ export async function claimOutboxForSending(
        AND send_after <= ?
        AND status IN ('queued', 'retrying')
        AND provider = ? AND provider_fallback IS ? AND attempts = ? AND retry_provider IS ?
-       AND recipient_email = ?
+       AND recipient_email = ? AND template_key = ? AND recipient_user_id IS ?
      RETURNING recipient_email, payload_json, provider_fallback, ${OUTBOX_SUPPRESSED_RECIPIENTS_SQL} AS suppressed_recipients`,
     [
       lease.token,
@@ -96,6 +96,8 @@ export async function claimOutboxForSending(
       row.attempts,
       row.retry_provider,
       row.recipient_email,
+      row.template_key,
+      row.recipient_user_id,
       promotionalGroup ? `email_group_${promotionalGroup}` : null,
     ],
   );

@@ -67,7 +67,7 @@ export function MeetingJoinForm({
 
           {personal && (
             <p>
-              <Button onClick={onSwitchIdentity}>Not {landing.name}? Sign in</Button>
+              <Button onClick={onSwitchIdentity}>Sign in with another account</Button>
             </p>
           )}
 

@@ -104,6 +104,12 @@ export function liveAccountSql(person: string): string {
   return `${person}.active = 1 AND ${person}.pii_redacted_at IS NULL AND ${person}.merged_into_user_id IS NULL`;
 }
 
+/** Indexed account candidates for a mailbox; ownership alone never establishes eligibility. */
+export function emailAccountIdsSql(normalizedEmail: string): string {
+  return `SELECT id FROM users WHERE normalized_email=${normalizedEmail}
+    UNION SELECT user_id FROM user_emails WHERE normalized_email=${normalizedEmail}`;
+}
+
 /**
  * Holds while `normalizedEmail` is still on account `userId`, as its primary
  * address or an added one, and still signs in. Swapping which one is primary

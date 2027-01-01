@@ -5,6 +5,7 @@ import {
   type EventGuestPolicy,
   type EventSeries,
 } from "../../../../assets/shared/schemas/event-series";
+import { meetingReminderPolicyFromSettings } from "../../../../assets/shared/schemas/meeting-reminders";
 import { parseJsonSafe } from "../../utils/json";
 import { outboundMeetingLocation } from "../../../../assets/shared/meeting-calendar-policy";
 import { meetingEntryPolicyFromSettings } from "../../../../assets/shared/schemas/meeting-entry-policy";
@@ -71,6 +72,7 @@ export function toEventSeries(row: EventSeriesRow): EventSeries {
     memberEligibility: rawEligibility === "group" ? "owner_group" : rawEligibility,
     guestPolicy: eventGuestPolicyFromSettings(row.settings_json),
     meetingEntryPolicy: meetingEntryPolicyFromSettings(settings),
+    reminderPolicy: meetingReminderPolicyFromSettings(settings),
     startsAt: row.starts_at,
     recurrenceRule: row.recurrence_rule,
     timezone: row.timezone,

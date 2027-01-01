@@ -1,0 +1,24 @@
+@layer components {
+  /* One measure for the whole form, so two fields sit on a line and a sentence stays readable. */
+  .pk-meeting-fields {
+    max-inline-size: 44rem;
+  }
+
+  .pk-meeting-fields__row {
+    grid-column: 1 / -1;
+  }
+
+  /* The fold's own padding is the space above its first field. */
+  .pk-meeting-fields .pk-fold .pk-form-section__fields {
+    padding-block-start: 0;
+  }
+
+  .pk-meeting-fields__schedule {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: var(--pk-3);
+    border-radius: var(--pk-radius);
+    background: var(--pk-accent-soft);
+    font-size: var(--pk-text-sm);
+  }
+}

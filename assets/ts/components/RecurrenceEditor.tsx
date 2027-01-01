@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import type { FieldPresentation } from "../hooks/useContractForm";
 import { Field } from "../ui/Field";
 import { Select, TextInput } from "../ui/TextControl";
 // `pk-mono` is written here as a class name rather than reached through a
@@ -31,6 +32,8 @@ export const RECURRENCE_MODE_LABELS: Record<RecurrenceMode, string> = {
 };
 
 export const ADVANCED_RECURRENCE_MODE = "__advanced__";
+/** The "Repeats" choice that opens the structured controls and the raw rule. */
+export const CUSTOM_RECURRENCE_CHOICE = "__custom__";
 
 /** The one-occurrence rule an ad-hoc series stores; satisfies the NOT NULL column and RFC 5545 alike. */
 export const SINGLE_OCCURRENCE_RULE = "FREQ=DAILY;COUNT=1";
@@ -149,13 +152,14 @@ export function matchRecurrenceShape(rule: string): RecurrenceShape | null {
   return null;
 }
 
+function every(interval: number, unit: string): string {
+  if (interval === 1) return `every ${unit}`;
+  if (interval === 2) return `every other ${unit}`;
+  return `every ${interval} ${unit}s`;
+}
+
 /** Human summary of a shape, e.g. "Repeats every 3 weeks" — words for 1 and 2, numerals beyond. */
 export function describeRecurrenceShape(shape: RecurrenceShape): string {
-  const every = (interval: number, unit: string): string => {
-    if (interval === 1) return `every ${unit}`;
-    if (interval === 2) return `every other ${unit}`;
-    return `every ${interval} ${unit}s`;
-  };
   switch (shape.mode) {
     case "none":
       return "One meeting only — does not repeat.";
@@ -179,37 +183,147 @@ export function ordinalWeekdayFromDate(date: Date): MonthlyOrdinalWeekday {
   return { ordinal, weekday };
 }
 
-function coerceDate(value: string | Date | undefined): Date {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? new Date() : value;
-  if (value) {
-    const parsed = new Date(value);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
-  }
-  return new Date();
+/** A wall-clock value such as `2027-01-04T15:00`, read as its own calendar day; null while incomplete. */
+function calendarDay(value: string | Date | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** A repeating shape in words that name the day it lands on: "Every week on Monday". */
+export function recurrenceLabel(shape: RecurrenceShape, start: string | Date): string {
+  const day = calendarDay(start) ?? new Date();
+  const phrase = (() => {
+    switch (shape.mode) {
+      case "none":
+        return "does not repeat";
+      case "weekly":
+        return `${every(shape.interval, "week")} on ${WEEKDAY_LABELS[JS_WEEKDAY_TO_RRULE[day.getDay()]]}`;
+      case "monthly_by_day":
+        return `${every(shape.interval, "month")} on day ${day.getDate()}`;
+      case "monthly_by_ordinal_weekday": {
+        const { ordinal, weekday } = shape.ordinalWeekday;
+        return `${every(shape.interval, "month")} on the ${ORDINAL_LABELS[ordinal].toLowerCase()} ${WEEKDAY_LABELS[weekday]}`;
+      }
+    }
+  })();
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+}
+
+/** The schedules offered as one choice for a meeting that starts on `day`. */
+function commonShapes(day: Date): RecurrenceShape[] {
+  return [
+    { mode: "none" },
+    { mode: "weekly", interval: 1 },
+    { mode: "weekly", interval: 2 },
+    { mode: "monthly_by_day", interval: 1 },
+    { mode: "monthly_by_ordinal_weekday", interval: 1, ordinalWeekday: ordinalWeekdayFromDate(day) },
+  ];
+}
+
+/** The rule in the editor's own spelling, so `FREQ=WEEKLY` and `FREQ=WEEKLY;INTERVAL=1` are one choice. */
+function canonicalRule(rule: string): string {
+  const shape = matchRecurrenceShape(rule);
+  return shape ? buildRecurrenceRule(shape) : rule;
 }
 
 /**
- * Composable recurrence editor. A shape select (does not repeat, weekly,
- * monthly by date, monthly by weekday) pairs with a free "every N" interval,
- * so ad-hoc meetings, every-3-weeks, and every-other-month schedules are all
- * structured choices; a "Custom rule" option reveals the raw RFC 5545 string
- * for anything else. Round-trips: loading an existing rule that matches a
- * shape shows that shape, otherwise it opens directly in custom mode. The
- * value handed to `onChange` is always the plain RRULE string — the contract
- * never changes shape.
+ * Recurrence as one choice. "Repeats" offers the common schedules in words
+ * taken from the first meeting's date; "Custom" opens the shape, interval and
+ * raw RFC 5545 rule for everything else. A rule that is not a common schedule
+ * opens as Custom. The value handed to `onChange` is always the plain RRULE
+ * string — the contract never changes shape.
  */
 export function RecurrenceEditor({
   value,
   onChange,
   disabled = false,
-  required = true,
   referenceDate,
+  describedBy,
+  field,
 }: {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
-  required?: boolean;
+  /** The first meeting's wall clock, which names the weekday and the day of the month. */
   referenceDate?: string | Date;
+  /** The id of a sentence describing the whole schedule, announced with the choice. */
+  describedBy?: string;
+  field?: FieldPresentation;
+}) {
+  const [customOpen, setCustomOpen] = useState(false);
+  const startDay = useRef(calendarDay(referenceDate) ?? new Date());
+  const previousStart = startDay.current;
+  const start = calendarDay(referenceDate) ?? previousStart;
+  const rules = commonShapes(start).map((shape) => ({ shape, rule: buildRecurrenceRule(shape) }));
+  const current = canonicalRule(value);
+  const custom = customOpen || !rules.some(({ rule }) => rule === current);
+
+  // "The first Monday" follows the date it was read from: moving the first
+  // meeting to a second Tuesday moves the choice with it. A custom rule was
+  // spelled out by the reader and stays as written. It compares on every render,
+  // and does nothing unless the date moved.
+  useLayoutEffect(() => {
+    const before = buildRecurrenceRule(commonShapes(startDay.current).at(-1)!);
+    const after = buildRecurrenceRule(commonShapes(start).at(-1)!);
+    startDay.current = start;
+    if (!customOpen && before !== after && current === before) onChange(after);
+  });
+
+  return (
+    <div class="pk-stack pk-stack--snug">
+      <Field label="Repeats" {...(custom ? {} : field)}>
+        {(control) => (
+          <Select
+            {...control}
+            value={custom ? CUSTOM_RECURRENCE_CHOICE : current}
+            disabled={disabled}
+            aria-describedby={[control["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setCustomOpen(next === CUSTOM_RECURRENCE_CHOICE);
+              if (next !== CUSTOM_RECURRENCE_CHOICE) onChange(next);
+            }}
+          >
+            {rules.map(({ shape, rule }) => (
+              <option key={shape.mode + rule} value={rule}>
+                {recurrenceLabel(shape, start)}
+              </option>
+            ))}
+            <option value={CUSTOM_RECURRENCE_CHOICE}>Custom</option>
+          </Select>
+        )}
+      </Field>
+      {custom && (
+        <CustomRecurrence
+          value={value}
+          onChange={(rule) => {
+            // Editing keeps these controls open even when the result happens
+            // to be one of the common schedules.
+            setCustomOpen(true);
+            onChange(rule);
+          }}
+          disabled={disabled}
+          start={start}
+          field={field}
+        />
+      )}
+    </div>
+  );
+}
+
+function CustomRecurrence({
+  value,
+  onChange: report,
+  disabled,
+  start,
+  field,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  start: Date;
+  field?: FieldPresentation;
 }) {
   const initialShape = matchRecurrenceShape(value);
   const [mode, setMode] = useState<RecurrenceMode | typeof ADVANCED_RECURRENCE_MODE>(
@@ -217,21 +331,30 @@ export function RecurrenceEditor({
   );
   const [interval, setInterval] = useState(initialShape && initialShape.mode !== "none" ? initialShape.interval : 1);
   const [ordinalWeekday, setOrdinalWeekday] = useState<MonthlyOrdinalWeekday>(
-    initialShape?.mode === "monthly_by_ordinal_weekday"
-      ? initialShape.ordinalWeekday
-      : ordinalWeekdayFromDate(coerceDate(referenceDate)),
+    initialShape?.mode === "monthly_by_ordinal_weekday" ? initialShape.ordinalWeekday : ordinalWeekdayFromDate(start),
   );
   const [advancedValue, setAdvancedValue] = useState(value);
 
-  useEffect(() => {
-    const matched = matchRecurrenceShape(value);
-    setMode(matched?.mode ?? ADVANCED_RECURRENCE_MODE);
+  // A rule this control wrote needs no re-reading: doing so while the raw rule
+  // is typed would switch the pattern as soon as a prefix matched one.
+  const written = useRef(value);
+  /** Every control starts from the rule last written, whichever control wrote it. */
+  function keepInStep(rule: string): RecurrenceShape | null {
+    written.current = rule;
+    setAdvancedValue(rule);
+    const matched = matchRecurrenceShape(rule);
     if (matched && matched.mode !== "none") setInterval(matched.interval);
     if (matched?.mode === "monthly_by_ordinal_weekday") setOrdinalWeekday(matched.ordinalWeekday);
-    setAdvancedValue(value);
-    // Only re-derive local editor state when the caller's value changes out
-    // from under us (e.g. a different series loaded); onChange calls below
-    // feed the same normalized string back in, so this does not loop.
+    return matched;
+  }
+  function onChange(rule: string): void {
+    keepInStep(rule);
+    report(rule);
+  }
+
+  useEffect(() => {
+    if (value === written.current) return;
+    setMode(keepInStep(value)?.mode ?? ADVANCED_RECURRENCE_MODE);
   }, [value]);
 
   function shapeFor(
@@ -248,17 +371,14 @@ export function RecurrenceEditor({
 
   function selectMode(next: RecurrenceMode | typeof ADVANCED_RECURRENCE_MODE): void {
     setMode(next);
-    if (next === ADVANCED_RECURRENCE_MODE) {
-      onChange(advancedValue || value);
-      return;
-    }
+    // The raw rule opens on the schedule as it stands.
+    if (next === ADVANCED_RECURRENCE_MODE) return;
     onChange(buildRecurrenceRule(shapeFor(next, interval, ordinalWeekday)));
   }
 
   function updateInterval(raw: string): void {
     const next = Number(raw);
     if (!isValidInterval(next) || mode === ADVANCED_RECURRENCE_MODE || mode === "none") return;
-    setInterval(next);
     onChange(buildRecurrenceRule(shapeFor(mode, next, ordinalWeekday)));
   }
 
@@ -269,14 +389,7 @@ export function RecurrenceEditor({
     onChange(buildRecurrenceRule({ mode, interval, ordinalWeekday: next }));
   }
 
-  function updateAdvanced(next: string): void {
-    setAdvancedValue(next);
-    onChange(next);
-  }
-
-  const summaryId = `${useId()}-summary`;
   const intervalUnit = mode === "weekly" ? "weeks" : "months";
-  const currentShape = mode === ADVANCED_RECURRENCE_MODE ? null : shapeFor(mode, interval, ordinalWeekday);
 
   /*
    * Each control is a design-system `Field`, which owns its label and its id.
@@ -286,27 +399,23 @@ export function RecurrenceEditor({
    * choice and its unit.
    */
   return (
-    <div class="pk pk-stack pk-stack--snug">
-      <Field label="Repeats">
+    <>
+      <Field label="Pattern">
         {(control) => (
           <Select
             {...control}
             value={mode}
             disabled={disabled}
-            // The plain-English summary below is what the chosen shape actually
-            // means, so it is announced with the control that sets it rather
-            // than left as loose prose underneath.
-            aria-describedby={currentShape ? summaryId : undefined}
             onChange={(event) =>
               selectMode((event.target as HTMLSelectElement).value as RecurrenceMode | typeof ADVANCED_RECURRENCE_MODE)
             }
           >
-            {RECURRENCE_MODES.map((candidate) => (
+            {RECURRENCE_MODES.filter((candidate) => candidate !== "none" || mode === "none").map((candidate) => (
               <option key={candidate} value={candidate}>
                 {RECURRENCE_MODE_LABELS[candidate]}
               </option>
             ))}
-            <option value={ADVANCED_RECURRENCE_MODE}>Custom rule</option>
+            <option value={ADVANCED_RECURRENCE_MODE}>Advanced rule</option>
           </Select>
         )}
       </Field>
@@ -371,33 +480,25 @@ export function RecurrenceEditor({
         </div>
       )}
 
-      {/* A sentence about the shape the whole editor describes, not one
-          control's help text: it sits outside every field, below the choices
-          that together produce it, so it is muted small print. The mode select
-          still names it through `aria-describedby`. */}
-      {currentShape && (
-        <p class="pk-muted pk-small" id={summaryId}>
-          {describeRecurrenceShape(currentShape)}
-        </p>
-      )}
-
       {mode === ADVANCED_RECURRENCE_MODE && (
         <Field
-          label="Custom rule"
-          required={required}
-          help="RFC 5545 recurrence rule, for schedules the structured choices cannot express."
+          {...field}
+          label="Advanced rule"
+          required
+          help="For schedules the other patterns cannot express, written as a calendar rule (RFC 5545), such as FREQ=YEARLY."
         >
           {(control) => (
             <TextInput
               {...control}
               class="pk-mono"
+              name="recurrenceRule"
               value={advancedValue}
               disabled={disabled}
-              onInput={(event) => updateAdvanced((event.target as HTMLInputElement).value)}
+              onInput={(event) => onChange((event.target as HTMLInputElement).value)}
             />
           )}
         </Field>
       )}
-    </div>
+    </>
   );
 }

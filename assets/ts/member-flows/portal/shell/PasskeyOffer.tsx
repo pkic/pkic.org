@@ -1,13 +1,4 @@
-/**
- * The offer to create a passkey, right after a sign-in that used an emailed
- * link: the moment the person has just proven the account is theirs on this
- * device.
- *
- * It asks after every such sign-in until a passkey is made or the person says
- * not to ask on this device. That choice is the device's, kept in its own
- * storage: a shared or borrowed computer is exactly where someone declines
- * for good, and their own laptop should still be asked.
- */
+/** A dismissible, device-local offer after signing in without a passkey. Enrollment keeps its canonical proof checks. */
 import { useState } from "preact/hooks";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
@@ -31,13 +22,13 @@ function declineOnThisDevice(): void {
   try {
     window.localStorage.setItem(DECLINED_ON_DEVICE, "1");
   } catch {
-    // Without storage the offer simply returns at the next emailed sign-in.
+    // Without storage the offer simply returns at the next sign-in without a passkey.
   }
 }
 
-/** Whether to offer a passkey now: after an emailed sign-in, on a device that can hold one and was not excused. */
-export function passkeyOfferDue(signedInWithLink: boolean): boolean {
-  return signedInWithLink && browserSupportsWebAuthn() && !declinedOnThisDevice();
+/** Whether to offer a passkey now: after a sign-in without a passkey, on a device that can hold one and was not excused. */
+export function passkeyOfferDue(passkeyOfferRequested: boolean): boolean {
+  return passkeyOfferRequested && browserSupportsWebAuthn() && !declinedOnThisDevice();
 }
 
 export function PasskeyOffer({ onDone }: { onDone: () => void }) {
@@ -56,7 +47,7 @@ export function PasskeyOffer({ onDone }: { onDone: () => void }) {
     <LoginFrame
       label="You're signed in"
       title="You're signed in"
-      lede="Next time, skip the email: create a passkey and sign in with your fingerprint, face or device PIN. Only create one on a device that is yours."
+      lede="Create a passkey to sign in with your fingerprint, face or device PIN. Only create one on a device that is yours."
       busy={enrolling}
     >
       <fieldset class="pk-login__controls pk-stack" disabled={enrolling}>

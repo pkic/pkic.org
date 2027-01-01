@@ -1,3 +1,4 @@
+import { accountAddressSignsInSql, emailAccountIdsSql, liveAccountSql } from "../../auth/email-sign-in-policy";
 import type { z } from "zod";
 import {
   eventOccurrenceGuestInviteSchema,
@@ -143,9 +144,14 @@ export async function inviteOccurrenceGuest(
         AND ((? IS NULL AND occurrence_id IS NULL) OR occurrence_id = ?)`,
     [seriesId, email, scopedOccurrenceId, scopedOccurrenceId],
   );
-  const user = await first<{ id: string }>(db, "SELECT id FROM users WHERE normalized_email = ? AND active = 1", [
-    email,
-  ]);
+  // Guest association grants account access downstream; an unverified reservation is insufficient.
+  const account = await first<{ id: string }>(
+    db,
+    `SELECT person.id FROM users person CROSS JOIN (SELECT ? AS email) mailbox
+      WHERE person.id IN (${emailAccountIdsSql("mailbox.email")}) AND ${liveAccountSql("person")}
+        AND ${accountAddressSignsInSql("person.id", "mailbox.email")} LIMIT 1`,
+    [email],
+  );
   const id = existing?.id ?? uuid();
   const invitationSecret = newCapabilityLinkSecret();
   const invitationVersion = (existing?.invitation_version ?? 0) + 1;
@@ -167,6 +173,15 @@ export async function inviteOccurrenceGuest(
   });
   try {
     await commitEventResourceManagementBatch(db, actor, context, "manage", [
+      ...(account
+        ? [
+            prepareAuthorizationGuard(db, {
+              sql: `SELECT person.id FROM (SELECT ? AS email) mailbox JOIN users person ON person.id=?
+                WHERE ${liveAccountSql("person")} AND ${accountAddressSignsInSql("person.id", "mailbox.email")}`,
+              bindings: [email, account.id],
+            }),
+          ]
+        : []),
       prepareAuthorizationGuard(
         db,
         input.seriesWide
@@ -182,7 +197,7 @@ export async function inviteOccurrenceGuest(
                WHERE id = ? AND updated_at = ?`,
             )
             .bind(
-              user?.id ?? null,
+              account?.id ?? null,
               input.name,
               input.affiliation ?? null,
               invitationSecret,
@@ -203,7 +218,7 @@ export async function inviteOccurrenceGuest(
               id,
               seriesId,
               scopedOccurrenceId,
-              user?.id ?? null,
+              account?.id ?? null,
               email,
               input.name,
               input.affiliation ?? null,

@@ -16,7 +16,9 @@ import {
   ownEmailVerificationRequestedResponseSchema,
   ownEmailAddressesListResponseSchema,
 } from "../../assets/shared/schemas/own-email-addresses";
+import { userEmailAddResponseSchema } from "../../assets/shared/schemas/user-emails";
 import { userAuthSessionResponseSchema } from "../../assets/shared/schemas/user-auth";
+import { answerAccountOrganizationStep } from "./helpers/account-organization";
 import { e2eAdminEmail } from "../helpers/e2e-admin";
 import { declinePasskeyOffer, openEmailSignIn, openMyProfile, signInToPortal } from "./helpers/portal-auth";
 import { capturedEmailCount, extractEmailUrl, waitForCapturedEmail } from "./helpers/sendgrid";
@@ -48,13 +50,14 @@ async function openSignInLink(page: import("@playwright/test").Page, link: strin
       new URL(response.url()).pathname === "/api/v1/auth/verify-link" && response.request().method() === "POST",
   );
   await page.goto(link);
-  return redeemed;
+  const response = await redeemed;
+  return response.ok() ? answerAccountOrganizationStep(page, response) : response;
 }
 
-test("sign-in capabilities require address permission, revoke with it, and cannot be replayed", async ({
+test("verified addresses sign in to one account, revoke when removed, and capabilities cannot be replayed", async ({
   page,
   context,
-}) => {
+}, info) => {
   const email = e2eAdminEmail("portal-identity-security");
   await page.setExtraHTTPHeaders({ "cf-connecting-ip": `2001:db8::9a${uniqueSuffix().slice(-4)}` });
 
@@ -81,7 +84,7 @@ test("sign-in capabilities require address permission, revoke with it, and canno
   expect(replaySession, "a replayed capability must not create a session").toBe(401);
   await replayPage.context().close();
 
-  // Proving another mailbox does not grant it account sign-in.
+  // A verified added mailbox signs in to the same account.
   await openMyProfile(page);
   const owner = userAuthSessionResponseSchema.parse(await (await page.request.get("/api/v1/auth/session")).json());
   const aliasEmail = `address-permission-${uniqueSuffix()}@example.test`;
@@ -112,6 +115,13 @@ test("sign-in capabilities require address permission, revoke with it, and canno
   const added = addresses.emails.find((address) => address.email === aliasEmail)!;
   expect(added).toMatchObject({ verifiedAt: expect.any(String), signIn: "signs_in" });
 
+  // Staff can reserve an unverified additional address; its recovery guidance must not promise sign-in.
+  const waiting = await page.request.post(`/api/v1/users/${owner.identity.id}/emails`, {
+    data: { email: `waiting-${uniqueSuffix()}@example.test` },
+  });
+  expect(waiting.status(), await waiting.text()).toBe(201);
+  const waitingAddress = userEmailAddResponseSchema.parse(await waiting.json()).email;
+
   // A verified address signs in to the same account, and its session ends when the address is removed.
   const path = `/api/v1/users/current/emails/${added.id}`;
   const aliasContext = await context.browser()!.newContext({ baseURL: new URL(page.url()).origin });
@@ -122,12 +132,29 @@ test("sign-in capabilities require address permission, revoke with it, and canno
       await (await aliasPage.request.get("/api/v1/auth/session")).json(),
     );
     expect(aliasSession.identity.id).toBe(owner.identity.id);
+    await openMyProfile(aliasPage);
+    const addressesPanel = aliasPage.getByRole("region", { name: "Email addresses", exact: true });
+    await expect(addressesPanel.getByText(aliasEmail, { exact: true })).toBeVisible();
+    await expect(addressesPanel.getByText("Can sign in", { exact: false }).first()).toBeVisible();
+    await expect(
+      addressesPanel
+        .getByRole("listitem")
+        .filter({ hasText: waitingAddress.email })
+        .getByText("Not verified. Choose Resend verification in its menu.", { exact: true }),
+    ).toBeVisible();
+    await aliasPage.setViewportSize({ width: 1440, height: 1000 });
+    await aliasPage.screenshot({ path: info.outputPath("email-addresses-desktop.png"), fullPage: true });
+    await aliasPage.setViewportSize({ width: 375, height: 812 });
+    await aliasPage.screenshot({ path: info.outputPath("email-addresses-phone.png"), fullPage: true });
+
     const removed = await page.request.delete(path);
     expect(removed.status(), await removed.text()).toBe(200);
     expect((await aliasPage.request.get("/api/v1/auth/session")).status()).toBe(401);
     expect((await page.request.get("/api/v1/auth/session")).status()).toBe(200);
   } finally {
     await aliasContext.close();
+    const removedWaiting = await page.request.delete(`/api/v1/users/current/emails/${waitingAddress.id}`);
+    expect(removedWaiting.status(), await removedWaiting.text()).toBe(200);
   }
 });
 

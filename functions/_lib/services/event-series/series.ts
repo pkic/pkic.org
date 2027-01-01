@@ -1,6 +1,6 @@
 import { prepareMeetingAgendaSchedule, rethrowMeetingAgendaScheduleFailure } from "./agenda-intervals";
 import { prepareCalendarSchedule, prepareCalendarRevision } from "./calendar-schedule";
-import { prepareSeriesEvent } from "./prepare-series-event";
+import { prepareSeriesEvent, normalizeMeetingEventSlug } from "./prepare-series-event";
 import type { z } from "zod";
 import {
   EVENT_SERIES_SORT_COLUMNS,
@@ -44,6 +44,7 @@ import {
 import { prepareSeriesCancellationNotifications, type OccurrenceNotificationOptions } from "./occurrence-notifications";
 import { EVENT_SERIES_FROM, EVENT_SERIES_SELECT, type EventSeriesRow, toEventSeries } from "./record";
 import { sealProviderJoinUrl } from "./provider-url";
+import { DEFAULT_MEETING_REMINDER_POLICY } from "../../../../assets/shared/schemas/meeting-reminders";
 import { DEFAULT_MEETING_ENTRY_POLICY } from "../../../../assets/shared/schemas/meeting-entry-policy";
 
 type ParsedEventSeriesCreateInput = z.infer<typeof eventSeriesCreateSchema>;
@@ -259,14 +260,6 @@ export async function getManagedGroupEventSeries(
   return { series, context, settingsJson: row.settings_json };
 }
 
-function normalizedSlug(value: string): string {
-  const slug = value.trim().toLowerCase();
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-    throw new AppError(422, "EVENT_SLUG_INVALID", "Event slug must contain lowercase letters, numbers, and hyphens");
-  }
-  return slug;
-}
-
 export async function createGroupEventSeries(
   db: DatabaseLike,
   actor: AuthAdmin,
@@ -282,8 +275,9 @@ export async function createGroupEventSeries(
   const id = uuid();
   const eventId = input.existingEventId ?? uuid();
   const now = nowIso();
-  const slug = normalizedSlug(input.eventSlug);
+  const slug = normalizeMeetingEventSlug(input.eventSlug);
   const settings = JSON.stringify({
+    meetingReminderPolicy: input.reminderPolicy ?? DEFAULT_MEETING_REMINDER_POLICY,
     memberEligibility: input.policy.memberEligibility,
     guestPolicy: input.policy.guestPolicy,
     meetingEntryPolicy: input.policy.meetingEntryPolicy ?? DEFAULT_MEETING_ENTRY_POLICY,
@@ -392,16 +386,17 @@ export async function updateGroupEventSeries(
   }
   const now = nowIso();
   const currentPolicy = parseJsonSafe<Record<string, unknown>>(settingsJson, {});
-  const settings = JSON.stringify(
-    input.policy
+  const settings = JSON.stringify({
+    ...(input.policy
       ? {
           ...currentPolicy,
           memberEligibility: input.policy.memberEligibility,
           guestPolicy: input.policy.guestPolicy,
           meetingEntryPolicy: input.policy.meetingEntryPolicy ?? existing.meetingEntryPolicy,
         }
-      : currentPolicy,
-  );
+      : currentPolicy),
+    meetingReminderPolicy: input.reminderPolicy ?? existing.reminderPolicy,
+  });
   const auditChanges: Record<string, unknown> = { ...input };
   if (input.location !== undefined) auditChanges.location = { from: existing.location, to: input.location };
   delete auditChanges.expectedUpdatedAt;

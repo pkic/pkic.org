@@ -6,6 +6,19 @@ import { sqlValue, type SqlId } from "../db/sql-value";
 import { batchRows } from "../db/pagination";
 import type { D1StatementResult } from "../types";
 
+/** Exact mailbox bindings only; shared domains do not imply a choice of representation. */
+export function signInActingIdentityIdSql(userId: string, normalizedEmail: string): string {
+  return `(SELECT MIN(matched.id) FROM (
+    SELECT identity.id FROM identities identity JOIN users person ON person.id=identity.user_id
+      LEFT JOIN user_emails address ON address.user_id=person.id AND address.normalized_email=${normalizedEmail}
+      WHERE identity.user_id=${userId} AND identity.organization_id IS NOT NULL AND identity.started_at IS NOT NULL
+        AND identity.ended_at IS NULL AND identity.blocked_at IS NULL
+        AND (identity.id=address.identity_id OR identity.email_id=address.id OR
+          (identity.email_id IS NULL AND person.normalized_email=${normalizedEmail}))
+      ORDER BY identity.id LIMIT 2
+    ) matched HAVING COUNT(*)=1)`;
+}
+
 /** A person holds one active identity per organization plus at most one individual identity. */
 export const MAX_ACTING_IDENTITIES = 100;
 export const SESSION_ACTING_IDENTITY_ORDER_SQL =

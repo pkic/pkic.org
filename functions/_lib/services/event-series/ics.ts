@@ -8,6 +8,7 @@ import {
 } from "../resource-grants";
 
 import { MEETING_CALENDAR_OCCURRENCE_LIMIT } from "../../../../assets/shared/meeting-calendar-policy";
+import { invitedSubjectSql, invitedToSeriesSql } from "./invitation-access";
 import { CALENDAR_OCCURRENCE_WINDOW_SQL } from "./calendar-schedule";
 import { nowIso } from "../../utils/time";
 import { buildSeriesCalendarPayload, type SeriesCalendar, type SeriesCalendarOccurrence } from "./series-calendar";
@@ -45,8 +46,15 @@ export async function generateGroupSeriesIcs(
       db,
       `SELECT 1 AS allowed FROM current_event_occurrence_subject_eligibility eligibility
        JOIN event_occurrences occurrence ON occurrence.id = eligibility.occurrence_id
-       WHERE eligibility.user_id = ? AND occurrence.series_id = ? LIMIT 1`,
-      [personal.userId, seriesId],
+       JOIN event_series series ON series.id = occurrence.series_id
+       JOIN events event ON event.id = series.event_id
+       WHERE eligibility.user_id = ? AND occurrence.series_id = ?
+         AND ${
+           occurrenceId
+             ? `occurrence.id = ? AND ${invitedSubjectSql("occurrence.id", "eligibility.user_id")}`
+             : invitedToSeriesSql("eligibility.user_id")
+         } LIMIT 1`,
+      [personal.userId, seriesId, ...(occurrenceId ? [occurrenceId] : [])],
     );
     if (!eligible) throw new AppError(403, "MEETING_ACCESS_REVOKED", "You are not eligible for this meeting series");
   }

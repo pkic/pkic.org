@@ -3,6 +3,7 @@
  * independently optional staff/member/sponsor capacities; member profile state is
  * loaded only when the backend returns member capacity.
  */
+import { personalMeetingSignInReturnPath } from "../../../shared/meeting-entry-navigation";
 import { signal, computed } from "@preact/signals";
 import { setErrorPayloadInterceptor, setUnauthorizedHandler } from "../../shared/api-client";
 import type { ApiErrorPayload } from "../../../shared/schemas/api-common";
@@ -29,14 +30,14 @@ export function accountDisplayName(person: MyProfile | null): string {
 }
 
 /**
- * Whether this session was established by an emailed link.
+ * Whether this tab should offer a passkey after signing in without one.
  *
  * The session itself does not record how it began, and it does not need to:
- * only the tab that performed the ceremony has to know, and only for as long
+ * only the tab that completed sign-in has to know, and only for as long
  * as it takes to offer that reader a passkey. Reloading the portal clears it,
  * which is right — the offer belongs to the sign-in, not to the account.
  */
-export const signedInWithLink = signal(false);
+export const passkeyOfferRequested = signal(false);
 export const logoutNotice = signal<string | null>(null);
 
 export function setAuthChecking(): void {
@@ -71,7 +72,7 @@ export function finishAuthCheck(): void {
 }
 
 export function clearAuth(): void {
-  signedInWithLink.value = false;
+  passkeyOfferRequested.value = false;
   authStatus.value = "anonymous";
   portalSession.value = null;
   profile.value = null;
@@ -115,7 +116,8 @@ export function clearSignOutReturnPath(): void {
 function recordReturnPath(): void {
   const hash = typeof window !== "undefined" ? window.location.hash : "";
   if (hash && hash !== "#/" && hash !== "#") {
-    writeSessionStorage(RETURN_PATH_KEY, hash);
+    const meeting = personalMeetingSignInReturnPath(hash);
+    writeSessionStorage(RETURN_PATH_KEY, meeting ? `#${meeting}` : hash);
   }
 }
 

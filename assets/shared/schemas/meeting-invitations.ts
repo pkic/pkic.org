@@ -14,6 +14,7 @@ import {
   eventSeriesParamsSchema,
   eventSeriesSchema,
 } from "./event-series";
+import { userCatalogListQuerySchema, userCatalogListResponseSchema } from "./user-catalog";
 import { databaseIdSchema } from "./identifiers";
 import { listQuerySchema, paginatedResponseSchema } from "./pagination";
 import { requiresSession } from "./route-contract";
@@ -25,6 +26,9 @@ import { jsonErrorResponse, utcInstantSchema } from "./api-common";
  */
 export const eventOccurrenceInvitationSchema = z.object({
   userId: databaseIdSchema.nullable(),
+  /** Whether the invitation covers every date rather than this one. */
+  seriesWide: z.boolean(),
+  canWithdraw: z.boolean(),
   name: z.string(),
   email: z.string(),
   /** When the most recent invitation or update was queued for them. */
@@ -33,6 +37,7 @@ export const eventOccurrenceInvitationSchema = z.object({
   respondedAt: z.string().nullable(),
 });
 export type EventOccurrenceInvitation = z.infer<typeof eventOccurrenceInvitationSchema>;
+
 export const EVENT_OCCURRENCE_INVITATION_SORT_COLUMNS = ["name", "sent_at", "response"] as const;
 /** What a calendar can have answered, plus `none` for an invitation still unanswered. */
 export const eventOccurrenceInvitationResponseFilterSchema = z.enum([
@@ -91,4 +96,49 @@ export const eventSeriesCancelRouteSchema = {
     body: { required: true, content: { "application/json": { schema: eventSeriesCancelSchema } } },
   },
   responses: { "200": { description: "The meeting was cancelled." }, ...eventManagementErrorResponses },
+};
+
+export const meetingInvitationCandidatesRouteSchema = {
+  ...requiresSession(),
+  tags: ["Groups", "Meetings"],
+  summary: "Search eligible meeting invitees",
+  request: { params: eventOccurrenceParamsSchema, query: userCatalogListQuerySchema },
+  responses: {
+    "200": {
+      description: "Eligible people",
+      content: { "application/json": { schema: userCatalogListResponseSchema } },
+    },
+    ...eventManagementErrorResponses,
+  },
+};
+
+export const meetingInvitationsSendSchema = z
+  .object({
+    userIds: z
+      .array(databaseIdSchema)
+      .min(1)
+      .max(50)
+      .refine((ids) => new Set(ids).size === ids.length, "Choose each person once"),
+    seriesWide: z.boolean(),
+    action: z.enum(["invite", "withdraw"]).default("invite"),
+  })
+  .strict();
+export const meetingInvitationsRequestSchema = z.union([
+  meetingInvitationsSendSchema,
+  z.object({ audience: z.literal("group") }).strict(),
+]);
+export const eventOccurrenceInvitationsSendRouteSchema = {
+  ...requiresSession(),
+  tags: ["Groups", "Meetings"],
+  summary: "Invite or withdraw chosen people, or send to the whole group",
+  description:
+    "Queues personal links and calendar invitations for eligible chosen people, for one date or the series, or withdraws them. Whole-group sending requires an explicit audience and is refused for invitation-only meetings.",
+  request: {
+    params: eventOccurrenceParamsSchema,
+    body: { required: true, content: { "application/json": { schema: meetingInvitationsRequestSchema } } },
+  },
+  responses: {
+    "200": { description: "The invitations were queued or withdrawn." },
+    ...eventManagementErrorResponses,
+  },
 };

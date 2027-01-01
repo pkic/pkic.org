@@ -1,3 +1,4 @@
+import { batchRows } from "../db/pagination";
 import { normalizeEmail } from "../validation";
 import { chunkJsonRows } from "../db/json-bulk";
 import { nowIso } from "../utils/time";
@@ -17,7 +18,7 @@ import {
 } from "../invite-validity";
 import { isStateGuardFailure, prepareStateGuard } from "../db/authorization-guard";
 import { AppError } from "../errors";
-import { PROPOSAL_INACTIVE_STATUS_SQL_LIST } from "./proposal-status-policy";
+import { inviteeParticipatesSql } from "./invite-participation";
 
 export type BulkInviteOutcome = {
   email: string;
@@ -54,24 +55,12 @@ export type BulkInvitePayload = {
   maxPrimaryInvites?: number;
 };
 
-const ELIGIBILITY_QUERY = {
-  attendee: `SELECT DISTINCT u.normalized_email, 'invitee_already_registered' AS reason
-    FROM registrations r
-    JOIN users u ON u.id = r.user_id
-    WHERE u.normalized_email IN (SELECT value FROM json_each(?1))
-      AND r.event_id = ?2
-      AND r.status <> 'cancelled'`,
-  speaker: `SELECT DISTINCT u.normalized_email, 'invitee_already_proposed' AS reason
-    FROM proposal_speakers ps
-    JOIN session_proposals sp ON sp.id = ps.proposal_id
-    JOIN users u ON u.id = ps.user_id
-    WHERE u.normalized_email IN (SELECT value FROM json_each(?1))
-      AND sp.event_id = ?2
-      AND sp.status NOT IN (${PROPOSAL_INACTIVE_STATUS_SQL_LIST})
-      AND ps.status <> 'declined'`,
-} as const;
+function eligibilityQuery(inviteType: "attendee" | "speaker") {
+  return `SELECT value AS normalized_email, '${inviteType === "attendee" ? "invitee_already_registered" : "invitee_already_proposed"}' AS reason
+    FROM json_each(?1) requested WHERE ${inviteeParticipatesSql(inviteType, "?2", "requested.value")}`;
+}
 
-const BULK_INVITE_INSERT_SQL = `WITH proposed AS (
+const bulkInviteInsertSql = (inviteType: "attendee" | "speaker") => `WITH proposed AS (
     SELECT
       json_extract(value, '$.id') AS id,
       json_extract(value, '$.email') AS email,
@@ -94,7 +83,8 @@ const BULK_INVITE_INSERT_SQL = `WITH proposed AS (
          p.link_secret, 'sent', NULL, NULL, 0, 0, ?4, NULL, 1, 0,
          p.source_type, p.expires_at, NULL, NULL, ?4
   FROM proposed p
-  WHERE NOT EXISTS (
+  WHERE NOT ${inviteeParticipatesSql(inviteType, "?2", "p.email")}
+    AND NOT EXISTS (
     SELECT 1 FROM invites existing
     WHERE existing.event_id = ?2
       AND existing.invite_type = ?3
@@ -163,7 +153,7 @@ export async function bulkCreateInvites(
            AND ((scope_type = 'global' AND scope_ref IS NULL) OR (scope_type = 'event' AND scope_ref = ?2))`,
       )
       .bind(emailsJson, payload.event.id),
-    db.prepare(ELIGIBILITY_QUERY[inviteType]).bind(emailsJson, payload.event.id),
+    db.prepare(eligibilityQuery(inviteType)).bind(emailsJson, payload.event.id),
     db
       .prepare(
         `SELECT i.invitee_email
@@ -271,7 +261,7 @@ export async function bulkCreateInvites(
     prepareExpireEffectiveEventInvites(db, { eventId: payload.event.id, inviteType, now }),
     ...chunks.map((chunk) =>
       db
-        .prepare(BULK_INVITE_INSERT_SQL)
+        .prepare(bulkInviteInsertSql(inviteType))
         .bind(
           chunk.json,
           payload.event.id,
@@ -328,10 +318,12 @@ export async function bulkCreateInvites(
   const insertedEmails = new Set(prepared.filter((row) => insertedIds.has(row.id)).map((row) => row.email));
   const finalActive = new Set([...alreadyInvited, ...insertedEmails]);
   const unresolvedEmails = [...new Set(prepared.filter((row) => !insertedIds.has(row.id)).map((row) => row.email))];
+  const changedRefusals = new Map<string, string>();
   if (unresolvedEmails.length > 0) {
-    const active = await db
-      .prepare(
-        `SELECT i.invitee_email
+    const [active, changedEligibility] = await db.batch([
+      db
+        .prepare(
+          `SELECT i.invitee_email
          FROM invites i
          JOIN events e ON e.id = i.event_id
          WHERE i.event_id = ?1
@@ -339,17 +331,20 @@ export async function bulkCreateInvites(
            AND i.status = 'sent'
            AND i.invitee_email IN (SELECT value FROM json_each(?3))
            AND ${activeEffectiveInviteExpirySql(effectiveInviteExpirySql("i", "e"), "?4")}`,
-      )
-      .bind(payload.event.id, inviteType, JSON.stringify(unresolvedEmails), now)
-      .all<{ invitee_email: string }>();
-    for (const row of active.results) finalActive.add(row.invitee_email);
+        )
+        .bind(payload.event.id, inviteType, JSON.stringify(unresolvedEmails), now),
+      db.prepare(eligibilityQuery(inviteType)).bind(JSON.stringify(unresolvedEmails), payload.event.id),
+    ]);
+    for (const row of batchRows<{ invitee_email: string }>(active)) finalActive.add(row.invitee_email);
+    for (const row of batchRows<{ normalized_email: string; reason: string }>(changedEligibility))
+      changedRefusals.set(row.normalized_email, row.reason);
   }
   const createdEmails = new Set<string>();
   for (const outcome of outcomes) {
     if (outcome.status === "skipped") continue;
     if (!finalActive.has(outcome.email)) {
       outcome.status = "skipped";
-      outcome.reason = "invite_limit_exceeded";
+      outcome.reason = changedRefusals.get(outcome.email) ?? "invite_limit_exceeded";
     } else if (insertedEmails.has(outcome.email) && !createdEmails.has(outcome.email)) {
       outcome.status = "created";
       createdEmails.add(outcome.email);

@@ -10,6 +10,7 @@ export const IDENTITY_NOTIFICATION_EMAIL_TEMPLATE = {
 
 /** Action fields whose values must survive template rendering as usable email links. */
 export const EMAIL_TEMPLATE_ACTION_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  "meeting-starting-soon": ["joinUrl"],
   // The same lifecycle template also sends notices without an invitation action.
   [IDENTITY_NOTIFICATION_EMAIL_TEMPLATE.key]: ["invitationToken"],
 };

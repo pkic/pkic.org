@@ -7,7 +7,7 @@ import {
   requireMeetingGuestSessionToken,
   type MeetingGuestSession,
 } from "./meeting-guest-session";
-import { requireMemberFromRequest } from "./member";
+import { requireMemberFromRequest, requireOwnAccountFromRequest } from "./member";
 import { getBearerToken } from "./session-engine";
 import { getUserSessionToken, resolveUserSessionFromRequest } from "./user-session";
 import { meetingEntryBrowserSubject } from "./meeting-entry-browser";
@@ -37,6 +37,7 @@ async function memberSubject(
  * Resolve one attendee identity from the canonical transports. A live member
  * capacity takes precedence, while a separately verified occurrence-bound
  * guest session remains available to staff-only or unauthenticated invitees.
+ * Any other live account comes last: meeting eligibility decides, not membership.
  */
 export async function resolveMeetingJoinSubjectFromRequest(
   db: DatabaseLike,
@@ -108,6 +109,10 @@ export async function resolveMeetingJoinSubjectFromRequest(
     }
   }
 
+  if (userSessionError instanceof AppError && userSessionError.status === 403) {
+    const account = await requireOwnAccountFromRequest(db, request, env);
+    return { kind: "member", userId: account.userId, sessionId: account.sessionId };
+  }
   if (guestSessionError) throw guestSessionError;
   if (userSessionError) throw userSessionError;
   throw new AppError(401, "AUTH_REQUIRED", "A member or verified guest session is required");

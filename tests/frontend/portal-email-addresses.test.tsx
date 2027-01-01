@@ -67,7 +67,7 @@ const addresses = ownEmailAddressesListResponseSchema.parse({
       id: waitingId,
       email: "ana@waiting.example",
       primary: false,
-      signIn: "signs_in",
+      signIn: "not_verified",
       verifiedAt: null,
       verificationMethod: null,
       identityId: null,
@@ -134,6 +134,46 @@ afterEach(() => {
 });
 
 describe("email addresses on the user record", () => {
+  it("explains how to recover an unverified primary without pointing to its absent menu", async () => {
+    const list = ownEmailAddressesListResponseSchema.parse({
+      ...addresses,
+      emails: addresses.emails.map((address) =>
+        address.primary ? { ...address, signIn: "not_verified", verifiedAt: null, verificationMethod: null } : address,
+      ),
+    });
+    stub(() => json({ success: true }), list);
+    const host = mount(<EmailAddressesPanel userId={USER_ID} isSelf primaryEmail="ana@gmail.com" />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const primary = Array.from(host.querySelectorAll("li")).find((row) => row.textContent?.includes("ana@gmail.com"))!;
+    expect(primary.textContent).toContain("Make a verified address primary");
+    expect(primary.querySelector("button")).toBeNull();
+    expect(host.textContent).toContain("Can sign in");
+  });
+
+  it("does not promise sign-in for an unverified address whose representation may have ended", async () => {
+    stub(() => json({ success: true }));
+    const host = mount(<EmailAddressesPanel userId={USER_ID} isSelf primaryEmail="ana@gmail.com" />);
+    await settle();
+    const waiting = Array.from(host.querySelectorAll("li")).find((row) =>
+      row.textContent?.includes("ana@waiting.example"),
+    )!;
+    expect(waiting.textContent).toContain("Not verified. Choose Resend verification in its menu.");
+    expect(waiting.textContent).not.toContain("Verify this address to sign in");
+  });
+
+  it("identifies sign-in mailboxes and gives the verification action for a waiting address", async () => {
+    stub(() => json({ success: true }));
+    const container = mount(<EmailAddressesPanel userId={USER_ID} isSelf primaryEmail="ana@gmail.com" />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.textContent).toContain("Can sign in");
+    expect(container.textContent).toContain("Not verified. Choose Resend verification");
+    expect(container.textContent).toContain("Resend verification");
+  });
+
   it("makes a verified address primary, resends a waiting one's link, and removes after confirmation", async () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload, origin: window.location.origin });
@@ -144,7 +184,7 @@ describe("email addresses on the user record", () => {
     await settle();
     // Expected states are plain text: a verified address wears a quiet mark, a waiting one says so.
     expect(host.textContent).toContain("Primary");
-    expect(host.textContent).toContain("Not verified yet");
+    expect(host.textContent).toContain("Not verified. Choose Resend verification");
     expect(host.querySelectorAll('svg[role="img"][aria-label="Verified"]')).toHaveLength(2);
     expect(host.querySelector(".pk-badge")).toBeNull();
     // The primary address has no commands of its own.
@@ -403,9 +443,10 @@ describe("email address delivery warnings", () => {
     const host = mount(<EmailAddressesPanel userId={USER_ID} isSelf primaryEmail="ana@gmail.com" />);
     await settle();
     const rows = Array.from(host.querySelectorAll("li"));
-    const ended = rows.filter((row) => row.textContent?.includes("Stopped signing in when its representation ended"));
+    const ended = rows.filter((row) => row.textContent?.includes("Cannot sign in because its representation ended"));
     expect(ended).toHaveLength(1);
     expect(ended[0].textContent).toContain("ana@work.example");
+    expect(ended[0].textContent).toContain("or a passkey");
   });
 
   it("shows staff the primary address's failure from the user record", async () => {

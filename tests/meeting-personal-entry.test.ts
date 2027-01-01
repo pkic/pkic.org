@@ -2,6 +2,7 @@ import { grantAdministrator } from "./helpers/administrator";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import app from "./helpers/app";
+import { profileD1Flow } from "./helpers/d1-flow-profile";
 import { configureMeetingOccurrence } from "./helpers/meeting-occurrence";
 import { createGroupEventSeries, inviteOccurrenceGuest } from "../functions/_lib/services/event-series";
 import {
@@ -10,8 +11,8 @@ import {
 } from "../functions/_lib/services/event-series/personal-entry-links";
 import { newCapabilityLinkSecret } from "../functions/_lib/auth/capability-links";
 import { signJwt, verifyJwt } from "../functions/_lib/utils/jwt";
-import type { AuthAdmin } from "../functions/_lib/types";
-import { createMemberSession } from "./helpers/auth";
+import type { AuthAdmin, DatabaseLike } from "../functions/_lib/types";
+import { createAdminSession, createMemberSession } from "./helpers/auth";
 import { ensureGroupMembershipCapacity } from "./helpers/group-leadership";
 import { insertUser } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
@@ -22,14 +23,25 @@ const SECRET = "personal-entry-test-secret";
 const ENCRYPTION = "personal-entry-encryption-secret-000000000000";
 const BASE = "https://app.test";
 
-async function send(path: string, method = "GET", body?: unknown, headers?: HeadersInit): Promise<Response> {
+async function send(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  headers?: HeadersInit,
+  database: DatabaseLike = env.DB,
+): Promise<Response> {
   return app.fetch(
     new Request(`${BASE}${path}`, {
       method,
       headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined,
     }),
-    { ...env, INTERNAL_SIGNING_SECRET: SECRET, MEETING_PROVIDER_ENCRYPTION_KEY: ENCRYPTION } as typeof env,
+    {
+      ...env,
+      DB: database,
+      INTERNAL_SIGNING_SECRET: SECRET,
+      MEETING_PROVIDER_ENCRYPTION_KEY: ENCRYPTION,
+    } as typeof env,
     { passThroughOnException: () => {}, waitUntil: () => {} } as any,
   );
 }
@@ -142,6 +154,41 @@ describe("personal meeting entry", () => {
     expect(attendance?.attendance_verified_at).toBeNull();
     expect((await send("/api/v1/users/current/meetings", "GET", undefined, { cookie })).status).toBe(401);
     expect((await send(`${path}/links/session`, "POST", { token })).status).toBe(200);
+  });
+
+  it.each([false, true])("accepts an eligible invited user without membership (staff=%s)", async (staff) => {
+    const { userId, occurrence, token } = await fixture();
+    await env.DB.prepare(
+      "UPDATE members SET status = 'inactive' WHERE id IN (SELECT member_id FROM identity_member_capacities WHERE user_id = ?)",
+    )
+      .bind(userId)
+      .run();
+    if (staff) await grantAdministrator(env.DB, userId);
+    const auth = await createAdminSession(env.DB, userId, "invited-nonmember", SECRET);
+    const headers = { authorization: `Bearer ${auth}` };
+    const session = await send("/api/v1/auth/session", "GET", undefined, headers);
+    expect(session.status).toBe(200);
+    expect(await session.json()).not.toHaveProperty("member");
+    const path = `/api/v1/meetings/occurrences/${occurrence.id}`;
+    const measured = profileD1Flow(env.DB);
+    const established = await send(`${path}/links/session`, "POST", { token }, headers, measured.db);
+    console.info("Meeting link establishment D1 round trips:", measured.summary().roundTrips);
+    expect(await established.json()).toMatchObject({ status: "ready" });
+    const cookie = established.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const landing = await send(`${path}/join`, "GET", undefined, {
+      ...headers,
+      cookie,
+      [PERSONAL_MEETING_LINK_HEADER]: token,
+    });
+    expect(landing.status, await landing.clone().text()).toBe(200);
+    const body = (await landing.json()) as { landingRevision: string };
+    const joined = await send(
+      `${path}/join`,
+      "POST",
+      { landingRevision: body.landingRevision, acceptedTerms: [], intentionalJoin: true },
+      { ...headers, cookie, [PERSONAL_MEETING_LINK_HEADER]: token },
+    );
+    expect(joined.status, await joined.clone().text()).toBe(200);
   });
 
   it("rejects a tampered link and a forwarded link on an unverified browser", async () => {
@@ -351,9 +398,25 @@ describe("personal meeting entry", () => {
     );
     expect(await repeated.json()).toMatchObject({ status: "verify" });
     expect((await send(`${path}/join`, "GET", undefined, { cookie })).status).toBe(401);
+    // Canceling the occurrence does not erase the sign-in it already consumed.
+    const next = await env.DB.prepare(
+      "SELECT id FROM event_occurrences WHERE series_id = ? AND id != ? ORDER BY starts_at LIMIT 1",
+    )
+      .bind(series.id, occurrence.id)
+      .first<{ id: string }>();
+    expect(next).not.toBeNull();
+    await env.DB.prepare("UPDATE event_occurrences SET status = 'cancelled' WHERE id = ?").bind(occurrence.id).run();
+    const nextPath = `/api/v1/meetings/occurrences/${next!.id}`;
+    const canceledHistory = await send(
+      `${nextPath}/links/session`,
+      "POST",
+      { token },
+      { cookie, authorization: `Bearer ${firstAuth}` },
+    );
+    expect(await canceledHistory.json()).toMatchObject({ status: "verify", reason: "sign_in_already_used" });
     const nextAuth = await createMemberSession(env.DB, userId, "always-second", SECRET);
     const again = await send(
-      `${path}/links/session`,
+      `${nextPath}/links/session`,
       "POST",
       { token },
       {
@@ -396,6 +459,170 @@ describe("personal meeting entry", () => {
     expect((await send("/api/v1/meetings/links/resolve", "POST", { token })).status).toBe(404);
     expect((await send(`${path}/join`, "GET", undefined, { cookie })).status).toBe(401);
   });
+
+  it("never lets the shared link fall back to somebody who used this browser earlier", async () => {
+    const first = await fixture();
+    const second = await fixture();
+    const establish = async (entry: typeof first, cookie = "") => {
+      const auth = await createMemberSession(env.DB, entry.userId, `shared-${crypto.randomUUID()}`, SECRET);
+      const response = await send(
+        `/api/v1/meetings/occurrences/${entry.occurrence.id}/links/session`,
+        "POST",
+        { token: entry.token },
+        { authorization: `Bearer ${auth}`, cookie },
+      );
+      expect(await response.json()).toMatchObject({ status: "ready" });
+      return response.headers.get("set-cookie")?.split(";")[0] ?? "";
+    };
+    const join = (entry: typeof first, cookie: string, headers = {}) =>
+      send(`/api/v1/meetings/occurrences/${entry.occurrence.id}/join`, "GET", undefined, { cookie, ...headers });
+    const firstCookie = await establish(first);
+    expect((await join(first, firstCookie)).status).toBe(200);
+    const secondCookie = await establish(second, firstCookie);
+    expect((await join(second, secondCookie)).status).toBe(200);
+    expect((await join(first, secondCookie)).status).toBe(401);
+    expect((await join(first, secondCookie, { [PERSONAL_MEETING_LINK_HEADER]: first.token })).status).toBe(200);
+  });
+
+  it("lets an invited account without a membership use the shared link, and refuses an uninvited one", async () => {
+    const { series, occurrence } = await fixture();
+    const open = async (userId: string) => {
+      const auth = await createAdminSession(env.DB, userId, `shared-link-${crypto.randomUUID()}`, SECRET);
+      return send(`/api/v1/meetings/occurrences/${occurrence.id}/join`, "GET", undefined, {
+        authorization: `Bearer ${auth}`,
+      });
+    };
+    const account = await insertUser(env.DB, "staff-only-invitee@example.test");
+    await grantAdministrator(env.DB, account);
+    expect((await open(account)).status).toBe(403);
+    await env.DB.prepare(
+      "UPDATE events SET settings_json = json_set(settings_json, '$.memberEligibility', 'public') WHERE id = ?",
+    )
+      .bind(series.eventId)
+      .run();
+    expect((await open(account)).status).toBe(200);
+  });
+
+  it("explains old and already-used sign-ins under the current policy", async () => {
+    const { userId, series, occurrence, token } = await fixture();
+    const auth = await createMemberSession(env.DB, userId, "old-sign-in", SECRET);
+    const headers = { authorization: `Bearer ${auth}` };
+    await env.DB.prepare("UPDATE sessions SET created_at = ? WHERE user_id = ?")
+      .bind(new Date(Date.now() - 11 * 60_000).toISOString(), userId)
+      .run();
+    const path = `/api/v1/meetings/occurrences/${occurrence.id}`;
+    // Existing sign-ins are enough for remember_browser, regardless of age.
+    expect(await (await send(`${path}/links/session`, "POST", { token }, headers)).json()).toMatchObject({
+      status: "ready",
+      authentication: "remember_browser",
+    });
+    await env.DB.prepare(
+      "UPDATE events SET settings_json = json_set(settings_json, '$.meetingEntryPolicy.authentication', 'always') WHERE id = ?",
+    )
+      .bind(series.eventId)
+      .run();
+    expect(await (await send(`${path}/links/session`, "POST", { token }, headers)).json()).toMatchObject({
+      status: "verify",
+      reason: "sign_in_too_old",
+      authentication: "always",
+    });
+    // A fresh sign-in is not blocked by an older confirmation, in the same series.
+    await env.DB.prepare(
+      "INSERT INTO event_occurrence_join_confirmations (id, occurrence_id, user_id, name_snapshot, join_count, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, 'Historical attendee', 1, ?, ?, ?)",
+    )
+      .bind(
+        crypto.randomUUID(),
+        occurrence.id,
+        userId,
+        new Date(Date.now() - 60_000).toISOString(),
+        new Date(Date.now() - 60_000).toISOString(),
+        new Date(Date.now() - 60_000).toISOString(),
+      )
+      .run();
+    const fresh = await createMemberSession(env.DB, userId, "new-sign-in", SECRET);
+    const freshHeaders = { authorization: `Bearer ${fresh}` };
+    expect(await (await send(`${path}/links/session`, "POST", { token }, freshHeaders)).json()).toMatchObject({
+      status: "ready",
+    });
+    await env.DB.prepare(
+      "UPDATE event_occurrence_join_confirmations SET confirmed_at = ? WHERE occurrence_id = ? AND user_id = ?",
+    )
+      .bind(new Date(Date.now() + 1000).toISOString(), occurrence.id, userId)
+      .run();
+    expect(await (await send(`${path}/links/session`, "POST", { token }, freshHeaders)).json()).toMatchObject({
+      status: "verify",
+      reason: "sign_in_already_used",
+    });
+  });
+
+  it.each(["expired", "revoked", "different"] as const)("does not establish proof from a %s session", async (state) => {
+    const { userId, occurrence, token } = await fixture();
+    const subject = state === "different" ? await insertUser(env.DB, "different-invitee@example.test") : userId;
+    const auth = await createAdminSession(env.DB, subject, `refused-${state}`, SECRET);
+    if (state === "expired")
+      await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = ?")
+        .bind(new Date(Date.now() - 1000).toISOString(), userId)
+        .run();
+    if (state === "revoked")
+      await env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ?")
+        .bind(new Date().toISOString(), userId)
+        .run();
+    const result = await send(
+      `/api/v1/meetings/occurrences/${occurrence.id}/links/session`,
+      "POST",
+      { token },
+      { authorization: `Bearer ${auth}` },
+    );
+    expect(await result.json()).toMatchObject({
+      status: "verify",
+      reason: state === "different" ? "account_mismatch" : "sign_in_required",
+    });
+    expect(result.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each(["canceled", "erased", "rotated"] as const)(
+    "rechecks %s access after establishing browser proof",
+    async (change) => {
+      const { userId, occurrence, token } = await fixture();
+      const path = `/api/v1/meetings/occurrences/${occurrence.id}`;
+      const auth = await createMemberSession(env.DB, userId, "changing-access", SECRET);
+      const established = await send(`${path}/links/session`, "POST", { token }, { authorization: `Bearer ${auth}` });
+      const cookie = established.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const headers = { cookie, [PERSONAL_MEETING_LINK_HEADER]: token };
+      const landing = (await (await send(`${path}/join`, "GET", undefined, headers)).json()) as {
+        landingRevision: string;
+      };
+      if (change === "canceled")
+        await env.DB.prepare("UPDATE event_occurrences SET status = 'cancelled' WHERE id = ?")
+          .bind(occurrence.id)
+          .run();
+      if (change === "erased") await env.DB.prepare("UPDATE users SET active = 0 WHERE id = ?").bind(userId).run();
+      if (change === "rotated")
+        await env.DB.prepare("UPDATE users SET link_secret = ? WHERE id = ?")
+          .bind(newCapabilityLinkSecret(), userId)
+          .run();
+      expect(
+        (
+          await send(
+            `${path}/join`,
+            "POST",
+            { landingRevision: landing.landingRevision, acceptedTerms: [], intentionalJoin: true },
+            headers,
+          )
+        ).status,
+      ).toBe(401);
+      expect((await send(`${path}/links/session`, "POST", { token }, { authorization: `Bearer ${auth}` })).status).toBe(
+        404,
+      );
+      expect(
+        await env.DB.prepare(
+          "SELECT count(*) AS total FROM event_occurrence_join_confirmations WHERE occurrence_id = ?",
+        )
+          .bind(occurrence.id)
+          .first<number>("total"),
+      ).toBe(0);
+    },
+  );
 
   it("uses stable signed links without per-invitation link tables", async () => {
     const { userId, email, series, token } = await fixture();

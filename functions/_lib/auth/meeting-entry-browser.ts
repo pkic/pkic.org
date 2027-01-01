@@ -7,10 +7,10 @@ import {
   requirePersonalMeetingTarget,
   type PersonalMeetingLink,
 } from "../services/event-series/personal-entry-links";
-import { requireMemberFromRequest } from "./member";
 import { getMeetingGuestSessionCookieToken, requireMeetingGuestSessionToken } from "./meeting-guest-session";
 import { getSessionCookieToken, serializeExpiredSessionCookie, serializeSessionCookie } from "./session-engine";
-import { getUserSessionToken, resolveUserSessionFromRequest } from "./user-session";
+import type { MeetingPersonalLinkSessionResponse } from "../../../assets/shared/schemas/meeting-entry";
+import { getUserSessionToken, resolveUserSessionFromRequest, type UserSessionResult } from "./user-session";
 
 export const MEETING_ENTRY_BROWSER_COOKIE_NAME = "pkic_meeting_entry";
 const MEETING_ENTRY_BROWSER_COOKIE_PATH = "/api/v1/meetings/occurrences";
@@ -28,6 +28,8 @@ interface BrowserGrant {
 
 interface BrowserClaims {
   typ: "meeting-entry-browser";
+  /** The account that verified here last: the only one a link naming nobody may stand for. */
+  userId?: string;
   grants: BrowserGrant[];
   exp: number;
 }
@@ -63,23 +65,36 @@ function validGrant(value: unknown): value is BrowserGrant {
   );
 }
 
-async function browserGrants(request: Request, signingSecret: string): Promise<BrowserGrant[]> {
+async function browserGrants(
+  request: Request,
+  signingSecret: string,
+): Promise<{ userId?: string; grants: BrowserGrant[] }> {
   const token = getSessionCookieToken(request, MEETING_ENTRY_BROWSER_COOKIE_NAME);
-  if (!token || token.length > MAX_COOKIE_LENGTH) return [];
+  if (!token || token.length > MAX_COOKIE_LENGTH) return { grants: [] };
   const result = await verifyJwt<BrowserClaims>(signingSecret, token);
-  if (!result.ok || result.claims.typ !== "meeting-entry-browser" || !Array.isArray(result.claims.grants)) return [];
-  return result.claims.grants
-    .filter(validGrant)
-    .slice(-MAX_GRANTS)
-    .filter((grant) => grant.expiresAt > Date.now());
+  if (!result.ok || result.claims.typ !== "meeting-entry-browser" || !Array.isArray(result.claims.grants))
+    return { grants: [] };
+  return {
+    userId: result.claims.userId,
+    grants: result.claims.grants
+      .filter(validGrant)
+      .slice(-MAX_GRANTS)
+      .filter((grant) => grant.expiresAt > Date.now()),
+  };
 }
 
-async function browserCookie(request: Request, signingSecret: string, grants: BrowserGrant[]): Promise<string> {
+async function browserCookie(
+  request: Request,
+  signingSecret: string,
+  userId: string | undefined,
+  grants: BrowserGrant[],
+): Promise<string> {
   const ordered = grants.slice(-MAX_GRANTS);
   let token = "";
   while (ordered.length) {
     token = await signJwt(signingSecret, {
       typ: "meeting-entry-browser",
+      userId,
       grants: ordered,
       exp: Math.ceil(Math.max(...ordered.map((grant) => grant.expiresAt)) / 1000),
     });
@@ -164,10 +179,12 @@ export async function meetingEntryBrowserSubject(
   signingSecret: string,
   requiredToken?: string,
 ): Promise<MeetingEntryBrowserSubject | null> {
-  const grants = await browserGrants(request, signingSecret);
+  const { userId, grants } = await browserGrants(request, signingSecret);
   for (const grant of grants.reverse()) {
     if (requiredToken && grant.token !== requiredToken) continue;
     const subject = await liveGrant(db, grant, occurrenceId, signingSecret);
+    // People sharing a browser each keep their own link, but the shared link never falls back to an earlier person.
+    if (!requiredToken && subject?.userId && userId && subject.userId !== userId) continue;
     if (subject) return subject;
   }
   return null;
@@ -178,19 +195,15 @@ async function sourceSession(
   request: Request,
   link: PersonalMeetingLink,
   env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
+  portal: UserSessionResult | null,
 ): Promise<{ kind: "member" | "guest"; id: string; createdAt: string } | null> {
   if (link.user_id) {
-    try {
-      const member = await requireMemberFromRequest(db, request, env);
-      if (member.userId !== link.user_id || !member.sessionId) return null;
-      const row = await first<{ created_at: string }>(db, "SELECT created_at FROM sessions WHERE id = ?", [
-        member.sessionId,
-      ]);
-      return row ? { kind: "member", id: member.sessionId, createdAt: row.created_at } : null;
-    } catch (error) {
-      if (error instanceof AppError && error.status < 500) return null;
-      throw error;
-    }
+    if (!portal || portal.identity.id !== link.user_id) return null;
+    const row = await first<{ created_at: string }>(db, "SELECT created_at FROM sessions WHERE id = ?", [
+      portal.sessionId,
+    ]);
+    // The existing grant discriminator identifies the user-session transport, not membership authority.
+    return row ? { kind: "member", id: portal.sessionId, createdAt: row.created_at } : null;
   }
   const token = getMeetingGuestSessionCookieToken(request);
   if (!token) return null;
@@ -217,24 +230,24 @@ export async function establishMeetingEntryBrowser(
   token: string,
   occurrenceId: string,
   env: Pick<Env, "INTERNAL_SIGNING_SECRET">,
-): Promise<{
-  status: "ready" | "verify";
-  verification: "member" | "guest";
-  name: string;
-  eventName: string;
-  occurrenceId: string;
-  cookie?: string;
-}> {
+): Promise<MeetingPersonalLinkSessionResponse & { cookie?: string }> {
   const signingSecret = env.INTERNAL_SIGNING_SECRET;
   if (!signingSecret) throw new AppError(503, "MEETING_SECURITY_CONFIG_UNAVAILABLE", "Meeting entry is not configured");
   const link = await requirePersonalMeetingLink(db, token, signingSecret);
   const target = await requirePersonalMeetingTarget(db, link, occurrenceId);
   const verification: "member" | "guest" = link.user_id ? "member" : "guest";
-  const base = { verification, name: target.name, eventName: target.eventName, occurrenceId };
+  const base = {
+    verification,
+    name: target.name,
+    eventName: target.eventName,
+    occurrenceId,
+    authentication: target.policy.authentication,
+  };
+  let portal: UserSessionResult | null = null;
   if (link.user_id && getUserSessionToken(request)) {
     try {
-      const portal = await resolveUserSessionFromRequest(db, request, env);
-      if (portal.identity.id !== link.user_id) return { status: "verify", ...base };
+      portal = await resolveUserSessionFromRequest(db, request, env);
+      if (portal.identity.id !== link.user_id) return { status: "verify", reason: "account_mismatch", ...base };
     } catch (error) {
       if (!(error instanceof AppError && error.status < 500)) throw error;
     }
@@ -243,23 +256,26 @@ export async function establishMeetingEntryBrowser(
     return { status: "ready", ...base };
   }
 
-  const source = await sourceSession(db, request, link, env);
-  if (
-    !source ||
-    (target.policy.authentication === "always" &&
-      (Date.now() >= Date.parse(source.createdAt) + FRESH_AUTH_MS ||
-        (await hasJoinedSinceAuthentication(db, link, source.createdAt))))
-  )
-    return { status: "verify", ...base };
+  const source = await sourceSession(db, request, link, env, portal);
+  if (!source) return { status: "verify", reason: "sign_in_required", ...base };
+  if (target.policy.authentication === "always") {
+    // Written so an unreadable time counts as too old.
+    if (!(Date.now() < Date.parse(source.createdAt) + FRESH_AUTH_MS))
+      return { status: "verify", reason: "sign_in_too_old", ...base };
+    if (await hasJoinedSinceAuthentication(db, link, source.createdAt))
+      return { status: "verify", reason: "sign_in_already_used", ...base };
+  }
 
   const authenticatedAt = Date.now();
   const expiresAt =
     target.policy.authentication === "always"
       ? Date.parse(source.createdAt) + FRESH_AUTH_MS
       : authenticatedAt + target.policy.rememberDays * 86400_000;
-  const grants = (await browserGrants(request, signingSecret)).filter((grant) => grant.token !== token);
+  const remembered = await browserGrants(request, signingSecret);
+  const userId = link.user_id ?? remembered.userId;
+  const grants = remembered.grants.filter((grant) => grant.token !== token);
   grants.push({ token, authenticatedAt, expiresAt, sourceKind: source.kind, sourceSessionId: source.id });
-  return { status: "ready", ...base, cookie: await browserCookie(request, signingSecret, grants) };
+  return { status: "ready", ...base, cookie: await browserCookie(request, signingSecret, userId, grants) };
 }
 
 export function revokeMeetingEntryBrowser(request: Request): string {

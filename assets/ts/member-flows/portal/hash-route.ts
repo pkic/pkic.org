@@ -8,6 +8,7 @@
  * portal's own `#`, never a host — so a link can only ever land inside the
  * portal.
  */
+import { personalMeetingSignInReturnPath } from "../../../shared/meeting-entry-navigation";
 import { mcpOauthRequestIdSchema } from "../../../shared/schemas/mcp-oauth";
 import { portalReturnPathSchema } from "../../../shared/schemas/user-auth";
 
@@ -61,6 +62,8 @@ export function portalMagicLinkReturnPath(hash: string): string | null {
  * invitation screens — are not; a pending OAuth request is a resumable destination.
  */
 export function portalReturnPath(hash: string): string | undefined {
+  const meeting = personalMeetingSignInReturnPath(hash);
+  if (meeting) return meeting;
   const route = portalHashPath(hash);
   if (route === "/auth/oauth") {
     const request = hashQuery(hash).get("request");

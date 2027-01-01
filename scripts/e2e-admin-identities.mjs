@@ -105,6 +105,7 @@ export const E2E_ADMIN_SCOPES = Object.freeze([
   "portal-group-self-service",
   "portal-sign-in-return-path",
   "portal-passkeys",
+  "portal-device-sign-in",
   "portal-personas-provisioning",
   "portal-persona-interested",
   "portal-persona-voting",

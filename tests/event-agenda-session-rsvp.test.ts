@@ -4,8 +4,12 @@ import { agendaOccurrenceCalendarUid } from "../assets/shared/event-agenda-calen
 import { processIncomingEmail } from "../functions/_lib/services/calendar-rsvp-email-ingest";
 import { sessionBookings } from "../functions/_lib/services/event-participation/reporting";
 import type { Env } from "../functions/_lib/types";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
+import { requireCalendarRsvpEmailRecipient } from "../functions/_lib/services/calendar-rsvp-email-identity";
+import { processOutboxById } from "../functions/_lib/email/outbox";
+import { validateEmailDeliveryGuard } from "../functions/_lib/email/delivery-guard";
+import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import ICAL from "ical.js";
 import { resetDb } from "./helpers/reset-db";
 import { clearSessionAttendanceDays, seedSessionAttendanceDays } from "./helpers/session-attendance-days";
@@ -75,6 +79,7 @@ async function alterPublished(field: string, value: unknown) {
     .run();
 }
 describe("Signed recipient session calendar replies", () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(async () => {
     await resetDb();
     invitationSequences.clear();
@@ -117,6 +122,215 @@ describe("Signed recipient session calendar replies", () => {
       .bind(crypto.randomUUID(), eventId, JSON.stringify(snapshot), userId, now)
       .run();
   });
+  it("accepts a verified added mailbox through both RSVP gates, then refuses it after removal", async () => {
+    const id = await invite();
+    const alias = "calendar-alias@example.test";
+    const emailId = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,'staff',?)`)
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    await expect(requireCalendarRsvpEmailRecipient(env.DB, id, alias, "accepted")).resolves.toBeUndefined();
+    const input = { ...reply(id), attendeeEmail: alias };
+    expect(await recordSessionInvitationRsvp(env.DB, input)).toMatchObject({ disposition: "applied" });
+    expect(await status()).toBe("reserved");
+    await env.DB.prepare("DELETE FROM user_emails WHERE id=?").bind(emailId).run();
+    await expect(requireCalendarRsvpEmailRecipient(env.DB, id, alias, "accepted")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(recordSessionInvitationRsvp(env.DB, input)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("rolls back an alias reply if verification is lost between reading and committing", async () => {
+    const id = await invite();
+    const alias = "calendar-race@example.test";
+    const emailId = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,'staff',?)`)
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    const db = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("authorization_guards"),
+      () => env.DB.prepare("UPDATE user_emails SET verified_at=NULL WHERE id=?").bind(emailId).run(),
+    );
+    await expect(recordSessionInvitationRsvp(db, { ...reply(id), attendeeEmail: alias })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await status()).toBe("saved");
+    expect(
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS count FROM agenda_session_rsvp_receipts WHERE invitation_id=?")
+          .bind(id)
+          .first<{ count: number }>()
+      )?.count,
+    ).toBe(0);
+  });
+
+  it("sends an invitation to the eligible alias when the unverified primary cannot reply", async () => {
+    const alias = "eligible-session@example.test";
+    await env.DB.prepare(
+      "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    const id = await invite();
+    const row = (await env.DB.prepare("SELECT recipient_email,payload_json FROM email_outbox WHERE idempotency_key=?")
+      .bind(`agenda-invitation:${id}`)
+      .first<{ recipient_email: string; payload_json: string }>())!;
+    expect(row.recipient_email).toBe(alias);
+    const payload = JSON.parse(row.payload_json);
+    const entry = new ICAL.Component(ICAL.parse(payload.__calendarInvite.inlineContent)).getFirstSubcomponent(
+      "vevent",
+    )!;
+    expect(entry.getFirstPropertyValue("attendee")).toBe(`mailto:${alias}`);
+    await requireCalendarRsvpEmailRecipient(env.DB, id, alias, "accepted");
+    expect((await recordSessionInvitationRsvp(env.DB, { ...reply(id), attendeeEmail: alias }))?.disposition).toBe(
+      "applied",
+    );
+  });
+
+  it("reissues canceled delivery instead of acknowledging its historical outbox record", async () => {
+    const id = await invite();
+    await env.DB.prepare("UPDATE email_outbox SET status='cancelled' WHERE idempotency_key=?")
+      .bind(`agenda-invitation:${id}`)
+      .run();
+    const next = await invite();
+    expect(next).not.toBe(id);
+    expect(invitationSequences.get(next)).toBe(1);
+    expect(
+      (
+        await env.DB.prepare("SELECT status FROM email_outbox WHERE idempotency_key=?")
+          .bind(`agenda-invitation:${next}`)
+          .first<{ status: string }>()
+      )?.status,
+    ).toBe("queued");
+  });
+
+  it("rolls back issuance when its chosen alias loses verification before queueing", async () => {
+    const alias = "session-race@example.test",
+      emailId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+    )
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    const db = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("INSERT INTO agenda_session_invitations"),
+      () => env.DB.prepare("UPDATE user_emails SET verified_at=NULL WHERE id=?").bind(emailId).run(),
+    );
+    await expect(
+      setSessionInvitation(
+        db,
+        eventId,
+        sessionId,
+        userId,
+        { userId, action: "invite", attendanceMode: "physical", reasonCode: "organizer_invitation" },
+        { secret },
+      ),
+    ).rejects.toMatchObject({ code: "SESSION_INVITATION_CONFLICT" });
+    for (const table of ["agenda_session_invitations", "agenda_session_invitation_audit", "email_outbox"])
+      expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it("cancels queued alias delivery after removal and retries by replacing the historical invitation", async () => {
+    const alias = "queued-session@example.test",
+      emailId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+    )
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    const id = await invite();
+    const row = (await env.DB.prepare("SELECT id,payload_json FROM email_outbox WHERE idempotency_key=?")
+      .bind(`agenda-invitation:${id}`)
+      .first<{ id: string; payload_json: string }>())!;
+    await expect(validateEmailDeliveryGuard(env.DB, JSON.parse(row.payload_json))).resolves.toBeUndefined();
+    await env.DB.prepare("DELETE FROM user_emails WHERE id=?").bind(emailId).run();
+    const send = vi.fn(async () => new Response("", { status: 202 }));
+    vi.stubGlobal("fetch", send);
+    await expect(processOutboxById(env.DB, env, row.id)).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+    expect(send).not.toHaveBeenCalled();
+    expect(await processOutboxById(env.DB, env, row.id)).toBe(false);
+    expect(
+      (await env.DB.prepare("SELECT status FROM email_outbox WHERE id=?").bind(row.id).first<{ status: string }>())
+        ?.status,
+    ).toBe("cancelled");
+    await env.DB.prepare(
+      "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+    )
+      .bind(emailId, userId, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    const next = await invite();
+    expect(next).not.toBe(id);
+    const oldPayload = JSON.parse(row.payload_json);
+    await expect(validateEmailDeliveryGuard(env.DB, oldPayload)).rejects.toMatchObject({
+      code: "CAPABILITY_RESOURCE_STALE",
+    });
+  });
+
+  it.each(["unproved", "erased"])(
+    "cancels a historical queued invitation after its primary becomes %s",
+    async (change) => {
+      const id = await invite();
+      const row = (await env.DB.prepare(
+        "SELECT id,payload_json,template_key,recipient_user_id,recipient_email FROM email_outbox WHERE idempotency_key=?",
+      )
+        .bind(`agenda-invitation:${id}`)
+        .first<{
+          id: string;
+          payload_json: string;
+          template_key: string;
+          recipient_user_id: string | null;
+          recipient_email: string;
+        }>())!;
+      const historicalPayload = JSON.parse(row.payload_json);
+      delete historicalPayload.__currentRecipient;
+      await expect(validateEmailDeliveryGuard(env.DB, historicalPayload, row)).resolves.toBeUndefined();
+      await expect(
+        validateEmailDeliveryGuard(env.DB, historicalPayload, { ...row, recipient_user_id: null }),
+      ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+      await env.DB.prepare(
+        "UPDATE email_outbox SET payload_json=json_remove(payload_json,'$.__currentRecipient') WHERE id=?",
+      )
+        .bind(row.id)
+        .run();
+      if (change === "unproved")
+        await env.DB.prepare(
+          "INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,created_at) VALUES(?,?,?,?,?,?)",
+        )
+          .bind(
+            crypto.randomUUID(),
+            userId,
+            "history@example.test",
+            "history@example.test",
+            new Date().toISOString(),
+            new Date().toISOString(),
+          )
+          .run();
+      else
+        await env.DB.prepare("UPDATE users SET pii_redacted_at=? WHERE id=?")
+          .bind(new Date().toISOString(), userId)
+          .run();
+      await expect(
+        validateEmailDeliveryGuard(
+          env.DB,
+          {
+            ...historicalPayload,
+            __currentRecipient: { userId, email, requireSignIn: false },
+          },
+          row,
+        ),
+      ).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+      const send = vi.fn(async () => new Response("", { status: 202 }));
+      vi.stubGlobal("fetch", send);
+      await expect(processOutboxById(env.DB, env, row.id)).rejects.toMatchObject({ code: "CAPABILITY_RESOURCE_STALE" });
+      expect(send).not.toHaveBeenCalled();
+      expect(await processOutboxById(env.DB, env, row.id)).toBe(false);
+    },
+  );
+
   it("emits signed REQUEST, dispatches recipient reply, handles repeat and legitimate decline without feed authority", async () => {
     const id = await invite();
     const row = await env.DB.prepare(

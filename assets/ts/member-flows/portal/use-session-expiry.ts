@@ -2,7 +2,7 @@ import { useEffect } from "preact/hooks";
 import { expirePortalSession, portalSession } from "./state";
 
 /** Remove expired authority without waiting for another request, including after browser suspension. */
-export function useSessionExpiry(): void {
+export function useSessionExpiry(onExpired: () => void = expirePortalSession): void {
   const session = portalSession.value;
   useEffect(() => {
     if (!session) return;
@@ -20,7 +20,7 @@ export function useSessionExpiry(): void {
       if (portalSession.value !== session) return;
       const remaining = deadline - Date.now();
       if (!Number.isFinite(remaining) || remaining <= 0) {
-        expirePortalSession();
+        onExpired();
       } else {
         timer = setTimeout(check, Math.min(remaining, 60_000));
       }
@@ -35,5 +35,5 @@ export function useSessionExpiry(): void {
       window.removeEventListener("pageshow", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [session]);
+  }, [session, onExpired]);
 }

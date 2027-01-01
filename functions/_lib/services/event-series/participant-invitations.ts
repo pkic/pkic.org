@@ -11,6 +11,7 @@
  * written to once per seat, at the address that seat acts under, because
  * those are two participations and each is a different person to the record.
  */
+import type { EventOccurrence, EventSeries } from "../../../../assets/shared/schemas/event-series";
 import { emailInstant } from "../../email/plain-text";
 import { prepareBulkQueueEmailChunkStatements } from "../../email/outbox";
 import { all } from "../../db/queries";
@@ -44,12 +45,6 @@ import { personNameSql } from "../people/person-name-sql";
  */
 export const MAX_PARTICIPANTS_PER_ROUND = 10_000;
 
-interface ParticipantRow {
-  user_id: string;
-  recipient_email: string;
-  recipient_name: string;
-}
-
 /**
  * The group's live seats, at the address each acts under.
  *
@@ -58,8 +53,8 @@ interface ParticipantRow {
  * accounts and lapsed Members are not participants any more and are not
  * written to, which is the same predicate the roster itself uses.
  */
-function listParticipants(db: DatabaseLike, groupId: string): Promise<ParticipantRow[]> {
-  return all<ParticipantRow>(
+function listParticipants(db: DatabaseLike, groupId: string): Promise<InvitationParticipant[]> {
+  return all<InvitationParticipant>(
     db,
     `SELECT membership.user_id,
             COALESCE(seat_email.email, participant.email) AS recipient_email,
@@ -80,6 +75,89 @@ function listParticipants(db: DatabaseLike, groupId: string): Promise<Participan
       ORDER BY membership.id`,
     [groupId],
   );
+}
+
+/** Where a chosen person is written to: the address their seat in the owning group acts under, else their account's. */
+export function invitationAddressSql(user: string, groupId: string): string {
+  return `COALESCE((SELECT seat_email.email FROM group_memberships seat
+    JOIN identities seat_identity ON seat_identity.id = seat.identity_id
+     AND seat_identity.ended_at IS NULL AND seat_identity.blocked_at IS NULL
+    JOIN user_emails seat_email ON seat_email.id = seat_identity.email_id
+     AND seat_email.user_id = seat.user_id AND seat_email.verified_at IS NOT NULL
+    WHERE seat.group_id = ${groupId} AND seat.user_id = ${user}.id AND seat.left_at IS NULL
+    ORDER BY seat.id LIMIT 1), ${user}.email)`;
+}
+
+export interface InvitationParticipant {
+  user_id: string;
+  recipient_email: string;
+  recipient_name: string;
+}
+
+/** One calendar invitation with a personal link per recipient, for the whole group or for chosen people. */
+export async function prepareParticipantInvitationEmails(
+  db: DatabaseLike,
+  meeting: { series: EventSeries; occurrence: EventOccurrence },
+  participants: InvitationParticipant[],
+  send: { round: number; sequence: number; sentAt: string },
+  appBaseUrl: string,
+  calendar: Pick<OccurrenceNotificationOptions, "signingSecret" | "rsvpEmail">,
+): Promise<StatementLike[]> {
+  const { series, occurrence } = meeting;
+  if (!calendar.signingSecret) {
+    throw new AppError(503, "MEETING_SECURITY_CONFIG_UNAVAILABLE", "Personal meeting links are not configured");
+  }
+  const personalLinks = await memberMeetingLinkUrls(
+    db,
+    series.id,
+    occurrence.id,
+    participants.map((participant) => ({ userId: participant.user_id, email: participant.recipient_email })),
+    appBaseUrl,
+    calendar.signingSecret,
+  );
+  // The invitation is a calendar entry as well as a link (#126): it lands on
+  // the recipient's calendar, and the accept or decline their calendar sends
+  // back reaches the occurrence through the signed organizer address.
+  const organizerEmail = await occurrenceOrganizerAddress(occurrence.id, calendar);
+  return prepareBulkQueueEmailChunkStatements(
+    db,
+    participants.map((participant) => ({
+      outboxId: uuid(),
+      idempotencyKey: `${PARTICIPANT_INVITATION_TEMPLATE_KEY}:${occurrence.id}:${participant.user_id}:${String(send.round)}`,
+      templateKey: PARTICIPANT_INVITATION_TEMPLATE_KEY,
+      eventId: series.eventId,
+      recipientUserId: participant.user_id,
+      recipientEmail: participant.recipient_email,
+      // The template carries the subject; the row's own is only the fallback
+      // the outbox uses when a template has none.
+      subject: null,
+      messageType: "transactional",
+      data: {
+        recipientName: participant.recipient_name,
+        eventName: series.eventName,
+        startsAt: emailInstant(occurrence.startsAt, series.timezone),
+        joinUrl: memberMeetingLinkUrl(personalLinks, participant.user_id, participant.recipient_email),
+      },
+      capabilityLinkValues: [memberMeetingLinkUrl(personalLinks, participant.user_id, participant.recipient_email)],
+      calendar: buildOccurrenceCalendarPayload(
+        {
+          occurrenceId: occurrence.id,
+          eventId: series.eventId,
+          eventName: series.eventName,
+          startsAt: occurrence.startsAt,
+          endsAt: occurrence.endsAt,
+          location: occurrence.location,
+          joinUrl: memberMeetingLinkUrl(personalLinks, participant.user_id, participant.recipient_email),
+          sequence: send.sequence,
+          organizerEmail,
+          attendeeEmail: participant.recipient_email,
+        },
+        "REQUEST",
+      ),
+      bounceAddress: organizerEmail,
+    })),
+    send.sentAt,
+  ).map((chunk) => chunk.statement);
 }
 
 export interface SendMeetingParticipantInvitationsResult {
@@ -112,6 +190,9 @@ export async function sendMeetingParticipantInvitations(
       "This meeting is not scheduled, so there is nothing to invite anyone to",
     );
   }
+  if (series.registrationPolicy === "invitation_only") {
+    throw new AppError(409, "MEETING_RECIPIENTS_REQUIRED", "Choose the people to invite from Invitations");
+  }
   const sentAt = nowIso();
   if (occurrence.endsAt <= sentAt) {
     throw new AppError(409, "EVENT_OCCURRENCE_ALREADY_ENDED", "This meeting has already ended");
@@ -136,59 +217,13 @@ export async function sendMeetingParticipantInvitations(
   }
 
   const round = occurrence.invitationsRound + 1;
-  if (!calendar.signingSecret) {
-    throw new AppError(503, "MEETING_SECURITY_CONFIG_UNAVAILABLE", "Personal meeting links are not configured");
-  }
-  const personalLinks = await memberMeetingLinkUrls(
+  const deliveries = await prepareParticipantInvitationEmails(
     db,
-    seriesId,
-    occurrenceId,
-    participants.map((participant) => ({ userId: participant.user_id, email: participant.recipient_email })),
+    { series, occurrence },
+    participants,
+    { round, sequence: occurrence.calendarSequence, sentAt },
     appBaseUrl,
-    calendar.signingSecret,
-  );
-  // The invitation is a calendar entry as well as a link (#126): it lands on
-  // the recipient's calendar, and the accept or decline their calendar sends
-  // back reaches the occurrence through the signed organizer address.
-  const organizerEmail = await occurrenceOrganizerAddress(occurrenceId, calendar);
-  const deliveries = prepareBulkQueueEmailChunkStatements(
-    db,
-    participants.map((participant) => ({
-      outboxId: uuid(),
-      idempotencyKey: `${PARTICIPANT_INVITATION_TEMPLATE_KEY}:${occurrenceId}:${participant.user_id}:${String(round)}`,
-      templateKey: PARTICIPANT_INVITATION_TEMPLATE_KEY,
-      eventId: series.eventId,
-      recipientUserId: participant.user_id,
-      recipientEmail: participant.recipient_email,
-      // The template carries the subject; the row's own is only the fallback
-      // the outbox uses when a template has none.
-      subject: null,
-      messageType: "transactional",
-      data: {
-        recipientName: participant.recipient_name,
-        eventName: series.eventName,
-        startsAt: emailInstant(occurrence.startsAt, series.timezone),
-        joinUrl: memberMeetingLinkUrl(personalLinks, participant.user_id, participant.recipient_email),
-      },
-      capabilityLinkValues: [memberMeetingLinkUrl(personalLinks, participant.user_id, participant.recipient_email)],
-      calendar: buildOccurrenceCalendarPayload(
-        {
-          occurrenceId,
-          eventId: series.eventId,
-          eventName: series.eventName,
-          startsAt: occurrence.startsAt,
-          endsAt: occurrence.endsAt,
-          location: occurrence.location,
-          joinUrl: memberMeetingLinkUrl(personalLinks, participant.user_id, participant.recipient_email),
-          sequence: occurrence.calendarSequence,
-          organizerEmail,
-          attendeeEmail: participant.recipient_email,
-        },
-        "REQUEST",
-      ),
-      bounceAddress: organizerEmail,
-    })),
-    sentAt,
+    calendar,
   );
   const statements: StatementLike[] = [
     /*
@@ -223,7 +258,7 @@ export async function sendMeetingParticipantInvitations(
       { round, recipientCount: participants.length, groupId: series.ownerGroupId },
       sentAt,
     ),
-    ...deliveries.map((delivery) => delivery.statement),
+    ...deliveries,
   ];
 
   await commitEventResourceManagementBatch(db, actor, context, "manage", statements);

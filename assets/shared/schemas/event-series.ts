@@ -1,5 +1,6 @@
 /** Shared event-profile, recurrence, occurrence, guest, and meeting-entry contracts. */
 import { z } from "zod";
+import { meetingReminderPolicySchema } from "./meeting-reminders";
 import { isMeetingLocationUrl } from "../meeting-calendar-policy";
 import {
   booleanQueryFlagSchema,
@@ -52,7 +53,7 @@ export const eventVisibilitySchema = z.enum(EVENT_VISIBILITIES);
 export type EventVisibility = z.infer<typeof eventVisibilitySchema>;
 export const EVENT_VISIBILITY_LABELS = {
   invitation_only: "Invited participants only",
-  group_members: "Members of this group and of the groups it is shared with",
+  group_members: "This group and shared groups",
   all_members: "All consortium members",
   public: "Public",
 } as const satisfies Record<EventVisibility, string>;
@@ -69,7 +70,7 @@ export const eventRegistrationPolicySchema = z.enum(EVENT_REGISTRATION_POLICIES)
 export type EventRegistrationPolicy = z.infer<typeof eventRegistrationPolicySchema>;
 export const EVENT_REGISTRATION_POLICY_LABELS = {
   no_registration: "No registration",
-  automatic: "Automatic for group members (opt-out)",
+  automatic: "Automatic for group members",
   optional: "Optional registration",
   invitation_only: "Invitation only",
   required: "Registration required",
@@ -83,10 +84,9 @@ export const EVENT_REGISTRATION_POLICY_LABELS = {
  */
 export const EVENT_REGISTRATION_POLICY_HELP = {
   no_registration: "Nobody registers; managers send join links by hand.",
-  automatic:
-    "Every group member receives one recurring calendar invitation. New members receive the current calendar; changed or canceled meetings send updates. Calendar accept and decline responses are recorded.",
+  automatic: "Group members are invited automatically and can decline.",
   optional: "Members may register, but attending does not require it.",
-  invitation_only: "Only people with an invitation may register.",
+  invitation_only: "Only people with an invitation can attend.",
   required: "Attending requires a registration.",
   public: "Anyone may register, member or not.",
 } as const satisfies Record<EventRegistrationPolicy, string>;
@@ -143,6 +143,7 @@ export const eventSeriesSchema = z.object({
   memberEligibility: eventProfilePolicySchema.shape.memberEligibility.optional(),
   guestPolicy: eventGuestPolicySchema.optional(),
   meetingEntryPolicy: meetingEntryPolicySchema,
+  reminderPolicy: meetingReminderPolicySchema,
   startsAt: utcInstantSchema,
   recurrenceRule: recurrenceRuleSchema,
   timezone: timeZoneSchema,
@@ -173,9 +174,13 @@ export type GroupEventSeries = z.infer<typeof groupEventSeriesSchema>;
 export const meetingLocationSchema = trimmedString(0, 500)
   .transform((value) => value || null)
   .nullable()
-  .refine((value) => !isMeetingLocationUrl(value), "Use the private meeting destination field for URLs");
+  .refine(
+    (value) => !isMeetingLocationUrl(value),
+    "Enter a place, not a web link. Add the web link as the meeting link instead.",
+  );
 
 export const eventSeriesCreateSchema = z.object({
+  reminderPolicy: meetingReminderPolicySchema.optional(),
   existingEventId: eventIdSchema.optional(),
   eventName: trimmedString(1, 200),
   eventSlug: z.string().trim().min(1).max(200),
@@ -484,21 +489,6 @@ export const eventOccurrenceGuestInviteRouteSchema = {
     body: { required: true, content: { "application/json": { schema: eventOccurrenceGuestInviteSchema } } },
   },
   responses: { "201": { description: "Guest invitation created." }, ...eventManagementErrorResponses },
-};
-export const eventOccurrenceInvitationsSendRouteSchema = {
-  ...requiresSession(),
-  tags: ["Groups", "Meetings"],
-  summary: "Send every participant their own link to this meeting",
-  description:
-    "Queues one message per active participant of the owning group, addressed at the identity they act under " +
-    "there. The link is the occurrence's join page, which requires the recipient's own session — so attendance " +
-    "is recorded against a person and a forwarded link admits nobody. Each send is a numbered round; sending " +
-    "again is a new round rather than a duplicate of the last one.",
-  request: { params: eventOccurrenceParamsSchema },
-  responses: {
-    "200": { description: "A round of participant invitations was queued." },
-    ...eventManagementErrorResponses,
-  },
 };
 export const eventOccurrenceGuestsListRouteSchema = {
   ...requiresSession(),

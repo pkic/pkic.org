@@ -64,7 +64,7 @@ it("joins native recurring agenda edits, publication, pinned event staffing and 
   const invited = await pilot.api(
     `${base}/occurrences/${first.id}/invitations`,
     eventOccurrenceInvitationsResponseSchema,
-    {},
+    { audience: "group" },
   );
   expect(invited.invitations.recipientCount).toBeGreaterThanOrEqual(1);
   const person = await env.DB.prepare("SELECT email FROM users WHERE id=?")

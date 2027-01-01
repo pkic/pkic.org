@@ -17,6 +17,12 @@ vi.mock("../../assets/ts/member-flows/portal/logout-session", () => ({
   resumePendingUserLogout: vi.fn(async () => false),
   signOutPortalSession: vi.fn(async () => clearAuth()),
 }));
+function liveStaffSession() {
+  const session = portalSessionFixture({ staff: true });
+  session.staff!.expiresAt = session.expiresAt;
+  session.staff!.idleExpiresAt = session.idleExpiresAt;
+  return session;
+}
 let mount: HTMLDivElement;
 beforeEach(() => {
   clearAuth();
@@ -30,6 +36,8 @@ afterEach(() => {
   document.getElementById("portal-app")?.remove();
   window.location.hash = "";
   sessionStorage.removeItem("pkic_portal_return_path");
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 it("retains the portal entry for an anonymous visitor", async () => {
@@ -46,7 +54,7 @@ it("uses canonical session claims for the global menu and clears it on sign-out"
     "fetch",
     vi.fn(async (url) => {
       expect(url).toBe("/api/v1/auth/session");
-      return new Response(JSON.stringify(portalSessionFixture({ staff: true })), {
+      return new Response(JSON.stringify(liveStaffSession()), {
         headers: { "content-type": "application/json" },
       });
     }),
@@ -83,7 +91,7 @@ it("preserves the public fragment and pending portal return path when establishi
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify(portalSessionFixture({ staff: true })), {
+        new Response(JSON.stringify(liveStaffSession()), {
           headers: { "content-type": "application/json" },
         }),
     ),
@@ -95,7 +103,7 @@ it("preserves the public fragment and pending portal return path when establishi
 });
 
 it("opens the canonical portal destination from the shared account menu", async () => {
-  const session = portalSessionFixture({ staff: true });
+  const session = liveStaffSession();
   const navigate = vi.fn();
   await act(async () =>
     render(<AccountMenu session={session} displayName="Account" headshotUrl={null} navigate={navigate} />, mount),
@@ -109,7 +117,7 @@ it("opens the canonical portal destination from the shared account menu", async 
 });
 
 it("opens the person's own user record from My profile", async () => {
-  const session = portalSessionFixture({ staff: true });
+  const session = liveStaffSession();
   const navigate = vi.fn();
   await act(async () =>
     render(<AccountMenu session={session} displayName="Account" headshotUrl={null} navigate={navigate} />, mount),
@@ -130,8 +138,40 @@ it("names the signed-in account in the header on the steps before the portal", a
   );
   const step = document.createElement("div");
   document.body.append(step);
-  await act(() => render(<SignedInHeaderMenu session={portalSessionFixture({ staff: true })} />, step));
+  await act(() => render(<SignedInHeaderMenu session={liveStaffSession()} />, step));
   expect(mount.querySelector('[aria-label="Account menu"]')).not.toBeNull();
   await act(() => render(null, step));
   step.remove();
+});
+
+it("removes the public account menu when its session expires while the page stays open", async () => {
+  const session = portalSessionFixture({});
+  session.idleExpiresAt = new Date(Date.now() + 1000).toISOString();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(session)),
+  );
+  await act(async () => installPublicAccountMenu());
+  expect(mount.querySelector('[aria-label="Account menu"]')).not.toBeNull();
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(session.idleExpiresAt));
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(mount.querySelector('[aria-label="Account menu"]')).toBeNull();
+  vi.restoreAllMocks();
+});
+
+it("clears a remotely ended session when a public page regains focus", async () => {
+  const session = portalSessionFixture({});
+  const fetch = vi.fn(async () => Response.json(session));
+  vi.stubGlobal("fetch", fetch);
+  await act(async () => installPublicAccountMenu());
+  expect(mount.querySelector('[aria-label="Account menu"]')).not.toBeNull();
+  fetch.mockImplementation(async () =>
+    Response.json({ error: { code: "AUTH_REQUIRED", message: "Session ended" } }, { status: 401 }),
+  );
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await vi.waitFor(() => expect(mount.querySelector('[aria-label="Account menu"]')).toBeNull());
 });

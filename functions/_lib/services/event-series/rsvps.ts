@@ -81,6 +81,8 @@ export async function recordOccurrenceRsvp(db: DatabaseLike, input: OccurrenceRs
 
 interface InvitationRow {
   user_id: string | null;
+  series_wide: number;
+  series_chosen: number;
   name: string;
   email: string;
   sent_at: string;
@@ -120,6 +122,12 @@ export async function listOccurrenceInvitations(
       SELECT invited.user_id AS user_id,
              invited.recipient_name AS name,
              invited.recipient_email AS email,
+             EXISTS (SELECT 1 FROM event_series_calendar_deliveries delivery
+               WHERE delivery.series_id = occurrence.series_id AND delivery.recipient_email = invited.recipient_email
+                 AND delivery.cancelled = 0) AS series_wide,
+             EXISTS (SELECT 1 FROM meeting_invitations chosen
+               WHERE chosen.series_id = occurrence.series_id AND chosen.user_id = invited.user_id
+                 AND chosen.occurrence_id = '') AS series_chosen,
              MAX(invited.sent_at) AS sent_at,
              COALESCE(rsvp.response_status, series_rsvp.response_status) AS response,
              COALESCE(rsvp.received_at, series_rsvp.received_at) AS responded_at
@@ -134,7 +142,7 @@ export async function listOccurrenceInvitations(
   const { rows, total } = await queryPage<InvitationRow>(db, {
     source: {
       selectSql:
-        "SELECT invitation.user_id, invitation.name, invitation.email, invitation.sent_at, invitation.response, invitation.responded_at",
+        "SELECT invitation.user_id, invitation.series_wide, invitation.series_chosen, invitation.name, invitation.email, invitation.sent_at, invitation.response, invitation.responded_at",
       fromSql,
       bindings: [occurrenceId, occurrenceId, ...bindings],
     },
@@ -145,6 +153,9 @@ export async function listOccurrenceInvitations(
   return {
     invitations: rows.map((row) => ({
       userId: row.user_id,
+      seriesWide: row.series_wide === 1,
+      // A recurring invitation sent to the whole group follows membership, so there is no choice to withdraw.
+      canWithdraw: row.user_id !== null && (row.series_wide === 0 || row.series_chosen === 1),
       name: row.name,
       email: row.email,
       sentAt: row.sent_at,

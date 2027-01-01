@@ -396,7 +396,7 @@ export async function updateSeriesOccurrence(
              location_override = CASE WHEN ? = 1 THEN ? ELSE location_override END,
              provider_join_url_ciphertext = CASE WHEN ? = 1 THEN ? ELSE provider_join_url_ciphertext END,
              calendar_sequence = calendar_sequence + ?,
-             updated_at = ? WHERE id = ? AND series_id = ? AND updated_at = ?`,
+             updated_at = ? WHERE id = ? AND series_id = ? AND updated_at = ? AND invitations_round = ?`,
         )
         .bind(
           startsAt,
@@ -411,6 +411,8 @@ export async function updateSeriesOccurrence(
           occurrenceId,
           seriesId,
           input.expectedUpdatedAt,
+          // Nobody may be invited or withdrawn between reading the recipients and writing to them.
+          current.occurrence.invitationsRound,
         ),
       prepareScopedAuditLogAfterOneChange(
         db,

@@ -6,14 +6,18 @@ import {
   userAuthRequestSchema,
   userAuthVerifySchema,
 } from "../assets/shared/schemas/user-auth";
-import { queueUserSignInCapability, verifyUserSessionToken } from "../functions/_lib/auth/user-session";
+import {
+  queueUserSignInCapability,
+  redeemUserSignInCapability,
+  verifyUserSessionToken,
+} from "../functions/_lib/auth/user-session";
 import { requestUserSignInLink } from "../functions/_lib/services/user-auth-flow";
 import type { Env } from "../functions/_lib/types";
 import { nowIso } from "../functions/_lib/utils/time";
 import { callApi } from "./helpers/app";
 import { createTestRateLimiter, deliveredEmailPayload, queryAll, seedEventAndAdmin } from "./helpers/context";
 import { createAdminSession } from "./helpers/auth";
-import { mutateBeforeNextBatch } from "./helpers/database-races";
+import { mutateBeforeMatchingQuery, mutateBeforeNextBatch } from "./helpers/database-races";
 import { insertUser, insertOrganization } from "./helpers/membership";
 import { resetDb } from "./helpers/reset-db";
 
@@ -82,6 +86,95 @@ describe("Selected sign-in email delivery", () => {
       .run();
     aliasId = await addEmail(userId, aliasEmail);
     environment = { ...env, EMAIL_RATE_LIMITER: createTestRateLimiter(50), IP_RATE_LIMITER: createTestRateLimiter(50) };
+  });
+
+  it.each(["ambiguous", "rebound"])(
+    "refuses a stale mailbox identity selection when it becomes %s before redemption",
+    async (change) => {
+      const organizationId = await insertOrganization(env.DB, "Original mailbox organization");
+      const identityId = crypto.randomUUID();
+      const at = nowIso();
+      await env.DB.prepare(`INSERT INTO identities(id,user_id,organization_id,email_id,source,invited_at,started_at,created_at,updated_at)
+      VALUES(?,?,?,?,'staff',?,?,?,?)`)
+        .bind(identityId, userId, organizationId, aliasId, at, at, at, at)
+        .run();
+      const otherOrganization = await insertOrganization(env.DB, "Other mailbox organization");
+      await requestLink(aliasEmail);
+      const link = await latestDelivery();
+      const db = mutateBeforeMatchingQuery(
+        env.DB,
+        (sql) => sql.includes("INSERT INTO authorization_guards"),
+        async () => {
+          if (change === "rebound")
+            await env.DB.prepare("UPDATE identities SET email_id=NULL WHERE id=?").bind(identityId).run();
+          else
+            await env.DB.prepare(`INSERT INTO identities(id,user_id,organization_id,email_id,source,invited_at,started_at,created_at,updated_at)
+        VALUES(?,?,?,?,'staff',?,?,?,?)`)
+              .bind(crypto.randomUUID(), userId, otherOrganization, aliasId, at, at, at, at)
+              .run();
+        },
+      );
+      const payload = {
+        token: link.token,
+        signingSecret: environment.INTERNAL_SIGNING_SECRET!,
+        sessionTtlHours: 24,
+      };
+      await expect(redeemUserSignInCapability(db, payload)).rejects.toMatchObject({ code: "MAGIC_LINK_INVALID" });
+      expect(await queryAll(env.DB, "SELECT id FROM sessions")).toEqual([]);
+      const retry = await redeemUserSignInCapability(env.DB, payload);
+      expect("session" in retry && retry.session.actingIdentityId).toBe(change === "ambiguous" ? null : identityId);
+    },
+  );
+
+  it("opens the matching representation for each work mailbox and keeps the personal mailbox after one ends", async () => {
+    const otherWork = "second@work.example";
+    const personal = "person@personal.example";
+    const otherEmailId = await addEmail(userId, otherWork);
+    await addEmail(userId, personal);
+    const ids: string[] = [];
+    for (const [emailId, name] of [
+      [null, "Primary workplace"],
+      [otherEmailId, "Second workplace"],
+    ] as const) {
+      const id = crypto.randomUUID();
+      ids.push(id);
+      const organization = await insertOrganization(env.DB, name);
+      await env.DB.prepare(`INSERT INTO identities
+        (id,user_id,organization_id,email_id,source,invited_at,started_at,created_at,updated_at)
+        VALUES (?,?,?,?,'staff',?,?,?,?)`)
+        .bind(id, userId, organization, emailId, nowIso(), nowIso(), nowIso(), nowIso())
+        .run();
+    }
+    await env.DB.prepare("UPDATE user_emails SET identity_id=? WHERE id=?").bind(ids[1], otherEmailId).run();
+    for (const [email, selected] of [
+      [primaryEmail, ids[0]],
+      [otherWork, ids[1]],
+    ] as const) {
+      await requestLink(email);
+      const delivery = await latestDelivery();
+      expect(delivery.recipient_email).toBe(email);
+      const response = await verifyLink(delivery.token);
+      expect(response.status, await response.clone().text()).toBe(200);
+      const session = userAuthEstablishedResponseSchema.parse(await response.json());
+      expect(session.identity.id).toBe(userId);
+      expect(session.actingIdentityId).toBe(selected);
+      const cookie = response.headers.get("set-cookie")!.split(";", 1)[0];
+      const refreshed = await callApi(environment, "/api/v1/auth/session", { headers: { cookie } });
+      expect(((await refreshed.json()) as { actingIdentityId: string }).actingIdentityId).toBe(selected);
+    }
+    await env.DB.prepare("UPDATE identities SET ended_at=? WHERE id=?").bind(nowIso(), ids[1]).run();
+    expect(
+      await queueUserSignInCapability({
+        db: env.DB,
+        email: otherWork,
+        ttlMinutes: 15,
+        signingSecret: environment.INTERNAL_SIGNING_SECRET!,
+      }),
+    ).toBeNull();
+    await requestLink(personal);
+    const response = await verifyLink((await latestDelivery()).token);
+    expect(response.status).toBe(200);
+    expect(userAuthEstablishedResponseSchema.parse(await response.json()).identity.id).toBe(userId);
   });
 
   it("does not let an unverified primary claim unlock an account established through another mailbox", async () => {

@@ -18,7 +18,7 @@ import {
   type InviteEventWindow,
 } from "../invite-validity";
 import { isAuthorizationGuardFailure, prepareAuthorizationGuard } from "../db/authorization-guard";
-import { PROPOSAL_INACTIVE_STATUS_SQL_LIST } from "./proposal-status-policy";
+import { inviteeParticipatesSql } from "./invite-participation";
 import { affiliationOrganizationNameSql } from "./identities/affiliation-projection";
 
 export function formatInviterList(inviters: InviteInviterInfo[]): string {
@@ -111,40 +111,35 @@ export async function createInvite(
     throw new AppError(409, "INVITEE_UNSUBSCRIBED", "Invitee has unsubscribed from future invitations");
   }
 
-  // Guard: do not send an attendee invite to someone already registered for the event.
-  // Speaker invites are allowed regardless of registration status — a registered
-  // attendee can also be invited to speak.
-  if (payload.inviteType === "attendee") {
-    const alreadyRegistered = await first<{ id: string }>(
-      db,
-      `SELECT r.id
-       FROM registrations r
-       JOIN users u ON u.id = r.user_id
-       WHERE u.normalized_email = ? AND r.event_id = ? AND r.status NOT IN ('cancelled')
-       LIMIT 1`,
-      [inviteeEmail, payload.eventId],
-    );
-    if (alreadyRegistered) {
-      throw new AppError(409, "INVITEE_ALREADY_REGISTERED", "Invitee is already registered for this event");
-    }
-  }
+  const participation = {
+    sql: `SELECT 1 FROM (SELECT ? AS email, ? AS event_id) recipient
+      WHERE ${inviteeParticipatesSql(payload.inviteType, "recipient.event_id", "recipient.email")}`,
+    bindings: [inviteeEmail, payload.eventId],
+  };
+  const refusal =
+    payload.inviteType === "attendee"
+      ? new AppError(409, "INVITEE_ALREADY_REGISTERED", "Invitee is already registered for this event")
+      : new AppError(409, "INVITEE_ALREADY_PROPOSED", "Invitee already has an active proposal for this event");
+  if (await first(db, participation.sql, participation.bindings)) throw refusal;
+  const participationGuard = () =>
+    prepareAuthorizationGuard(db, {
+      sql: `SELECT 1 WHERE NOT EXISTS (${participation.sql})`,
+      bindings: participation.bindings,
+    });
 
-  // Guard: do not invite a speaker who already has an active proposal for this event.
-  if (payload.inviteType === "speaker") {
-    const alreadyProposed = await first<{ id: string }>(
-      db,
-      `SELECT ps.id
-       FROM proposal_speakers ps
-       JOIN session_proposals sp ON sp.id = ps.proposal_id
-       JOIN users u ON u.id = ps.user_id
-       WHERE u.normalized_email = ? AND sp.event_id = ?
-         AND sp.status NOT IN (${PROPOSAL_INACTIVE_STATUS_SQL_LIST})
-         AND ps.status NOT IN ('declined')
-       LIMIT 1`,
-      [inviteeEmail, payload.eventId],
-    );
-    if (alreadyProposed) {
-      throw new AppError(409, "INVITEE_ALREADY_PROPOSED", "Invitee already has an active proposal for this event");
+  async function commitInvite(statements: StatementLike[]) {
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      if (isAuthorizationGuardFailure(error)) {
+        if (await first(db, participation.sql, participation.bindings)) throw refusal;
+        throw new AppError(
+          409,
+          "EVENT_INVITE_WINDOW_CHANGED",
+          "The event schedule changed before the invitation could be created. Review the deadline and try again.",
+        );
+      }
+      throw error;
     }
   }
 
@@ -172,7 +167,8 @@ export async function createInvite(
         [existingInvite.id, payload.inviterUserId],
       );
       if (existingInviter) return { invite: existingInvite, token: "", isNew: false };
-      await db.batch([
+      await commitInvite([
+        participationGuard(),
         db
           .prepare(
             `INSERT OR IGNORE INTO invite_inviters
@@ -233,6 +229,7 @@ export async function createInvite(
   };
 
   const statements: StatementLike[] = [
+    participationGuard(),
     prepareAuthorizationGuard(db, eventInviteWindowEvidence(payload.eventId, event, expiresAt, now)),
     prepareExpireEffectiveEventInvites(db, {
       eventId: payload.eventId,
@@ -299,18 +296,7 @@ export async function createInvite(
       }),
     );
   }
-  try {
-    await db.batch(statements);
-  } catch (error) {
-    if (isAuthorizationGuardFailure(error)) {
-      throw new AppError(
-        409,
-        "EVENT_INVITE_WINDOW_CHANGED",
-        "The event schedule changed before the invitation could be created. Review the deadline and try again.",
-      );
-    }
-    throw error;
-  }
+  await commitInvite(statements);
 
   const token = await signedOrQueuedCapability({
     signingSecret: payload.signingSecret,
