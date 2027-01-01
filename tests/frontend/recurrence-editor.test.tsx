@@ -3,9 +3,10 @@ import { render, type ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recurrenceRuleSchema } from "../../assets/shared/schemas/event-series";
-import { controlFor, labelNames } from "./helpers/labeled-control";
+import { chooseOption, controlFor, labelNames, typeInto } from "./helpers/labeled-control";
 import {
   ADVANCED_RECURRENCE_MODE,
+  CUSTOM_RECURRENCE_CHOICE,
   MAX_RECURRENCE_INTERVAL,
   RecurrenceEditor,
   SINGLE_OCCURRENCE_RULE,
@@ -13,6 +14,7 @@ import {
   describeRecurrenceShape,
   matchRecurrenceShape,
   ordinalWeekdayFromDate,
+  recurrenceLabel,
   type RecurrenceShape,
 } from "../../assets/ts/components/RecurrenceEditor";
 
@@ -109,26 +111,24 @@ describe("RecurrenceEditor component", () => {
   it("shows the matching shape and interval for a known rule", () => {
     const onChange = vi.fn();
     const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={onChange} />);
-    const select = controlFor<HTMLSelectElement>(container, "Repeats");
-    expect(select.value).toBe("weekly");
+    expect(controlFor<HTMLSelectElement>(container, "Repeats").value).toBe(CUSTOM_RECURRENCE_CHOICE);
+    expect(controlFor<HTMLSelectElement>(container, "Pattern").value).toBe("weekly");
     expect(intervalControl(container).value).toBe("3");
-    expect(container.textContent).toContain("Repeats every 3 weeks.");
-    expect(labelNames(container)).not.toContain("Custom rule");
+    expect(labelNames(container)).not.toContain("Advanced rule");
   });
 
   it("shows an ad-hoc single-occurrence rule as Does not repeat with no interval control", () => {
     const container = mount(<RecurrenceEditor value={SINGLE_OCCURRENCE_RULE} onChange={vi.fn()} />);
     const select = controlFor<HTMLSelectElement>(container, "Repeats");
-    expect(select.value).toBe("none");
-    expect(labelNames(container).some((name) => name.startsWith("Repeat every ("))).toBe(false);
-    expect(container.textContent).toContain("One meeting only — does not repeat.");
+    expect(select.selectedOptions[0]?.textContent).toBe("Does not repeat");
+    expect(labelNames(container)).toEqual(["Repeats"]);
   });
 
   it("choosing Does not repeat writes the one-occurrence rule via onChange", () => {
     const onChange = vi.fn();
     const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=1" onChange={onChange} />);
     const select = controlFor<HTMLSelectElement>(container, "Repeats");
-    select.value = "none";
+    select.value = SINGLE_OCCURRENCE_RULE;
     void act(() => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -137,7 +137,7 @@ describe("RecurrenceEditor component", () => {
 
   it("changing the interval writes the widened rule via onChange", () => {
     const onChange = vi.fn();
-    const container = mount(<RecurrenceEditor value="FREQ=MONTHLY;INTERVAL=1" onChange={onChange} />);
+    const container = mount(<RecurrenceEditor value="FREQ=MONTHLY;INTERVAL=3" onChange={onChange} />);
     const interval = intervalControl(container);
     interval.value = "2";
     void act(() => {
@@ -148,7 +148,7 @@ describe("RecurrenceEditor component", () => {
 
   it("ignores an out-of-range interval instead of emitting an invalid rule", () => {
     const onChange = vi.fn();
-    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=1" onChange={onChange} />);
+    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={onChange} />);
     const interval = intervalControl(container);
     interval.value = "0";
     void act(() => {
@@ -160,22 +160,22 @@ describe("RecurrenceEditor component", () => {
   it("opens directly in custom mode for a rule that matches no shape", () => {
     const onChange = vi.fn();
     const container = mount(<RecurrenceEditor value="FREQ=MONTHLY;BYMONTHDAY=15" onChange={onChange} />);
-    const select = controlFor<HTMLSelectElement>(container, "Repeats");
-    expect(select.value).toBe(ADVANCED_RECURRENCE_MODE);
-    const advanced = controlFor(container, "Custom rule");
+    expect(controlFor<HTMLSelectElement>(container, "Repeats").value).toBe(CUSTOM_RECURRENCE_CHOICE);
+    expect(controlFor<HTMLSelectElement>(container, "Pattern").value).toBe(ADVANCED_RECURRENCE_MODE);
+    const advanced = controlFor(container, "Advanced rule");
     expect(advanced.value).toBe("FREQ=MONTHLY;BYMONTHDAY=15");
-    expect(container.textContent).toContain("RFC 5545 recurrence rule");
+    expect(container.textContent).toContain("RFC 5545");
   });
 
   it("switching to the monthly ordinal-weekday shape exposes ordinal and weekday controls", () => {
     const onChange = vi.fn();
-    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=1" onChange={onChange} />);
-    const select = controlFor<HTMLSelectElement>(container, "Repeats");
+    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={onChange} />);
+    const select = controlFor<HTMLSelectElement>(container, "Pattern");
     select.value = "monthly_by_ordinal_weekday";
     void act(() => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^FREQ=MONTHLY;INTERVAL=1;BYDAY=-?\d[A-Z]{2}$/));
+    expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^FREQ=MONTHLY;INTERVAL=3;BYDAY=-?\d[A-Z]{2}$/));
 
     const weekday = controlFor<HTMLSelectElement>(container, "Weekday");
     weekday.value = "FR";
@@ -188,13 +188,13 @@ describe("RecurrenceEditor component", () => {
       ordinal.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
-    expect(onChange).toHaveBeenLastCalledWith("FREQ=MONTHLY;INTERVAL=1;BYDAY=-1FR");
+    expect(onChange).toHaveBeenLastCalledWith("FREQ=MONTHLY;INTERVAL=3;BYDAY=-1FR");
   });
 
   it("editing the raw string in custom mode passes it straight through", () => {
     const onChange = vi.fn();
     const container = mount(<RecurrenceEditor value="FREQ=MONTHLY;BYMONTHDAY=15" onChange={onChange} />);
-    const advanced = controlFor(container, "Custom rule");
+    const advanced = controlFor(container, "Advanced rule");
     advanced.value = "FREQ=MONTHLY;BYMONTHDAY=1,15";
     void act(() => {
       advanced.dispatchEvent(new Event("input", { bubbles: true }));
@@ -203,7 +203,7 @@ describe("RecurrenceEditor component", () => {
   });
 
   it("disables the controls when disabled is set", () => {
-    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=1" onChange={vi.fn()} disabled />);
+    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={vi.fn()} disabled />);
     expect(controlFor<HTMLSelectElement>(container, "Repeats").disabled).toBe(true);
     expect(intervalControl(container).disabled).toBe(true);
   });
@@ -213,7 +213,13 @@ describe("RecurrenceEditor component", () => {
 
     // The ordinal and weekday choices used to carry only an aria-label, and
     // the interval's unit was a bare span announced to nobody.
-    expect(labelNames(container)).toEqual(["Repeats", "Repeat every (months)", "Week of the month", "Weekday"]);
+    expect(labelNames(container)).toEqual([
+      "Repeats",
+      "Pattern",
+      "Repeat every (months)",
+      "Week of the month",
+      "Weekday",
+    ]);
     expect(controlFor<HTMLSelectElement>(container, "Repeats").tagName).toBe("SELECT");
     expect(controlFor(container, "Repeat every (months)").type).toBe("number");
     expect(controlFor<HTMLSelectElement>(container, "Week of the month").value).toBe("2");
@@ -223,21 +229,120 @@ describe("RecurrenceEditor component", () => {
   it("says weeks rather than months once the shape is weekly", () => {
     const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={vi.fn()} />);
 
-    expect(labelNames(container)).toEqual(["Repeats", "Repeat every (weeks)"]);
+    expect(labelNames(container)).toEqual(["Repeats", "Pattern", "Repeat every (weeks)"]);
   });
 
-  it("announces the plain-English summary with the control that sets it", () => {
-    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={vi.fn()} />);
+  it("announces the caller's schedule sentence with the choice that sets it", () => {
+    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY" describedBy="schedule" onChange={vi.fn()} />);
+    expect(controlFor(container, "Repeats").getAttribute("aria-describedby")).toBe("schedule");
+  });
 
+  it("offers the common schedules in words taken from the first meeting's date", () => {
+    // 2027-01-04 is the first Monday of January.
+    const container = mount(
+      <RecurrenceEditor value="FREQ=WEEKLY" referenceDate="2027-01-04T15:00" onChange={vi.fn()} />,
+    );
     const select = controlFor<HTMLSelectElement>(container, "Repeats");
-    const summary = container.querySelector(`#${select.getAttribute("aria-describedby")!}`);
-    expect(summary?.textContent).toBe("Repeats every 3 weeks.");
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      "Does not repeat",
+      "Every week on Monday",
+      "Every other week on Monday",
+      "Every month on day 4",
+      "Every month on the first Monday",
+      "Custom",
+    ]);
+    expect(select.selectedOptions[0]?.textContent).toBe("Every week on Monday");
+    expect(recurrenceLabel({ mode: "weekly", interval: 3 }, "2027-01-04T15:00")).toBe("Every 3 weeks on Monday");
+  });
+
+  it("moves a monthly weekday with the first meeting, also after the date was briefly empty", () => {
+    const onChange = vi.fn();
+    const container = mount(<i />);
+    const show = (value: string, referenceDate: string) =>
+      act(() =>
+        render(<RecurrenceEditor value={value} referenceDate={referenceDate} onChange={onChange} />, container),
+      );
+    void show("FREQ=MONTHLY;INTERVAL=1;BYDAY=1MO", "2027-01-04T15:00");
+    void show("FREQ=MONTHLY;INTERVAL=1;BYDAY=1MO", "");
+    expect(onChange).not.toHaveBeenCalled();
+    void show("FREQ=MONTHLY;INTERVAL=1;BYDAY=1MO", "2027-01-12T15:00");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("FREQ=MONTHLY;INTERVAL=1;BYDAY=2TU");
+  });
+
+  it("leaves a rule written under Custom alone when the first meeting moves", async () => {
+    const onChange = vi.fn();
+    const container = mount(<i />);
+    const show = (referenceDate: string) =>
+      act(() =>
+        render(
+          <RecurrenceEditor
+            value="FREQ=MONTHLY;INTERVAL=1;BYDAY=1MO"
+            referenceDate={referenceDate}
+            onChange={onChange}
+          />,
+          container,
+        ),
+      );
+    void show("2027-01-04T15:00");
+    await chooseOption(controlFor(container, "Repeats"), CUSTOM_RECURRENCE_CHOICE);
+    void show("2027-01-12T15:00");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("stays on the advanced rule while a rule with a familiar beginning is typed", async () => {
+    let rule = "FREQ=YEARLY";
+    const container = mount(<i />);
+    const show = () =>
+      void act(() =>
+        render(
+          <RecurrenceEditor
+            value={rule}
+            onChange={(next) => {
+              rule = next;
+            }}
+          />,
+          container,
+        ),
+      );
+    show();
+    await typeInto(controlFor(container, "Advanced rule"), "FREQ=WEEKLY");
+    show();
+    expect(controlFor(container, "Advanced rule").value).toBe("FREQ=WEEKLY");
+  });
+
+  it("carries the schedule between the advanced rule and the patterns", async () => {
+    let rule = "FREQ=WEEKLY;INTERVAL=3";
+    const container = mount(<i />);
+    const show = () =>
+      void act(() =>
+        render(
+          <RecurrenceEditor
+            value={rule}
+            onChange={(next) => {
+              rule = next;
+            }}
+          />,
+          container,
+        ),
+      );
+    show();
+    await typeInto(controlFor(container, "Repeat every (weeks)"), "5");
+    show();
+    await chooseOption(controlFor(container, "Pattern"), ADVANCED_RECURRENCE_MODE);
+    show();
+    expect(rule).toBe("FREQ=WEEKLY;INTERVAL=5");
+    expect(controlFor(container, "Advanced rule").value).toBe("FREQ=WEEKLY;INTERVAL=5");
+
+    await typeInto(controlFor(container, "Advanced rule"), "FREQ=WEEKLY;INTERVAL=4");
+    show();
+    await chooseOption(controlFor(container, "Pattern"), "monthly_by_day");
+    expect(rule).toBe("FREQ=MONTHLY;INTERVAL=4");
   });
 
   it("names the custom rule and hangs the RFC reference off it", () => {
     const container = mount(<RecurrenceEditor value="FREQ=MONTHLY;BYMONTHDAY=15" onChange={vi.fn()} />);
 
-    const advanced = controlFor(container, "Custom rule");
+    const advanced = controlFor(container, "Advanced rule");
     // The rule is what the series stores, so the field says it is required —
     // in words as well as with the asterisk.
     expect(advanced.required).toBe(true);
@@ -246,12 +351,12 @@ describe("RecurrenceEditor component", () => {
     // nothing rather than pointing at a summary that is not rendered.
     expect(controlFor<HTMLSelectElement>(container, "Repeats").getAttribute("aria-describedby")).toBeNull();
     const help = container.querySelector(`#${advanced.getAttribute("aria-describedby")!}`);
-    expect(help?.textContent).toContain("RFC 5545 recurrence rule");
+    expect(help?.textContent).toContain("RFC 5545");
   });
 
   it("keeps an unparsable interval out of the rule and leaves the control showing it", () => {
     const onChange = vi.fn();
-    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=1" onChange={onChange} />);
+    const container = mount(<RecurrenceEditor value="FREQ=WEEKLY;INTERVAL=3" onChange={onChange} />);
 
     // Above MAX_RECURRENCE_INTERVAL, and a non-number: neither may reach the
     // caller as a rule the shared schema would then have to reject.

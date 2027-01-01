@@ -1,0 +1,33 @@
+@layer components {
+  .pk-fold {
+    border: 1px solid var(--pk-line-soft);
+    border-radius: var(--pk-radius-lg);
+    overflow: hidden;
+  }
+
+  .pk-fold__summary {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--pk-3);
+    background: var(--pk-surface-sunk);
+    border: 0;
+    padding: 0.55rem var(--pk-4);
+    font-family: inherit;
+    font-size: var(--pk-text-sm);
+    color: var(--pk-ink);
+    cursor: pointer;
+    text-align: start;
+  }
+
+  .pk-fold__summary:hover {
+    background: var(--pk-accent-soft);
+  }
+
+  .pk-fold__body {
+    padding: var(--pk-4);
+    border-block-start: 1px solid var(--pk-line-soft);
+  }
+}
