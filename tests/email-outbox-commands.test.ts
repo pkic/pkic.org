@@ -242,6 +242,23 @@ describe("canonical email-outbox commands", () => {
     ]);
   });
 
+  it.each(["template", "owner"])("skips a stale claim when its %s changes after selection", async (change) => {
+    const id = await queue("envelope-race@example.test");
+    const db = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("SET status = 'sending'"),
+      () =>
+        change === "template"
+          ? env.DB.prepare("UPDATE email_outbox SET template_key='agenda_session_invitation' WHERE id=?").bind(id).run()
+          : env.DB.prepare("UPDATE email_outbox SET recipient_user_id=? WHERE id=?").bind(adminId, id).run(),
+    );
+    const send = sendGridAccepted();
+    vi.stubGlobal("fetch", send);
+    await expect(processOutboxById(db, workerEnv, id)).resolves.toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(await queryAll(env.DB, "SELECT status FROM email_outbox WHERE id=?", [id])).toEqual([{ status: "queued" }]);
+  });
+
   it("continues a campaign batch when its first recipient has opted out", async () => {
     await env.DB.prepare(
       "INSERT INTO unsubscribes (id, email, channel, scope_type, created_at) VALUES (?, ?, 'email', 'global', ?)",

@@ -1,3 +1,4 @@
+import { accountAddressSignsInSql, liveAccountSql } from "../auth/email-sign-in-policy";
 import { addressParser, type Email } from "postal-mime";
 import { normalizedEmailSchema } from "../../../assets/shared/schemas/api-common";
 import type { CalendarRsvpEventInput } from "../../../assets/shared/schemas/calendar-rsvp";
@@ -39,8 +40,9 @@ export async function requireCalendarRsvpEmailRecipient(
         SELECT LOWER(value) FROM json_each(${verifiedAddressesJsonSql("registration.user_id")})
       )
     ) OR EXISTS (
-      SELECT 1 FROM agenda_session_invitations invitation JOIN users person ON person.id=invitation.user_id
-      WHERE invitation.id=? AND person.normalized_email=? AND invitation.revoked_at IS NULL AND person.active=1
+      SELECT 1 FROM (SELECT ? AS id, ? AS email) recipient
+      JOIN agenda_session_invitations invitation ON invitation.id=recipient.id JOIN users person ON person.id=invitation.user_id
+      WHERE ${accountAddressSignsInSql("person.id", "recipient.email")} AND invitation.revoked_at IS NULL AND ${liveAccountSql("person")}
     ) OR EXISTS (
       SELECT 1 FROM event_series_calendar_deliveries delivery
       WHERE delivery.series_id=? AND delivery.recipient_email=? AND (delivery.cancelled=0 OR ?='bounced')

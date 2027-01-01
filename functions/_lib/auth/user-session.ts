@@ -29,7 +29,7 @@ import {
   hasActiveIdentity,
 } from "./identity-capacities";
 import { signInCapacityAuthorizationEvidence } from "./sign-in-capacity-authorization";
-import { findActingIdentitiesForUser } from "./session-acting-identities";
+import { findActingIdentitiesForUser, signInActingIdentityIdSql } from "./session-acting-identities";
 import { resolveSessionActingIdentityId } from "../../../assets/shared/session-acting-identity";
 import { recordAuditActingIdentity } from "../services/audit-actor";
 import { prepareSessionRow, sessionExpiresAtToExp } from "./session-engine";
@@ -102,13 +102,16 @@ interface SignInIdentity {
   normalized_sign_in_email: string;
   /** The added address used to sign in; NULL for the primary one. */
   sign_in_email_id: string | null;
+  mailbox_identity_id: string | null;
 }
 
 const SIGN_IN_PRIMARY_SQL = `SELECT u.id, u.email, u.normalized_email,
-    u.email AS sign_in_email, u.normalized_email AS normalized_sign_in_email, NULL AS sign_in_email_id
+    u.email AS sign_in_email, u.normalized_email AS normalized_sign_in_email, NULL AS sign_in_email_id,
+    ${signInActingIdentityIdSql("u.id", "u.normalized_email")} AS mailbox_identity_id
   FROM users u WHERE ${liveAccountSql("u")} AND ${primaryEmailSignInAllowedSql("u")}`;
 const SIGN_IN_ADDED_SQL = `SELECT u.id, u.email, u.normalized_email,
-    ue.email AS sign_in_email, ue.normalized_email AS normalized_sign_in_email, ue.id AS sign_in_email_id
+    ue.email AS sign_in_email, ue.normalized_email AS normalized_sign_in_email, ue.id AS sign_in_email_id,
+    ${signInActingIdentityIdSql("u.id", "ue.normalized_email")} AS mailbox_identity_id
   FROM user_emails ue JOIN users u ON u.id = ue.user_id AND ${liveAccountSql("u")}
   WHERE ${addedEmailSignInAllowedSql("ue")}`;
 
@@ -367,6 +370,7 @@ export async function redeemUserSignInCapability(
     capability,
   );
   if (!signInIdentity) throw new AppError(404, "MAGIC_LINK_INVALID", SIGN_IN_LINK_REFUSALS.invalid);
+  const mailboxIdentityId = signInIdentity.mailbox_identity_id;
   const identity = {
     id: signInIdentity.id,
     email: signInIdentity.email,
@@ -382,7 +386,7 @@ export async function redeemUserSignInCapability(
       hasActiveIdentity(db, capability.subjectId),
       findActingIdentitiesForUser(db, capability.subjectId),
     ]);
-  recordAuditActingIdentity(identity.id, resolveSessionActingIdentityId(actingIdentities, null));
+  recordAuditActingIdentity(identity.id, resolveSessionActingIdentityId(actingIdentities, mailboxIdentityId));
   await assertEmailAuthCapabilityEmail({
     signingSecret: payload.signingSecret,
     capability,
@@ -433,6 +437,15 @@ export async function redeemUserSignInCapability(
     createdAt: verifiedAt,
     authorizationEvidence: [
       ...authorizationEvidence,
+      ...(mailboxIdentityId
+        ? [
+            {
+              sql: `SELECT 1 FROM (SELECT ? AS user_id, ? AS email) mailbox
+                WHERE ${signInActingIdentityIdSql("mailbox.user_id", "mailbox.email")}=?`,
+              bindings: [identity.id, signInIdentity.normalized_sign_in_email, mailboxIdentityId],
+            },
+          ]
+        : []),
       signInEmailAuthorizationEvidence({
         userId: identity.id,
         normalizedEmail: signInIdentity.normalized_sign_in_email,
@@ -488,7 +501,7 @@ export async function redeemUserSignInCapability(
       eventParticipation,
       actingIdentities: currentActingIdentities,
     },
-    added ?? null,
+    added ?? mailboxIdentityId,
   );
   const token = await signUserSessionToken(payload.signingSecret, {
     sub: identity.id,

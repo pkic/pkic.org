@@ -64,8 +64,18 @@ interface AddressRow {
 
 function rowMeta(address: AddressRow): string | undefined {
   const parts = [
-    ...(address.primary ? ["Primary"] : address.verified === false ? ["Not verified yet"] : []),
-    ...(address.signIn === "representation_ended" ? ["Stopped signing in when its representation ended"] : []),
+    ...(address.primary ? ["Primary"] : []),
+    ...(address.signIn === "signs_in" ? ["Can sign in"] : []),
+    ...(address.signIn === "not_verified"
+      ? [
+          address.primary
+            ? "Cannot sign in. Make a verified address primary, then choose Resend verification for this address."
+            : "Not verified. Choose Resend verification in its menu.",
+        ]
+      : []),
+    ...(address.signIn === "representation_ended"
+      ? ["Cannot sign in because its representation ended. Use another address marked Can sign in, or a passkey."]
+      : []),
     ...(address.usedBy.length ? [`Used by ${formatConjunction(address.usedBy, undefined)}`] : []),
   ];
   return parts.length ? parts.join(" · ") : undefined;

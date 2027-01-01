@@ -1,4 +1,6 @@
 import { getEventBySlug } from "../functions/_lib/services/events";
+import { processOutboxById } from "../functions/_lib/email/outbox";
+import { validateEmailDeliveryGuard } from "../functions/_lib/email/delivery-guard";
 import { queueRegistrationManageLinkRecovery } from "../functions/_lib/services/registrations/manage-link-recovery";
 import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { buildCreateIdentityStatement } from "../functions/_lib/services/membership/identities";
@@ -663,9 +665,14 @@ describe("resend-manage-link endpoint", () => {
     const at = new Date().toISOString();
     await env.DB.batch([
       identity.statement,
+      env.DB.prepare("UPDATE users SET email_verified_at=?,email_verification_method='staff' WHERE id=?").bind(
+        at,
+        userId,
+      ),
       env.DB.prepare(`INSERT INTO user_emails (id,user_id,email,normalized_email,verified_at,verification_method,created_at)
         VALUES (?,?,'work@example.test','work@example.test',?,'staff',?)`).bind(emailId, userId, at, at),
       env.DB.prepare("UPDATE identities SET email_id=? WHERE id=?").bind(emailId, identity.identityId),
+      env.DB.prepare("UPDATE user_emails SET identity_id=? WHERE id=?").bind(identity.identityId, emailId),
       env.DB.prepare("UPDATE registrations SET registration_identity_id=?,status='registered' WHERE id=?").bind(
         identity.identityId,
         registered.registrationId,
@@ -750,6 +757,11 @@ describe("resend-manage-link endpoint", () => {
           "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'",
         ),
       ).toEqual([{ recipient_email: "work@bücher.example" }]);
+      const [queued] = await queryAll<{ payload_json: string }>(
+        env.DB,
+        "SELECT payload_json FROM email_outbox WHERE template_key='registration_manage_link'",
+      );
+      await expect(validateEmailDeliveryGuard(env.DB, JSON.parse(queued.payload_json))).resolves.toBeUndefined();
     },
   );
 
@@ -769,12 +781,83 @@ describe("resend-manage-link endpoint", () => {
     const event = await getEventBySlug(env.DB, "pqc-2026");
     expect(
       await queueRegistrationManageLinkRecovery(env.DB, event, "work@example.test", "https://app.test"),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(await queueRegistrationManageLinkRecovery(env.DB, event, f.email, "https://app.test")).not.toBeNull();
     expect(
       await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'"),
-    ).toEqual([{ recipient_email: f.email }]);
+    ).toEqual([{ recipient_email: f.email }, { recipient_email: f.email }]);
   });
+
+  it("finds a registration through another eligible address and delivers only to its established recipient", async () => {
+    const f = await setupRepresentationRecipient();
+    const [person] = await queryAll<{ user_id: string }>(env.DB, "SELECT user_id FROM registrations WHERE id=?", [
+      f.registrationId,
+    ]);
+    const alias = "personal-recovery@example.test";
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,'staff',?)`)
+      .bind(crypto.randomUUID(), person.user_id, alias, alias, new Date().toISOString(), new Date().toISOString())
+      .run();
+    expect((await resendManageLink(env, alias)).status).toBe(200);
+    expect(
+      await queryAll(env.DB, "SELECT recipient_email FROM email_outbox WHERE template_key='registration_manage_link'"),
+    ).toEqual([{ recipient_email: "work@example.test" }]);
+  });
+
+  it.each(["unverified", "removed", "retired", "erased", "rotated"])(
+    "cancels queued recovery when its recipient or capability becomes %s",
+    async (change) => {
+      const f = await setupRepresentationRecipient();
+      await env.DB.prepare("UPDATE events SET visibility='public' WHERE slug='pqc-2026'").run();
+      const event = await getEventBySlug(env.DB, "pqc-2026");
+      const outboxId = await queueRegistrationManageLinkRecovery(
+        env.DB,
+        event,
+        "work@example.test",
+        "https://app.test",
+      );
+      const [row] = await queryAll<{ payload_json: string }>(
+        env.DB,
+        "SELECT payload_json FROM email_outbox WHERE id=?",
+        [outboxId!],
+      );
+      const payload = JSON.parse(row.payload_json) as Record<string, unknown>;
+      if (change === "unverified")
+        await env.DB.prepare("UPDATE user_emails SET verified_at=NULL WHERE id=?").bind(f.emailId).run();
+      else if (change === "removed") {
+        await env.DB.prepare("UPDATE identities SET email_id=NULL WHERE id=?").bind(f.identityId).run();
+        await env.DB.prepare("DELETE FROM user_emails WHERE id=?").bind(f.emailId).run();
+      } else if (change === "retired")
+        await env.DB.prepare("UPDATE identities SET ended_at=? WHERE id=?")
+          .bind(new Date().toISOString(), f.identityId)
+          .run();
+      else if (change === "erased")
+        await env.DB.prepare(
+          "UPDATE users SET pii_redacted_at=? WHERE id=(SELECT user_id FROM registrations WHERE id=?)",
+        )
+          .bind(new Date().toISOString(), f.registrationId)
+          .run();
+      else
+        await env.DB.prepare("UPDATE registrations SET manage_link_secret=? WHERE id=?")
+          .bind(crypto.randomUUID(), f.registrationId)
+          .run();
+      if (change === "rotated")
+        await expect(materializeQueuedCapabilityLinks(env.DB, env, payload)).rejects.toMatchObject({
+          code: "CAPABILITY_RESOURCE_STALE",
+        });
+      else
+        await expect(validateEmailDeliveryGuard(env.DB, payload)).rejects.toMatchObject({
+          code: "CAPABILITY_RESOURCE_STALE",
+        });
+      const send = vi.fn(async () => new Response("", { status: 202 }));
+      vi.stubGlobal("fetch", send);
+      await expect(processOutboxById(env.DB, env, outboxId!)).rejects.toMatchObject({
+        code: "CAPABILITY_RESOURCE_STALE",
+      });
+      expect(send).not.toHaveBeenCalled();
+      expect(await processOutboxById(env.DB, env, outboxId!)).toBe(false);
+    },
+  );
 
   it("suppresses recovery when the representation address changes before enqueueing", async () => {
     const f = await setupRepresentationRecipient();

@@ -13,6 +13,7 @@ import { activateTemplateVersion, createTemplateVersion } from "../functions/_li
 import { createGroupEventSeries, inviteOccurrenceGuest } from "../functions/_lib/services/event-series";
 import type { AuthAdmin, DatabaseLike, Env, StatementLike } from "../functions/_lib/types";
 import { insertUser } from "./helpers/membership";
+import { mutateBeforeMatchingQuery } from "./helpers/database-races";
 import { resetDb } from "./helpers/reset-db";
 
 const GROUP_ID = "20000000-0000-4000-8000-000000000003";
@@ -199,6 +200,57 @@ afterEach(() => {
 });
 
 describe("external meeting guest invitations", () => {
+  it("rolls back guest association and its email when the proved added mailbox is removed before commit", async () => {
+    const { admin, series, occurrence } = await fixture();
+    const userId = await insertUser(env.DB, "guest-race-primary@example.test");
+    const email = "guest-race-alias@example.test";
+    const emailId = crypto.randomUUID();
+    const at = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,'staff',?)`)
+      .bind(emailId, userId, email, email, at, at)
+      .run();
+    const db = mutateBeforeMatchingQuery(
+      env.DB,
+      (sql) => sql.includes("INSERT INTO event_occurrence_guests"),
+      () => env.DB.prepare("DELETE FROM user_emails WHERE id=?").bind(emailId).run(),
+    );
+    await expect(
+      inviteOccurrenceGuest(db, admin, GROUP_ID, series.id, occurrence.id, { email, name: "Guest race" }, APP_BASE_URL),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(
+      await env.DB.prepare("SELECT id FROM event_occurrence_guests WHERE normalized_email=?").bind(email).all(),
+    ).toMatchObject({ results: [] });
+    expect(await env.DB.prepare("SELECT id FROM email_outbox WHERE recipient_email=?").bind(email).all()).toMatchObject(
+      { results: [] },
+    );
+  });
+
+  it.each([true, false])("links a guest invited at an added address only when verified=%s", async (verified) => {
+    const { admin, series, occurrence } = await fixture();
+    const userId = await insertUser(env.DB, "guest-primary@example.test");
+    const email = "guest-added@example.test";
+    const at = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO user_emails(id,user_id,email,normalized_email,verified_at,verification_method,created_at)
+      VALUES(?,?,?,?,?,?,?)`)
+      .bind(crypto.randomUUID(), userId, email, email, verified ? at : null, verified ? "staff" : null, at)
+      .run();
+    const invited = await inviteOccurrenceGuest(
+      env.DB,
+      admin,
+      GROUP_ID,
+      series.id,
+      occurrence.id,
+      { email, name: "Added Address Guest" },
+      APP_BASE_URL,
+    );
+    expect(
+      await env.DB.prepare("SELECT user_id FROM event_occurrence_guests WHERE id=?")
+        .bind(invited.guest.id)
+        .first<{ user_id: string | null }>(),
+    ).toEqual({ user_id: verified ? userId : null });
+  });
+
   it("does not mount the superseded actor-specific meeting routes", async () => {
     for (const path of [
       "/api/v1/meeting-guests/invitations/bootstrap",
