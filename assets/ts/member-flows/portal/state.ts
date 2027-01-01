@@ -3,6 +3,7 @@
  * independently optional staff/member/sponsor capacities; member profile state is
  * loaded only when the backend returns member capacity.
  */
+import { personalMeetingSignInReturnPath } from "../../../shared/meeting-entry-navigation";
 import { signal, computed } from "@preact/signals";
 import { setErrorPayloadInterceptor, setUnauthorizedHandler } from "../../shared/api-client";
 import type { ApiErrorPayload } from "../../../shared/schemas/api-common";
@@ -115,7 +116,8 @@ export function clearSignOutReturnPath(): void {
 function recordReturnPath(): void {
   const hash = typeof window !== "undefined" ? window.location.hash : "";
   if (hash && hash !== "#/" && hash !== "#") {
-    writeSessionStorage(RETURN_PATH_KEY, hash);
+    const meeting = personalMeetingSignInReturnPath(hash);
+    writeSessionStorage(RETURN_PATH_KEY, meeting ? `#${meeting}` : hash);
   }
 }
 

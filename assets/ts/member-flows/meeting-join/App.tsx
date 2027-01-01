@@ -15,6 +15,7 @@ import {
   meetingJoinResponseSchema,
   meetingPersonalLinkResolveResponseSchema,
   meetingPersonalLinkSessionResponseSchema,
+  type MeetingPersonalLinkSessionResponse,
   PERSONAL_MEETING_LINK_HEADER,
   type MeetingJoinLanding,
 } from "../../../shared/schemas/meeting-entry";
@@ -59,6 +60,21 @@ async function loadAuthenticatedLanding(
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiClientError ? friendlyErrorMessage(error) : "Meeting entry is temporarily unavailable.";
+}
+
+function signInExplanation(session: Extract<MeetingPersonalLinkSessionResponse, { status: "verify" }>): string {
+  switch (session.reason) {
+    case "account_mismatch":
+      return "This browser is signed in to a different account. Sign in as the invited person to continue.";
+    case "sign_in_too_old":
+      return "This meeting requires a new sign-in each time. Your last sign-in is too old to join.";
+    case "sign_in_already_used":
+      return "This meeting requires a new sign-in each time. You have already joined using your current sign-in.";
+    case "sign_in_required":
+      return session.authentication === "always"
+        ? "This meeting requires a new sign-in each time. Sign in as the invited person to continue."
+        : "Sign in as the invited person to remember this browser for meeting access.";
+  }
 }
 
 export function App({
@@ -123,7 +139,7 @@ export function App({
             if (!cancelled) setVerificationId(challenge.verificationId);
           } else if (!cancelled) {
             setNeedsSignIn(true);
-            setError("Verify your identity in the member portal once on this browser to continue.");
+            setError(signInExplanation(session));
           }
           return;
         }
@@ -232,7 +248,7 @@ export function App({
     }
   }
 
-  async function switchIdentity(resumePersonalLink = false): Promise<void> {
+  async function switchIdentity(): Promise<void> {
     if (!occurrenceId) return;
     setSubmitting(true);
     setError(null);
@@ -244,9 +260,7 @@ export function App({
       if (!forgotten.ok) throw new Error("The remembered meeting identity could not be cleared.");
       await postJson("/api/v1/auth/logout", {}, userAuthLogoutResponseSchema);
       clearRememberedInvitations();
-      window.location.assign(
-        resumePersonalLink && personalToken ? personalMeetingEntrySignInUrl(personalToken) : "/portal/",
-      );
+      window.location.assign(personalToken ? personalMeetingEntrySignInUrl(personalToken) : "/portal/");
     } catch (caught) {
       setError(errorMessage(caught));
       setSubmitting(false);
@@ -330,9 +344,9 @@ export function App({
       {needsSignIn && (
         <p>
           {personalToken ? (
-            <Button variant="primary" onClick={() => void switchIdentity(true)}>
-              Verify and continue
-            </Button>
+            <ButtonLink variant="primary" href={personalMeetingEntrySignInUrl(personalToken)}>
+              Sign in to continue
+            </ButtonLink>
           ) : (
             <ButtonLink
               variant="primary"
@@ -345,9 +359,7 @@ export function App({
       )}
       {personalToken && needsSignIn && (
         <p>
-          <Button onClick={() => void switchIdentity()}>
-            Not {personalName ?? "you"}? Sign in with another account
-          </Button>
+          <Button onClick={() => void switchIdentity()}>Sign in with another account</Button>
         </p>
       )}
     </div>
