@@ -400,7 +400,13 @@ export function App() {
     return (
       <Login
         notice={sessionNotice ?? pendingNotice}
-        onSignedIn={() => {
+        onAttempt={() => {
+          setSessionError(null);
+          logoutNotice.value = null;
+        }}
+        onSignedIn={async () => {
+          // Other open tabs learn about the new account before this one leaves the portal.
+          await loadPortalSession();
           window.location.replace(meetingEntryReturnUrl(`#${meetingSignInReturnPath}`) ?? "/portal/");
         }}
       />

@@ -460,6 +460,49 @@ describe("personal meeting entry", () => {
     expect((await send(`${path}/join`, "GET", undefined, { cookie })).status).toBe(401);
   });
 
+  it("never lets the shared link fall back to somebody who used this browser earlier", async () => {
+    const first = await fixture();
+    const second = await fixture();
+    const establish = async (entry: typeof first, cookie = "") => {
+      const auth = await createMemberSession(env.DB, entry.userId, `shared-${crypto.randomUUID()}`, SECRET);
+      const response = await send(
+        `/api/v1/meetings/occurrences/${entry.occurrence.id}/links/session`,
+        "POST",
+        { token: entry.token },
+        { authorization: `Bearer ${auth}`, cookie },
+      );
+      expect(await response.json()).toMatchObject({ status: "ready" });
+      return response.headers.get("set-cookie")?.split(";")[0] ?? "";
+    };
+    const join = (entry: typeof first, cookie: string, headers = {}) =>
+      send(`/api/v1/meetings/occurrences/${entry.occurrence.id}/join`, "GET", undefined, { cookie, ...headers });
+    const firstCookie = await establish(first);
+    expect((await join(first, firstCookie)).status).toBe(200);
+    const secondCookie = await establish(second, firstCookie);
+    expect((await join(second, secondCookie)).status).toBe(200);
+    expect((await join(first, secondCookie)).status).toBe(401);
+    expect((await join(first, secondCookie, { [PERSONAL_MEETING_LINK_HEADER]: first.token })).status).toBe(200);
+  });
+
+  it("lets an invited account without a membership use the shared link, and refuses an uninvited one", async () => {
+    const { series, occurrence } = await fixture();
+    const open = async (userId: string) => {
+      const auth = await createAdminSession(env.DB, userId, `shared-link-${crypto.randomUUID()}`, SECRET);
+      return send(`/api/v1/meetings/occurrences/${occurrence.id}/join`, "GET", undefined, {
+        authorization: `Bearer ${auth}`,
+      });
+    };
+    const account = await insertUser(env.DB, "staff-only-invitee@example.test");
+    await grantAdministrator(env.DB, account);
+    expect((await open(account)).status).toBe(403);
+    await env.DB.prepare(
+      "UPDATE events SET settings_json = json_set(settings_json, '$.memberEligibility', 'public') WHERE id = ?",
+    )
+      .bind(series.eventId)
+      .run();
+    expect((await open(account)).status).toBe(200);
+  });
+
   it("explains old and already-used sign-ins under the current policy", async () => {
     const { userId, series, occurrence, token } = await fixture();
     const auth = await createMemberSession(env.DB, userId, "old-sign-in", SECRET);

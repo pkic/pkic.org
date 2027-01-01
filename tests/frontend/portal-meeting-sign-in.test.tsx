@@ -69,8 +69,11 @@ it("returns from a new passkey ceremony to the personal meeting without logging 
   const passkey = [...card().querySelectorAll<HTMLButtonElement>("button")].find((button) =>
     /passkey/i.test(button.textContent ?? ""),
   )!;
+  const sessionReads = () => fetchMock.mock.calls.filter(([input]) => String(input) === "/api/v1/auth/session").length;
+  const readsBefore = sessionReads();
   await act(async () => passkey.click());
   await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(`/m/#token=${token}`));
+  expect(sessionReads()).toBeGreaterThan(readsBefore);
   expect(mocks.authenticateWithPasskey).toHaveBeenCalledOnce();
   expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/logout"))).toBe(false);
 });

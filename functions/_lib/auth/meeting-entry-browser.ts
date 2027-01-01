@@ -28,6 +28,8 @@ interface BrowserGrant {
 
 interface BrowserClaims {
   typ: "meeting-entry-browser";
+  /** The account that verified here last: the only one a link naming nobody may stand for. */
+  userId?: string;
   grants: BrowserGrant[];
   exp: number;
 }
@@ -63,23 +65,36 @@ function validGrant(value: unknown): value is BrowserGrant {
   );
 }
 
-async function browserGrants(request: Request, signingSecret: string): Promise<BrowserGrant[]> {
+async function browserGrants(
+  request: Request,
+  signingSecret: string,
+): Promise<{ userId?: string; grants: BrowserGrant[] }> {
   const token = getSessionCookieToken(request, MEETING_ENTRY_BROWSER_COOKIE_NAME);
-  if (!token || token.length > MAX_COOKIE_LENGTH) return [];
+  if (!token || token.length > MAX_COOKIE_LENGTH) return { grants: [] };
   const result = await verifyJwt<BrowserClaims>(signingSecret, token);
-  if (!result.ok || result.claims.typ !== "meeting-entry-browser" || !Array.isArray(result.claims.grants)) return [];
-  return result.claims.grants
-    .filter(validGrant)
-    .slice(-MAX_GRANTS)
-    .filter((grant) => grant.expiresAt > Date.now());
+  if (!result.ok || result.claims.typ !== "meeting-entry-browser" || !Array.isArray(result.claims.grants))
+    return { grants: [] };
+  return {
+    userId: result.claims.userId,
+    grants: result.claims.grants
+      .filter(validGrant)
+      .slice(-MAX_GRANTS)
+      .filter((grant) => grant.expiresAt > Date.now()),
+  };
 }
 
-async function browserCookie(request: Request, signingSecret: string, grants: BrowserGrant[]): Promise<string> {
+async function browserCookie(
+  request: Request,
+  signingSecret: string,
+  userId: string | undefined,
+  grants: BrowserGrant[],
+): Promise<string> {
   const ordered = grants.slice(-MAX_GRANTS);
   let token = "";
   while (ordered.length) {
     token = await signJwt(signingSecret, {
       typ: "meeting-entry-browser",
+      userId,
       grants: ordered,
       exp: Math.ceil(Math.max(...ordered.map((grant) => grant.expiresAt)) / 1000),
     });
@@ -164,10 +179,12 @@ export async function meetingEntryBrowserSubject(
   signingSecret: string,
   requiredToken?: string,
 ): Promise<MeetingEntryBrowserSubject | null> {
-  const grants = await browserGrants(request, signingSecret);
+  const { userId, grants } = await browserGrants(request, signingSecret);
   for (const grant of grants.reverse()) {
     if (requiredToken && grant.token !== requiredToken) continue;
     const subject = await liveGrant(db, grant, occurrenceId, signingSecret);
+    // People sharing a browser each keep their own link, but the shared link never falls back to an earlier person.
+    if (!requiredToken && subject?.userId && userId && subject.userId !== userId) continue;
     if (subject) return subject;
   }
   return null;
@@ -242,7 +259,8 @@ export async function establishMeetingEntryBrowser(
   const source = await sourceSession(db, request, link, env, portal);
   if (!source) return { status: "verify", reason: "sign_in_required", ...base };
   if (target.policy.authentication === "always") {
-    if (Date.now() >= Date.parse(source.createdAt) + FRESH_AUTH_MS)
+    // Written so an unreadable time counts as too old.
+    if (!(Date.now() < Date.parse(source.createdAt) + FRESH_AUTH_MS))
       return { status: "verify", reason: "sign_in_too_old", ...base };
     if (await hasJoinedSinceAuthentication(db, link, source.createdAt))
       return { status: "verify", reason: "sign_in_already_used", ...base };
@@ -253,9 +271,11 @@ export async function establishMeetingEntryBrowser(
     target.policy.authentication === "always"
       ? Date.parse(source.createdAt) + FRESH_AUTH_MS
       : authenticatedAt + target.policy.rememberDays * 86400_000;
-  const grants = (await browserGrants(request, signingSecret)).filter((grant) => grant.token !== token);
+  const remembered = await browserGrants(request, signingSecret);
+  const userId = link.user_id ?? remembered.userId;
+  const grants = remembered.grants.filter((grant) => grant.token !== token);
   grants.push({ token, authenticatedAt, expiresAt, sourceKind: source.kind, sourceSessionId: source.id });
-  return { status: "ready", ...base, cookie: await browserCookie(request, signingSecret, grants) };
+  return { status: "ready", ...base, cookie: await browserCookie(request, signingSecret, userId, grants) };
 }
 
 export function revokeMeetingEntryBrowser(request: Request): string {
