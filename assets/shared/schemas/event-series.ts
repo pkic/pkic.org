@@ -485,21 +485,6 @@ export const eventOccurrenceGuestInviteRouteSchema = {
   },
   responses: { "201": { description: "Guest invitation created." }, ...eventManagementErrorResponses },
 };
-export const eventOccurrenceInvitationsSendRouteSchema = {
-  ...requiresSession(),
-  tags: ["Groups", "Meetings"],
-  summary: "Send every participant their own link to this meeting",
-  description:
-    "Queues one message per active participant of the owning group, addressed at the identity they act under " +
-    "there. The link is the occurrence's join page, which requires the recipient's own session — so attendance " +
-    "is recorded against a person and a forwarded link admits nobody. Each send is a numbered round; sending " +
-    "again is a new round rather than a duplicate of the last one.",
-  request: { params: eventOccurrenceParamsSchema },
-  responses: {
-    "200": { description: "A round of participant invitations was queued." },
-    ...eventManagementErrorResponses,
-  },
-};
 export const eventOccurrenceGuestsListRouteSchema = {
   ...requiresSession(),
   tags: ["Groups", "Meetings"],

@@ -64,6 +64,7 @@ import { GroupMeetingGuestRevoke } from "./[groupId]/meetings/series/[seriesId]/
 import {
   GroupMeetingParticipantInvitationsList,
   GroupMeetingParticipantInvitationsSend,
+  GroupMeetingInvitationCandidates,
 } from "./[groupId]/meetings/series/[seriesId]/occurrences/[occurrenceId]/invitations/index";
 import { GroupMeetingAttendanceList } from "./[groupId]/meetings/series/[seriesId]/occurrences/[occurrenceId]/attendance/index";
 import { GroupMeetingAttendanceVerify } from "./[groupId]/meetings/series/[seriesId]/occurrences/[occurrenceId]/attendance/[confirmationId]";
@@ -276,6 +277,10 @@ openapi.get(
 openapi.post(
   "/:groupId/meetings/series/:seriesId/occurrences/:occurrenceId/invitations",
   GroupMeetingParticipantInvitationsSend,
+);
+openapi.get(
+  "/:groupId/meetings/series/:seriesId/occurrences/:occurrenceId/invitations/candidates",
+  GroupMeetingInvitationCandidates,
 );
 openapi.get("/:groupId/meetings/series/:seriesId/occurrences/:occurrenceId/attendance", GroupMeetingAttendanceList);
 openapi.put(

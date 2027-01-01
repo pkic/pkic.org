@@ -124,7 +124,7 @@ export async function prepareOccurrenceChangeNotifications(
   return prepareBulkQueueEmailChunkStatements(db, rows, nowIso()).map((chunk) => chunk.statement);
 }
 
-async function buildOccurrenceChangeEmails(
+export async function buildOccurrenceChangeEmails(
   subject: OccurrenceInviteSubject,
   change: OccurrenceChange,
   options: OccurrenceNotificationOptions,

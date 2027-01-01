@@ -12,6 +12,7 @@ import type { DatabaseLike } from "../../types";
 import { hmacSha256Hex, verifyHmacSha256Hex } from "../../utils/crypto";
 import { uuid } from "../../utils/ids";
 import { nowIso } from "../../utils/time";
+import { invitedSubjectSql } from "./invitation-access";
 import { openProviderJoinUrl } from "./provider-url";
 import { personNameSql } from "../people/person-name-sql";
 
@@ -103,8 +104,9 @@ async function loadJoinContext(
   const { userId, guestId } = subjectIds(subject);
   const eligible = await first<{ event_id: string }>(
     db,
-    `SELECT event_id FROM current_event_occurrence_subject_eligibility
-      WHERE occurrence_id = ? AND user_id IS ? AND guest_id IS ? LIMIT 1`,
+    `SELECT event_id FROM current_event_occurrence_subject_eligibility eligible
+      WHERE eligible.occurrence_id = ? AND eligible.user_id IS ? AND eligible.guest_id IS ?
+        AND ${invitedSubjectSql("eligible.occurrence_id", "eligible.user_id")} LIMIT 1`,
     [occurrenceId, userId, guestId],
   );
   if (!eligible) {
@@ -317,6 +319,7 @@ export async function confirmMeetingJoin(
                    WHERE eligible.occurrence_id = occurrence.id
                      AND eligible.event_id = event.id
                      AND eligible.user_id IS ? AND eligible.guest_id IS ?
+                     AND ${invitedSubjectSql("eligible.occurrence_id", "eligible.user_id")}
                 )
                 AND (
                   (? IS NOT NULL AND EXISTS (

@@ -23,6 +23,7 @@ import {
   type SeriesCalendarOccurrence,
 } from "./series-calendar";
 import { occurrenceOrganizerAddress, type OccurrenceNotificationOptions } from "./occurrence-notifications";
+import { invitationAddressSql } from "./participant-invitations";
 import { memberMeetingLinkUrl, memberMeetingLinkUrls } from "./personal-entry-links";
 import { personNameSql } from "../people/person-name-sql";
 
@@ -31,7 +32,11 @@ export interface AutomaticInvitationOptions extends Pick<OccurrenceNotificationO
   seriesId?: string;
 }
 
-/** Identity-backed active group participation, deduplicated by delivery address. */
+/**
+ * Identity-backed active group participation, deduplicated by delivery address, and the people chosen for every
+ * date of a series. A chosen person who may no longer attend is dropped, which sends their cancellation; a series
+ * with no scheduled date left has nobody to judge that by, so it withdraws nothing.
+ */
 const ELIGIBLE = `SELECT series.id AS series_id, MIN(participant.id) AS user_id,
   lower(COALESCE(seat_email.email, participant.email)) AS recipient_email,
   COALESCE(${personNameSql("participant")}, participant.email) AS recipient_name
@@ -44,7 +49,22 @@ const ELIGIBLE = `SELECT series.id AS series_id, MIN(participant.id) AS user_id,
  LEFT JOIN user_emails seat_email ON seat_email.id = identity.email_id AND seat_email.user_id = participant.id AND seat_email.verified_at IS NOT NULL
  WHERE series.active = 1 AND event.registration_mode = 'automatic'
  AND participant.pii_redacted_at IS NULL AND participant.merged_into_user_id IS NULL
- GROUP BY series.id, lower(COALESCE(seat_email.email, participant.email))`;
+ GROUP BY series.id, lower(COALESCE(seat_email.email, participant.email))
+ UNION ALL
+ SELECT series.id, chosen.id, lower(${invitationAddressSql("chosen", "event.owner_group_id")}),
+  COALESCE(${personNameSql("chosen")}, chosen.email)
+ FROM meeting_invitations invitation
+ JOIN event_series series ON series.id = invitation.series_id AND series.active = 1
+ JOIN events event ON event.id = series.event_id
+ JOIN users chosen ON chosen.id = invitation.user_id AND chosen.active = 1
+  AND chosen.pii_redacted_at IS NULL AND chosen.merged_into_user_id IS NULL
+ WHERE invitation.occurrence_id = ''
+ AND (event.registration_mode != 'automatic' OR NOT EXISTS (SELECT 1 FROM group_memberships seat
+  WHERE seat.group_id = event.owner_group_id AND seat.user_id = chosen.id AND seat.left_at IS NULL))
+ AND (EXISTS (SELECT 1 FROM event_occurrences occurrence JOIN current_event_occurrence_subject_eligibility attendee
+   ON attendee.occurrence_id = occurrence.id WHERE occurrence.series_id = series.id AND attendee.user_id = chosen.id)
+  OR NOT EXISTS (SELECT 1 FROM event_occurrences occurrence WHERE occurrence.series_id = series.id
+   AND occurrence.status = 'scheduled'))`;
 
 interface Recipient {
   series_id: string;

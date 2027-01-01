@@ -15,6 +15,7 @@ import type { DatabaseLike } from "../../types";
 import { constantTimeEqual, hmacSha256Bytes } from "../../utils/crypto";
 import { parseJsonSafe } from "../../utils/json";
 import { nowIso } from "../../utils/time";
+import { invitedSubjectSql } from "./invitation-access";
 import { personNameSql } from "../people/person-name-sql";
 
 const LINK_DOMAIN = "pkic-meeting-personal-link:v2";
@@ -304,6 +305,7 @@ export async function requirePersonalMeetingTarget(
          SELECT 1 FROM current_event_occurrence_subject_eligibility eligible
           WHERE eligible.occurrence_id = occurrence.id
             AND eligible.user_id IS ? AND eligible.guest_id IS ?
+            AND ${invitedSubjectSql("eligible.occurrence_id", "eligible.user_id")}
        )
      ORDER BY occurrence.starts_at, occurrence.id LIMIT 1`,
     [
